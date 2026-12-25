@@ -1,0 +1,319 @@
+"use client";
+
+import { ArrowRight, ChevronRight, Search, X } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { dataOf, useDataset } from "@/lib/data";
+import { number, place, plural, siteName } from "@/lib/format";
+import { indexesFor } from "@/lib/indexes";
+import { ndcKeys } from "@/lib/ndc";
+import { FILTERS, matchesFilter, searchDrugs, type Filter } from "@/lib/search";
+import { pnecRow } from "@/lib/pnec";
+import { outsideBsiScope } from "@/lib/tiers";
+import type { Drug, FactoryMap, Tier } from "@/lib/types";
+import { DrugDrawer } from "./DrugDrawer";
+import { MixedTag } from "./Evidence";
+import { LoadError, ScopeNote, Skeleton, SkeletonRows, TierBadge, TierBar } from "./ui";
+
+const QUICK = ["Amoxicillin", "Ciprofloxacin", "Azithromycin", "Doxycycline", "Metformin"];
+const PAGE = 25;
+const COLUMNS = "md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_16px_minmax(0,1.25fr)_auto_122px_16px]";
+const NO_DRUGS: Drug[] = [];
+
+function StatStrip() {
+  const { state } = useDataset("meta");
+  if (state.status === "error") return null; // the results panel below reports load failures
+  const c = dataOf(state)?.counts;
+  const certified = c?.bsi_certified_factories;
+  const stats: [string, number | undefined][] = [
+    ["US products traced", c?.total_drugs],
+    ["factories", c?.total_factories],
+    ["antibiotic products", c?.total_antibiotic_drugs],
+    ["factories in hotspot regions", c?.hotspot_linked_factories],
+    [certified === 1 ? "factory BSI certified for AMR" : "factories BSI certified for AMR", certified],
+  ];
+  return (
+    <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-4 sm:grid-cols-5">
+      {stats.map(([label, n], i) => (
+        <div key={label} className={`flex flex-col-reverse justify-end ${i === 4 ? "col-span-2 sm:col-span-1" : ""}`}>
+          <dt className="text-[13px] text-ink-2">{label}</dt>
+          <dd className="text-xl font-semibold">{n === undefined ? <Skeleton className="my-1.5 h-5 w-16" /> : number(n)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function PnecCell({ drug }: { drug: Drug }) {
+  if (!drug.is_antibiotic) {
+    return (
+      <span className="hidden text-ink-2 md:inline" aria-label="Not an antibiotic">
+        –
+      </span>
+    );
+  }
+  const p = pnecRow(drug);
+  const lines = ([["WHO res", p.whoRes], ["WHO eco", p.whoEco], ["AMRIA", p.amria]] as const).filter(([, n]) => n !== null);
+  return (
+    <span className="block">
+      <span className="text-ink-2 md:hidden">PNEC targets, ng/L</span>
+      {lines.length === 0 && <span className="block text-ink-2">Not listed</span>}
+      {lines.map(([label, n]) => (
+        <span key={label} className="flex max-w-40 justify-between gap-3">
+          <span className="text-ink-2">{label}</span>
+          <span className={n === p.strictest ? "font-semibold" : ""}>{number(n!)}</span>
+        </span>
+      ))}
+      {p.note && <span className="block font-medium text-amber-900">{p.note}</span>}
+    </span>
+  );
+}
+
+function ResultRow({ drug: d, factories, onOpen }: { drug: Drug; factories: FactoryMap | null; onOpen: () => void }) {
+  const site = d.factories[0];
+  const more = d.factories.length - 1;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        className={`grid w-full items-start gap-x-4 gap-y-2.5 px-4 py-3.5 text-left hover:bg-canvas focus-visible:-outline-offset-2 md:items-center ${COLUMNS}`}
+      >
+        <span className="min-w-0">
+          <span className="block font-semibold first-letter:uppercase">{d.generic_name}</span>
+          <span className="block text-sm text-ink-2">
+            {[d.strength, d.dosage_form?.toLowerCase()].filter(Boolean).join(" ")}
+          </span>
+          <span className="block font-mono text-[13px] text-ink-2">{d.ndc}</span>
+        </span>
+        <span className="min-w-0 text-sm">
+          <span className="text-ink-2 md:sr-only">Label: </span>
+          {d.labeler}
+        </span>
+        <ArrowRight className="hidden size-4 text-ink-2 md:block" aria-hidden="true" />
+        <span className="min-w-0 text-sm">
+          <span className="text-ink-2 md:sr-only">Linked site: </span>
+          {site ? (
+            <>
+              <span className="font-medium">{siteName(site)}</span>
+              <span className="text-ink-2 md:block">
+                <span className="md:hidden">, </span>
+                {place(site)}
+                {more > 0 && `, and ${plural(more, "other site")}`}
+              </span>
+            </>
+          ) : (
+            <span className="text-ink-2">No factory link found</span>
+          )}
+        </span>
+        <span className="md:w-[218px]">
+          <TierBadge tier={d.best_tier} />
+          <ScopeNote outside={outsideBsiScope(d, factories)} />
+          <MixedTag drug={d} />
+        </span>
+        <span className="text-[13px]">
+          <PnecCell drug={d} />
+        </span>
+        <ChevronRight className="hidden size-4 text-ink-2 md:block" aria-hidden="true" />
+      </button>
+    </li>
+  );
+}
+
+export function DrugLookup() {
+  const params = useSearchParams();
+  const { state, retry } = useDataset("search_index");
+  const total = dataOf(useDataset("meta").state)?.counts.total_drugs;
+  const drugs = dataOf(state) ?? NO_DRUGS;
+  const factoryData = useDataset("factories", state.status === "ready");
+  const factories = dataOf(factoryData.state);
+
+  const [query, setQuery] = useState(() => params.get("q") ?? "");
+  const [filter, setFilter] = useState<Filter>(() => FILTERS.find((f) => f.id === params.get("filter"))?.id ?? "all");
+  const [openNdc, setOpenNdc] = useState(() => params.get("ndc"));
+  const [limit, setLimit] = useState(PAGE);
+  const deferredQuery = useDeferredValue(query);
+
+  useEffect(() => {
+    const p = new URLSearchParams();
+    if (deferredQuery.trim()) p.set("q", deferredQuery.trim());
+    if (filter !== "all") p.set("filter", filter);
+    if (openNdc) p.set("ndc", openNdc);
+    const search = p.size ? `?${p}` : "";
+    if (search !== window.location.search) window.history.replaceState(null, "", `/${search}`);
+  }, [deferredQuery, filter, openNdc]);
+
+  const results = useMemo(() => {
+    const ix = indexesFor(drugs);
+    return searchDrugs(ix.search, deferredQuery).filter((d) => matchesFilter(d, filter, (x) => ix.withAlternative.has(x.ndc)));
+  }, [drugs, deferredQuery, filter]);
+
+  const summary = useMemo(() => {
+    const counts: Partial<Record<Tier, number>> = {};
+    const labelers = new Set<string>();
+    const sites = new Set<string>();
+    const countries = new Set<string>();
+    for (const d of results) {
+      counts[d.best_tier] = (counts[d.best_tier] ?? 0) + 1;
+      labelers.add(d.labeler);
+      for (const f of d.factories) {
+        sites.add(f.fei);
+        countries.add(f.country);
+      }
+    }
+    return { counts, labelers: labelers.size, sites: sites.size, countries: countries.size };
+  }, [results]);
+
+  const openDrug = useMemo(
+    () => (openNdc ? (indexesFor(drugs).byNdc.get(ndcKeys(openNdc)[0] ?? openNdc) ?? null) : null),
+    [drugs, openNdc],
+  );
+
+  const search = (q: string) => {
+    setQuery(q);
+    setLimit(PAGE);
+  };
+
+  return (
+    <>
+      <div className="border-b border-line bg-surface">
+        <div className="shell pt-7 pb-5 sm:pt-10">
+          <h1 className="max-w-[40ch] text-[27px] font-semibold sm:text-[36px] sm:leading-[1.14]">
+            Manufacturers are held accountable for drug quality, not the pollution generated from it.
+          </h1>
+          <p className="mt-3 text-ink-2 sm:text-base">
+            Look up a US drug to see which factories FDA data links to it and what they have disclosed about their wastewater.
+          </p>
+
+          <form role="search" className="relative mt-5" onSubmit={(e) => e.preventDefault()}>
+            <label htmlFor="q" className="sr-only">
+              Search by drug name, NDC, labeler or factory
+            </label>
+            <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-ink-2" aria-hidden="true" />
+            <input
+              id="q"
+              type="text"
+              autoComplete="off"
+              spellCheck={false}
+              value={query}
+              onChange={(e) => search(e.target.value)}
+              placeholder="Drug, NDC, labeler or factory"
+              className="h-13 w-full rounded-lg border border-line-strong bg-surface pr-12 pl-12 text-base hover:border-ink-2"
+            />
+            {query && (
+              <button type="button" onClick={() => search("")} aria-label="Clear search" className="absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded text-ink-2 hover:text-ink">
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            )}
+          </form>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-sm text-ink-2">Try</span>
+            {QUICK.map((q) => (
+              <button key={q} type="button" className="chip" aria-pressed={query.trim().toLowerCase() === q.toLowerCase()} onClick={() => search(q)}>
+                {q}
+              </button>
+            ))}
+          </div>
+          <StatStrip />
+        </div>
+      </div>
+
+      <section aria-label="Results" className="shell pt-5">
+        <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <div role="group" aria-label="Filter results" className="flex gap-2 py-0.5 sm:flex-wrap">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className="chip"
+                aria-pressed={filter === f.id}
+                onClick={() => {
+                  setFilter(f.id);
+                  setLimit(PAGE);
+                }}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-5">
+          {state.status === "loading" && <SkeletonRows label="Loading the drug index" />}
+          {state.status === "error" && <LoadError what="the drug index" message={state.message} onRetry={retry} />}
+          {state.status === "ready" && results.length === 0 && (
+            <div className="card p-6">
+              <p className="font-medium">
+                {query.trim() ? `Nothing matches “${query.trim()}”` : "Nothing matches"}
+                {filter !== "all" && ` with the ${FILTERS.find((f) => f.id === filter)?.label.toLowerCase()} filter on`}.
+              </p>
+              <p className="mt-1 max-w-[65ch] text-sm text-ink-2">
+                This search holds {plural(drugs.length, "product")}: the antibiotics we could trace and a set of common
+                generics. A missing drug may simply be outside it.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {filter !== "all" && (
+                  <button type="button" className="btn" onClick={() => setFilter("all")}>
+                    Remove filter
+                  </button>
+                )}
+                {query && (
+                  <button type="button" className="btn" onClick={() => search("")}>
+                    Clear search
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {results.length > 0 && (
+            <>
+              <p aria-live="polite" className="mb-3">
+                <strong className="font-semibold">{plural(results.length, "product")}</strong> from{" "}
+                {plural(summary.labelers, "labeler")}, linked to {plural(summary.sites, "factory", "factories")} in{" "}
+                {plural(summary.countries, "country", "countries")}.
+                {!query.trim() && filter === "all" && total !== undefined && total > drugs.length && (
+                  <span className="text-ink-2"> This search covers antibiotics and common generics out of {number(total)} traced products.</span>
+                )}
+              </p>
+              {factoryData.state.status === "error" && (
+                <div className="mb-4">
+                  <LoadError what="the factory records, so BSI certificate scope is not checked" message={factoryData.state.message} onRetry={factoryData.retry} />
+                </div>
+              )}
+              <TierBar counts={summary.counts} label="Products by accountability tier" />
+              <div className="card mt-4 overflow-hidden">
+                <div aria-hidden="true" className={`hidden gap-x-4 border-b border-line bg-canvas px-4 py-2 text-[13px] text-ink-2 md:grid ${COLUMNS}`}>
+                  <span>Drug</span>
+                  <span>Bottle label</span>
+                  <span />
+                  <span>Linked factory</span>
+                  <span className="w-[218px]">Accountability</span>
+                  <span>PNEC targets, ng/L</span>
+                  <span />
+                </div>
+                <ul className="divide-y divide-line">
+                  {results.slice(0, limit).map((d) => (
+                    <ResultRow key={d.ndc} drug={d} factories={factories} onOpen={() => setOpenNdc(d.ndc)} />
+                  ))}
+                </ul>
+              </div>
+              {results.length > limit && (
+                <div className="mt-4 flex items-center gap-3">
+                  <button type="button" className="btn" onClick={() => setLimit((n) => n + PAGE * 2)}>
+                    Show more
+                  </button>
+                  <span className="text-sm text-ink-2">
+                    Showing {limit} of {number(results.length)}
+                  </span>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </section>
+
+      <DrugDrawer drug={openDrug} drugs={drugs} onSelect={(d) => setOpenNdc(d.ndc)} onClose={() => setOpenNdc(null)} />
+    </>
+  );
+}

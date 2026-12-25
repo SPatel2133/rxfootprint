@@ -1,0 +1,139 @@
+import { isDocumented, tierRank } from "./tiers";
+import type { Drug, Tier } from "./types";
+
+export interface Alternative {
+  drug: Drug;
+  /** Every linked site holds the alternative's headline tier, not just the best one. */
+  allSites: boolean;
+}
+
+export type EquivalenceIndex = Map<string, Drug[]>;
+
+const squash = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+
+/** Formats "500 mg", "500MG" and openFDA's "500 mg/1" the same way. */
+export function normaliseStrength(strength: string): string {
+  return strength
+    .toLowerCase()
+    .replace(/(\d),(?=\d{3}\b)/g, "$1")
+    .replace(/\s+/g, "")
+    .replace(/\/1(?![\d.a-z])/g, "");
+}
+
+/** Null when form or strength is missing: equivalence cannot be claimed without both. */
+export function equivalenceKey(d: Drug): string | null {
+  if (!d.generic_name || !d.dosage_form || !d.strength) return null;
+  return [squash(d.generic_name), squash(d.dosage_form), normaliseStrength(d.strength)].join("|");
+}
+
+export function buildEquivalenceIndex(drugs: Drug[]): EquivalenceIndex {
+  const index: EquivalenceIndex = new Map();
+  for (const d of drugs) {
+    const k = equivalenceKey(d);
+    if (!k) continue;
+    const group = index.get(k);
+    if (group) group.push(d);
+    else index.set(k, [d]);
+  }
+  return index;
+}
+
+/** A blank code is unknown, never a wildcard: it can hide a different reference group. */
+const code = (d: Drug): string | null => d.te_code?.trim().toUpperCase() || null;
+
+/** Only the AB group is offered. Other A codes (AP, AA...) are equivalent too, but outside what this list claims. */
+const comparableCode = (d: Drug): string | null => {
+  const c = code(d);
+  return c && /^AB\d*(,AB\d*)*$/.test(c) && d.orange_book_discontinued !== true ? c : null;
+};
+
+/** AB1 and AB2 name different reference products, so only the identical code counts. */
+export function teCompatible(a: Drug, b: Drug): boolean {
+  const own = comparableCode(a);
+  return own !== null && own === comparableCode(b);
+}
+
+/**
+ * True when every linked site is documented and beats the given tier. One silent,
+ * flagged or hotspot-linked site is enough to fail: the label does not say which
+ * site made a bottle.
+ */
+function everySiteBeats(d: Drug, tier: Tier): boolean {
+  return (
+    d.factories.length > 0 &&
+    d.factories.every((f) => isDocumented(f.tier) && !f.epa_violation_flag && !f.hotspot_id && tierRank(f.tier) < tierRank(tier))
+  );
+}
+
+/**
+ * Marketed products with the same generic, form, strength and Orange Book code
+ * whose sites are all more fully documented. Mirrors the pipeline's rule for
+ * more_documented_alternatives. More documentation is not evidence of
+ * lower emissions.
+ */
+export function findAlternatives(drug: Drug, index: EquivalenceIndex): Alternative[] {
+  const k = equivalenceKey(drug);
+  if (!k) return [];
+
+  return (index.get(k) ?? [])
+    .filter((d) => d.ndc !== drug.ndc && teCompatible(drug, d) && everySiteBeats(d, drug.best_tier))
+    .map((d) => ({
+      drug: d,
+      allSites: d.factories.every((f) => f.tier === d.best_tier),
+    }))
+    .sort(
+      (a, b) =>
+        tierRank(a.drug.best_tier) - tierRank(b.drug.best_tier) ||
+        Number(b.allSites) - Number(a.allSites) ||
+        a.drug.labeler.localeCompare(b.drug.labeler),
+    );
+}
+
+/** Why findAlternatives came back empty, in words for the reader. */
+export function noAlternativeReason(d: Drug): string {
+  if (!equivalenceKey(d)) return "We cannot compare this product because its strength or form is missing from the FDA record.";
+  if (d.orange_book_discontinued) return "We do not compare this product because the FDA Orange Book lists it as discontinued.";
+  if (!code(d)) return "We cannot compare this product because we found no FDA equivalence rating for it.";
+  if (!comparableCode(d)) return `We list only AB-rated options, and the FDA Orange Book codes this product ${code(d)}.`;
+  return "No AB-rated product with the same drug, form, strength and code is linked only to more fully documented sites in this index.";
+}
+
+export const OPTIONS_LABEL = "More-documented AB-rated options";
+
+export const DOCUMENTATION_NOTE =
+  "More documented means more public wastewater disclosure or third-party certification. It is not proof of lower emissions, and it is not a clinical switching recommendation.";
+
+/**
+ * What the index says about alternatives:
+ * - certified_site: already at the top tier, so nothing can rank above it.
+ * - has_option: at least one equivalent is more fully documented.
+ * - only_product: comparable, but no other labeler's equivalent is in the index.
+ * - no_documented_option: equivalents exist, none more fully documented.
+ * - not_comparable: form, strength or an AB rating is missing, so nothing can be claimed.
+ */
+export type SupplyStatus = "certified_site" | "has_option" | "only_product" | "no_documented_option" | "not_comparable";
+
+export function supplyStatus(drug: Drug, index: EquivalenceIndex): SupplyStatus {
+  if (drug.best_tier === "bsi_certified") return "certified_site";
+  if (findAlternatives(drug, index).length > 0) return "has_option";
+  const k = equivalenceKey(drug);
+  if (!k || !comparableCode(drug)) return "not_comparable";
+  const others = (index.get(k) ?? []).some((d) => d.labeler !== drug.labeler && teCompatible(drug, d));
+  return others ? "no_documented_option" : "only_product";
+}
+
+export const CERTIFIED_SITE = "Certified site linked";
+
+export const PRESERVE_SUPPLY = "Preserve supply — escalate evidence at contract renewal";
+
+/** Null when an option exists. Otherwise why there is none, without implying the drug should be dropped. */
+export function supplyReason(drug: Drug, status: SupplyStatus): string | null {
+  if (status === "has_option") return null;
+  if (status === "certified_site") {
+    return "This product already links to a BSI certified site, the highest documented tier, so no option can rank above it. A certificate covers only the products and stages it lists.";
+  }
+  if (status === "only_product") {
+    return "This index holds no equivalent from another labeler. That can mean a sole-source or scarce product, so check current supply before any change.";
+  }
+  return noAlternativeReason(drug);
+}

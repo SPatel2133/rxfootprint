@@ -1,0 +1,148 @@
+"use client";
+
+import { dataOf, useDataset } from "@/lib/data";
+import { date } from "@/lib/format";
+import { LEVEL_INFO, TIER_INFO, TIERS } from "@/lib/tiers";
+import type { AttributionLevel } from "@/lib/types";
+import { AMRIA_PNEC_URL, WHO_GUIDANCE_URL } from "@/lib/pnec";
+import { LevelTag, LoadError, Skeleton, Source, TierBadge } from "./ui";
+
+const LEVELS: { level: AttributionLevel; examples: string }[] = [
+  {
+    level: "facility_verified",
+    examples:
+      "A BSI Kitemark certificate for a named site, or a US EPA record matched to the same firm, street, city and ZIP.",
+  },
+  {
+    level: "company_disclosed",
+    examples: "A company’s assessment in the Access to Medicine Foundation AMR Benchmark.",
+  },
+  {
+    level: "regional_hotspot_context",
+    examples: "Peer-reviewed water sampling around an industrial area where the site’s registered address falls.",
+  },
+];
+
+const LIMITS = [
+  ["Undisclosed is not dirty.", "It means we found nothing public. A site can treat its wastewater well and never publish it."],
+  [
+    "Certified does not mean every product, or WHO certified.",
+    "A BSI certificate names specific antibiotics and stages under an AMR Industry Alliance standard. It is not WHO Good or WHO Stringent certification. We flag products from a certified site that the certificate does not name.",
+  ],
+  [
+    "A label can point to several factories.",
+    "FDA data often links one product to more than one site. The headline badge shows the best documented site. We mark products with mixed or conflicting site evidence and list every flag.",
+  ],
+  [
+    "EPA flags are not about antibiotics.",
+    "They cover water and waste rules in general, and only US sites. No comparable open record exists for most other countries.",
+  ],
+  [
+    "PNEC is a target, not a measurement.",
+    "It is the concentration below which harm is not expected. WHO and the AMR Industry Alliance set different values for some antibiotics, so we show both. We have no discharge measurements for individual factories.",
+  ],
+  [
+    "Search covers part of the market.",
+    "It holds the antibiotics we could trace and a set of common generics. Link counts on this site use the full source data.",
+  ],
+];
+
+export function Methodology() {
+  const { state, retry } = useDataset("meta");
+  const meta = dataOf(state);
+  return (
+    <section id="methodology" className="shell mt-16 scroll-mt-28">
+      <h2 className="text-[26px] font-semibold sm:text-3xl">Methodology, attribution and limits</h2>
+      <p className="mt-3 max-w-[70ch] text-ink-2 sm:text-base">
+        We start from the FDA label, follow it to the registered factory, then attach whatever public environmental
+        evidence exists. We do not calculate a pollution score, and a missing record stays missing.
+      </p>
+
+      <h3 className="mt-10 text-xl font-semibold">Three levels of evidence</h3>
+      <p className="mt-1 text-ink-2">Every record carries one of these labels, from most to least specific.</p>
+      <ol className="card mt-4 divide-y divide-line">
+        {LEVELS.map(({ level, examples }) => (
+          <li key={level} className="grid gap-x-6 gap-y-1.5 p-4 md:grid-cols-[220px_1fr]">
+            <div>
+              <LevelTag level={level} />
+            </div>
+            <p>
+              {LEVEL_INFO[level].meaning} <span className="text-ink-2">{examples}</span>
+            </p>
+          </li>
+        ))}
+      </ol>
+
+      <h3 className="mt-10 text-xl font-semibold">What each badge means</h3>
+      <ul className="card mt-4 divide-y divide-line">
+        {TIERS.map((t) => (
+          <li key={t} className="grid gap-x-6 gap-y-1.5 p-4 md:grid-cols-[220px_1fr]">
+            <div>
+              <TierBadge tier={t} />
+            </div>
+            <p className="text-ink-2">{TIER_INFO[t].meaning}</p>
+          </li>
+        ))}
+      </ul>
+
+      <h3 className="mt-10 text-xl font-semibold">What a site did, and what it may do</h3>
+      <p className="mt-2 max-w-[75ch]">
+        We keep two facts apart. A product record sometimes declares that a site made the active ingredient for one NDC.
+        Separately, FDA’s registration file lists the operations a site is registered for. A registration never tells us
+        what the site did for a given product, so where no record names the ingredient maker, we show it as unresolved.
+      </p>
+
+      <h3 className="mt-10 text-xl font-semibold">The evidence audit matrix</h3>
+      <p className="mt-2 max-w-[75ch]">
+        Each product is checked on five questions: who made the ingredient, who made the finished dose, what a certificate
+        covers, what the company reports and what regulators have on record. We adapted them from the example audit
+        checklist in <Source href={WHO_GUIDANCE_URL}>WHO’s 2024 guidance</Source> (Annex 6, Table A6.1). WHO’s checklist is
+        for inspecting a site. Ours covers public records only. Discharge targets come from the same guidance (Annex 1) and
+        from <Source href={AMRIA_PNEC_URL}>AMR Industry Alliance Table 1</Source>.
+      </p>
+
+      <h3 className="mt-10 text-xl font-semibold">How we pick more-documented options</h3>
+      <p className="mt-2 max-w-[75ch]">
+        An option must share the generic name, dosage form, strength and FDA Orange Book code, and that code must be
+        in the AB group. We make no suggestion when either code is missing, or when the Orange Book lists
+        the product as discontinued. Every factory linked to the option must be BSI certified or belong to a company
+        that discloses, and all of them must rank above the original. One flagged, hotspot-linked or undisclosed site rules
+        it out. More documented does not mean lower emissions, and it is not advice to
+        switch. When no option exists, we say to preserve supply and ask for evidence at contract renewal.
+      </p>
+
+      <h3 className="mt-10 text-xl font-semibold">Limits</h3>
+      <dl className="mt-4 grid gap-x-10 gap-y-5 md:grid-cols-2">
+        {LIMITS.map(([title, body]) => (
+          <div key={title}>
+            <dt className="font-semibold">{title}</dt>
+            <dd className="mt-0.5 text-ink-2">{body}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <h3 id="sources" className="mt-10 text-xl font-semibold">
+        Data sources
+      </h3>
+      {state.status === "loading" && <Skeleton className="mt-4 h-64" />}
+      {state.status === "error" && (
+        <div className="mt-4">
+          <LoadError what="the source list" message={state.message} onRetry={retry} />
+        </div>
+      )}
+      {meta && (
+        <ul className="card mt-4 divide-y divide-line text-sm">
+          {meta.sources.map((s) => (
+            <li key={s.id} className="grid gap-x-6 gap-y-1 px-4 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_110px]">
+              <span className="font-medium">
+                <Source href={s.url}>{s.name}</Source>
+              </span>
+              <span className="text-ink-2">{s.coverage}</span>
+              <span className="text-ink-2 md:text-right">{date(s.retrieved_at)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

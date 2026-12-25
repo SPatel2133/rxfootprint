@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest";
+import { buildEquivalenceIndex, DOCUMENTATION_NOTE, findAlternatives, noAlternativeReason, normaliseStrength, OPTIONS_LABEL, PRESERVE_SUPPLY, supplyReason, supplyStatus } from "../alternatives";
+import { outsideBsiScope } from "../tiers";
+import type { Drug, Factory } from "../types";
+import { drug, site } from "./fixtures";
+
+const alts = (d: Drug, ...others: Drug[]) => findAlternatives(d, buildEquivalenceIndex([d, ...others]));
+const own = drug({ ndc: "1111-1111", best_tier: "hotspot_undisclosed" });
+const bsi = drug({ ndc: "2222-2222", best_tier: "bsi_certified" });
+
+describe("findAlternatives", () => {
+  it("ranks certified ahead of company-disclosed", () => {
+    const company = drug({ ndc: "3333-3333", best_tier: "company_disclosed" });
+    expect(alts(own, company, bsi).map((a) => a.drug.ndc)).toEqual(["2222-2222", "3333-3333"]);
+  });
+
+  it("requires the same generic, form and strength", () => {
+    expect(alts(own, { ...bsi, strength: "250 mg" })).toEqual([]);
+    expect(alts(own, { ...bsi, dosage_form: "TABLET, CHEWABLE" })).toEqual([]);
+    expect(alts(own, { ...bsi, generic_name: "amoxicillin and clavulanate potassium" })).toEqual([]);
+    expect(alts({ ...own, strength: null }, { ...bsi, strength: null })).toEqual([]);
+  });
+
+  it("never offers an undisclosed product as more documented", () => {
+    expect(alts(own, drug({ ndc: "4444-4444", best_tier: "undisclosed" }))).toEqual([]);
+    expect(alts(drug({ ndc: "5555-5555", best_tier: "epa_flagged" }), drug({ ndc: "4444-4444", best_tier: "undisclosed" }))).toEqual([]);
+  });
+
+  it("offers nothing at the same tier or below", () => {
+    expect(alts(bsi, drug({ ndc: "6666-6666", best_tier: "bsi_certified" }), own)).toEqual([]);
+  });
+
+  it("drops conflicting and non-equivalent Orange Book codes", () => {
+    expect(alts({ ...own, te_code: "AB1" }, { ...bsi, te_code: "AB2" })).toEqual([]);
+    expect(alts(own, { ...bsi, te_code: "BX" })).toEqual([]);
+    expect(alts({ ...own, te_code: null }, { ...bsi, te_code: "BX" })).toEqual([]);
+  });
+
+  it("offers only AB-rated products, and says so for other codes", () => {
+    expect(alts(own, bsi)).toHaveLength(1);
+    expect(alts({ ...own, te_code: "AP" }, { ...bsi, te_code: "AP" })).toEqual([]);
+    expect(noAlternativeReason({ ...own, te_code: "AP" })).toMatch(/only AB-rated options.*codes this product AP/);
+  });
+
+  it("treats a missing code as unknown, never as a wildcard", () => {
+    for (const blank of [null, "", "  "]) {
+      expect(alts({ ...own, te_code: blank }, bsi)).toEqual([]);
+      expect(alts(own, { ...bsi, te_code: blank })).toEqual([]);
+      expect(alts({ ...own, te_code: blank }, { ...bsi, te_code: blank })).toEqual([]);
+    }
+    expect(alts({ ...own, te_code: null }, { ...bsi, te_code: "AB1,AB2,AB3,AB4" })).toEqual([]);
+  });
+
+  it("requires the identical code", () => {
+    expect(alts({ ...own, te_code: "AB1" }, { ...bsi, te_code: "AB1" })).toHaveLength(1);
+    expect(alts({ ...own, te_code: "AB1" }, { ...bsi, te_code: "AB" })).toEqual([]);
+    expect(alts({ ...own, te_code: "BX" }, { ...bsi, te_code: "BX" })).toEqual([]);
+  });
+
+  it("neither recommends nor compares discontinued products", () => {
+    expect(alts(own, { ...bsi, orange_book_discontinued: true })).toEqual([]);
+    expect(alts({ ...own, orange_book_discontinued: true }, bsi)).toEqual([]);
+    expect(alts(own, { ...bsi, orange_book_discontinued: false })).toHaveLength(1);
+  });
+
+  it("rejects a product when any one of its sites is flagged or undisclosed", () => {
+    const clean = site({ fei: "a", tier: "bsi_certified" });
+    for (const tier of ["epa_flagged", "hotspot_undisclosed", "undisclosed"] as const) {
+      expect(alts(own, { ...bsi, factories: [clean, site({ fei: "b", tier })] })).toEqual([]);
+    }
+    const flagged = site({ fei: "b", tier: "company_disclosed", epa_violation_flag: true });
+    expect(alts(own, { ...bsi, factories: [clean, flagged] })).toEqual([]);
+    expect(alts(own, { ...bsi, factories: [] })).toEqual([]);
+    const hotspot = site({ fei: "b", tier: "company_disclosed", hotspot_id: "x" });
+    expect(alts(own, { ...bsi, factories: [clean, hotspot] })).toEqual([]);
+  });
+
+  it("requires every site to beat the original, not just the best one", () => {
+    const company = drug({ ndc: "7777-7777", best_tier: "company_disclosed" });
+    const mixed = { ...bsi, factories: [site({ fei: "a", tier: "bsi_certified" }), site({ fei: "b", tier: "company_disclosed" })] };
+    expect(alts(company, mixed)).toEqual([]);
+    expect(alts(company, bsi)).toHaveLength(1);
+  });
+
+  it("says why nothing was offered", () => {
+    expect(noAlternativeReason({ ...own, strength: null })).toMatch(/strength or form is missing/);
+    expect(noAlternativeReason({ ...own, te_code: null })).toMatch(/no FDA equivalence rating/);
+    expect(noAlternativeReason({ ...own, te_code: null, orange_book_discontinued: true })).toMatch(/discontinued/);
+    expect(noAlternativeReason(own)).toMatch(/more fully documented/);
+  });
+
+  it("reports when only some of the alternative's sites hold its tier", () => {
+    const mixed = { ...bsi, factories: [site({ fei: "a", tier: "bsi_certified" }), site({ fei: "b", tier: "company_disclosed" })] };
+    expect(alts(own, mixed)[0]!.allSites).toBe(false);
+    expect(alts(own, bsi)[0]!.allSites).toBe(true);
+  });
+});
+
+describe("more-documented options and supply", () => {
+  const status = (d: Drug, ...others: Drug[]) => supplyStatus(d, buildEquivalenceIndex([d, ...others]));
+
+  it("describes options by documentation, never cleanliness", () => {
+    expect(OPTIONS_LABEL).toBe("More-documented AB-rated options");
+    expect(DOCUMENTATION_NOTE).toMatch(/not proof of lower emissions/);
+    expect(DOCUMENTATION_NOTE).toMatch(/not a clinical switching recommendation/);
+  });
+
+  it("escalates evidence instead of implying a switch when nothing is more documented", () => {
+    const silent = drug({ ndc: "4444-4444", best_tier: "undisclosed" });
+    expect(PRESERVE_SUPPLY).toBe("Preserve supply — escalate evidence at contract renewal");
+    expect(status(own, bsi)).toBe("has_option");
+    expect(supplyReason(own, "has_option")).toBeNull();
+    expect(status(own, silent)).toBe("no_documented_option");
+    expect(status(own)).toBe("only_product");
+    expect(status(own, { ...silent, labeler: own.labeler })).toBe("only_product");
+    expect(supplyReason(own, "only_product")).toMatch(/sole-source or scarce/);
+  });
+
+  it("does not call a product sole-source when it cannot be compared", () => {
+    expect(status({ ...own, te_code: null })).toBe("not_comparable");
+    expect(status({ ...own, strength: null })).toBe("not_comparable");
+    expect(supplyReason({ ...own, te_code: null }, "not_comparable")).not.toMatch(/sole-source/);
+  });
+});
+
+it("normalises strength spelling without merging different strengths", () => {
+  expect(normaliseStrength("500 mg/1")).toBe(normaliseStrength("500MG"));
+  expect(normaliseStrength("1,000 mg")).toBe("1000mg");
+  expect(normaliseStrength("250 mg/10mL")).toBe("250mg/10ml");
+  expect(normaliseStrength("250 mg/1mL")).not.toBe("250mg");
+});
+
+it("flags products a site's BSI certificate does not name", () => {
+  const factories = {
+    "f-2222-2222": {
+      bsi_amr: { certified: true, scope: "Covers amoxicillin / clavulanic acid", source_url: "", verified_at: "" },
+      evidence: [],
+    } as unknown as Factory,
+  };
+  expect(outsideBsiScope(bsi, factories)).toBe(false);
+  expect(outsideBsiScope({ ...bsi, generic_name: "ceftriaxone sodium" }, factories)).toBe(true);
+  expect(outsideBsiScope({ ...bsi, generic_name: "ceftriaxone sodium" }, null)).toBe(false);
+});

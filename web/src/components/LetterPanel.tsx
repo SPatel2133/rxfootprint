@@ -1,0 +1,153 @@
+"use client";
+
+import { Check, Copy, Download } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useDataset } from "@/lib/data";
+import { download, slug } from "@/lib/download";
+import { isoDay, number, plural } from "@/lib/format";
+import { disclosureLetter, REFERENCES, type LetterOptions, type Supplier } from "@/lib/letter";
+import { LoadError, Source } from "./ui";
+
+/** Rendered only after an audit has run in the browser, so reading today's date here is safe. */
+export function LetterPanel({ suppliers }: { suppliers: Supplier[] }) {
+  const pnec = useDataset("pnec_table");
+  const [selected, setSelected] = useState<string | null>(null);
+  const [options, setOptions] = useState<LetterOptions>(() => ({ organization: "", contact: "", date: isoDay(), replyBy: isoDay(30) }));
+  const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
+
+  const supplier = suppliers.find((s) => s.key === selected) ?? suppliers[0];
+  const table = pnec.state.status === "ready" ? pnec.state.data : null;
+  const letter = useMemo(() => (supplier && table ? disclosureLetter(supplier, table, options) : ""), [supplier, table, options]);
+
+  const set = (patch: Partial<LetterOptions>) => {
+    setOptions((o) => ({ ...o, ...patch }));
+    setCopied(null);
+  };
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(letter);
+      setCopied("yes");
+    } catch {
+      setCopied("failed");
+    }
+  }
+
+  return (
+    <section className="mt-14">
+      <h2 className="text-2xl font-semibold">Ask for disclosure</h2>
+      <p className="mt-2 max-w-[70ch] text-ink-2">
+        One formal request for each maker behind an undisclosed line. It asks only for what public records leave open on
+        your products, lists the WHO and AMRIA targets for each antibiotic, and protects continuity of supply.
+      </p>
+
+      {!supplier ? (
+        <div className="card mt-5 p-5">
+          <p className="font-medium">No letters to write from this list.</p>
+          <p className="mt-1 max-w-[65ch] text-sm text-ink-2">
+            Letters need at least one line matched by NDC to a factory with no public disclosure. Lines matched by name
+            alone are left out, because we do not know whom you buy from.
+          </p>
+        </div>
+      ) : pnec.state.status === "error" ? (
+        <div className="mt-5">
+          <LoadError what="the PNEC limits" message={pnec.state.message} onRetry={pnec.retry} />
+        </div>
+      ) : (
+        <div className="mt-5 grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <div className="space-y-4">
+            <label className="block text-sm font-medium">
+              Send to
+              <select
+                className="field mt-1 font-normal"
+                value={supplier.key}
+                onChange={(e) => {
+                  setSelected(e.target.value);
+                  setCopied(null);
+                }}
+              >
+                {suppliers.map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {s.name} ({s.items.length})
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block text-[13px] font-normal text-ink-2">
+                {plural(suppliers.length, "undisclosed maker")} on this list
+              </span>
+            </label>
+            <label className="block text-sm font-medium">
+              Your organization
+              <input className="field mt-1 font-normal" autoComplete="organization" value={options.organization} onChange={(e) => set({ organization: e.target.value })} />
+            </label>
+            <label className="block text-sm font-medium">
+              Contact for replies
+              <input className="field mt-1 font-normal" autoComplete="off" value={options.contact} onChange={(e) => set({ contact: e.target.value })} />
+            </label>
+            <label className="block text-sm font-medium">
+              Reply by
+              <input
+                type="date"
+                className="field mt-1 font-normal"
+                value={options.replyBy}
+                min={options.date}
+                onChange={(e) => e.target.value && set({ replyBy: e.target.value })}
+              />
+            </label>
+            <p className="border-t border-line pt-4 text-[13px] text-ink-2">
+              The published <Source href={REFERENCES.mqas.url}>MQAS text</Source> sets no effluent criteria of its own. The
+              questions come from <Source href={REFERENCES.who.url}>WHO’s 2024 guidance</Source>, including its example
+              audit checklist, and the{" "}
+              <Source href={REFERENCES.nordic.url}>Nordic tender criteria</Source>, and the letter says so. Read it before
+              you send it.
+            </p>
+          </div>
+
+          <div className="card overflow-hidden">
+            <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
+              <button type="button" className="btn btn-primary" disabled={!letter} onClick={() => void copy()}>
+                {copied === "yes" ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+                {copied === "yes" ? "Copied" : "Copy letter"}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={!letter}
+                onClick={() => download(`disclosure-request-${slug(supplier.name)}.txt`, letter, "text/plain")}
+              >
+                <Download className="size-4" aria-hidden="true" /> Download
+              </button>
+              {suppliers.length > 1 && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!table}
+                  onClick={() =>
+                    table &&
+                    download(
+                      `disclosure-requests-${options.date}.txt`,
+                      suppliers.map((s) => disclosureLetter(s, table, options)).join(`\n\n${"=".repeat(72)}\n\n\n`),
+                      "text/plain",
+                    )
+                  }
+                >
+                  Download all {number(suppliers.length)}
+                </button>
+              )}
+              <span role="status" className="text-sm text-ink-2">
+                {copied === "failed" && "Your browser blocked copying. Use Download instead."}
+              </span>
+            </div>
+            <pre
+              tabIndex={0}
+              aria-label={`Letter to ${supplier.name}`}
+              className="max-h-[640px] overflow-y-auto p-5 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap focus-visible:-outline-offset-2 sm:p-8"
+            >
+              {letter || "Loading PNEC limits…"}
+            </pre>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

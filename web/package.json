@@ -1,0 +1,35 @@
+{
+  "name": "rxfootprint-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "geo": "node scripts/build-geo.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/libre-franklin": "^6.0.0",
+    "@fontsource/ibm-plex-mono": "^6.0.0",
+    "d3-geo": "^3.1.2",
+    "lucide-react": "^1.96.0",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/d3-geo": "^3.1.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.5",
+    "topojson-client": "^3.1.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "world-atlas": "^2.0.2"
+  }
+}

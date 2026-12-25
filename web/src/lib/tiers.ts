@@ -1,0 +1,145 @@
+import type { AttributionLevel, Drug, Factory, FactoryMap, Tier } from "./types";
+
+export interface TierInfo {
+  label: string;
+  short: string;
+  /** What the tier does and does not say, in one sentence. */
+  meaning: string;
+  badge: string;
+  dot: string;
+  fill: string;
+}
+
+/** Best to worst documented. Order is part of the SPEC contract. */
+export const TIERS: Tier[] = [
+  "bsi_certified",
+  "company_disclosed",
+  "undisclosed",
+  "epa_flagged",
+  "hotspot_undisclosed",
+];
+
+export const TIER_INFO: Record<Tier, TierInfo> = {
+  bsi_certified: {
+    label: "BSI AMR Certified",
+    short: "BSI certified",
+    meaning:
+      "BSI certified this specific site against the AMR Industry Alliance antibiotic manufacturing standard. Certificates name the antibiotics they cover. They are not WHO Good or WHO Stringent certification.",
+    badge: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    dot: "bg-emerald-600",
+    fill: "bg-emerald-600",
+  },
+  company_disclosed: {
+    label: "Company Disclosed",
+    short: "Company disclosed",
+    meaning:
+      "The parent company publishes some information on antibiotic wastewater. This site is not individually certified.",
+    badge: "border-sky-200 bg-sky-50 text-sky-800",
+    dot: "bg-sky-600",
+    fill: "bg-sky-600",
+  },
+  undisclosed: {
+    label: "Undisclosed",
+    short: "Undisclosed",
+    meaning:
+      "We found no public effluent disclosure or AMR certification. That is a gap in the record, not proof of pollution.",
+    badge: "border-slate-300 bg-slate-100 text-slate-700",
+    dot: "bg-slate-500",
+    fill: "bg-slate-400",
+  },
+  epa_flagged: {
+    label: "EPA Compliance Flag",
+    short: "EPA compliance flag",
+    meaning:
+      "US EPA records for a facility matched to this site show formal enforcement in the past five years, current significant noncompliance, or at least three quarters of noncompliance in one program. They do not measure antibiotic discharge.",
+    badge: "border-rose-200 bg-rose-50 text-rose-800",
+    dot: "bg-rose-600",
+    fill: "bg-rose-600",
+  },
+  hotspot_undisclosed: {
+    label: "Undisclosed · Hotspot Region",
+    short: "Undisclosed, hotspot",
+    meaning:
+      "We found no public disclosure, and the site’s registered address is in an industrial hub (Patancheru–Bollaram or Baddi–Barotiwala–Nalagarh) where peer-reviewed studies examined pharmaceutical residues in local water. This is regional context, not a finding about this plant.",
+    badge: "border-amber-300 bg-amber-50 text-amber-900",
+    dot: "bg-amber-500",
+    fill: "bg-amber-500",
+  },
+};
+
+export const tierRank = (tier: Tier): number => TIERS.indexOf(tier);
+
+/** Tiers backed by something published. Only these may be offered as alternatives. */
+export const isDocumented = (tier: Tier): boolean => tier === "bsi_certified" || tier === "company_disclosed";
+
+/** Tiers whose maker has published nothing we could find about effluent. */
+export const isUndisclosed = (tier: Tier): boolean => tier === "undisclosed" || tier === "hotspot_undisclosed";
+
+export const LEVEL_INFO: Record<AttributionLevel, { label: string; meaning: string }> = {
+  facility_verified: {
+    label: "Facility Verified",
+    meaning: "The record names this specific site.",
+  },
+  company_disclosed: {
+    label: "Company Disclosed",
+    meaning: "The record covers the parent company, not this site on its own.",
+  },
+  regional_hotspot_context: {
+    label: "Regional Hotspot Context",
+    meaning: "The record describes the surrounding area. It does not attribute pollution to this site.",
+  },
+};
+
+export const hasHotspotSite = (d: Drug): boolean => d.factories.some((f) => f.hotspot_id !== null);
+export const hasEpaFlag = (d: Drug): boolean =>
+  d.factories.some((f) => f.epa_violation_flag || f.tier === "epa_flagged");
+export const hasBsiSite = (d: Drug): boolean =>
+  d.factories.some((f) => f.bsi_certified || f.tier === "bsi_certified");
+
+/** Whether any certificate text on record for the site names the drug's lead ingredient. */
+function certificateNames(d: Drug, site: Factory | undefined): boolean {
+  const ingredient = d.generic_name.toLowerCase().split(/[^a-z]+/)[0];
+  if (!ingredient) return true; // nothing to compare, so claim no mismatch
+  return [
+    site?.bsi_amr?.scope,
+    ...(site?.evidence ?? []).filter((e) => e.level === "facility_verified").map((e) => e.summary),
+  ]
+    .join(" ")
+    .toLowerCase()
+    .includes(ingredient);
+}
+
+/**
+ * A BSI certificate covers named antibiotics at a site, not everything made there.
+ * True when a product's headline tier is BSI but no certificate at its certified
+ * sites names it. False while the factory records are still loading.
+ */
+export function outsideBsiScope(d: Drug, factories: FactoryMap | null): boolean {
+  if (d.best_tier !== "bsi_certified" || !factories) return false;
+  return !d.factories.some((f) => f.tier === "bsi_certified" && certificateNames(d, factories[f.fei]));
+}
+
+/**
+ * How BSI certification applies to one product:
+ * - in_scope: a certificate at a linked site covers it.
+ * - out_of_scope: a linked site is certified, but for other drugs.
+ * - unconfirmed: a certificate names the drug, but not provably for this site or form.
+ * - not_certified: no linked site holds a certificate.
+ * - not_checked: factory records did not load, so the certificate text was not read.
+ */
+export type BsiScope = "in_scope" | "out_of_scope" | "unconfirmed" | "not_certified" | "not_checked";
+
+export function bsiScope(d: Drug, factories: FactoryMap | null): BsiScope {
+  if (!factories) return "not_checked";
+  if (d.best_tier === "bsi_certified") return outsideBsiScope(d, factories) ? "out_of_scope" : "in_scope";
+  const certified = d.factories.map((f) => factories[f.fei]).filter((f) => f?.bsi_amr?.certified);
+  if (certified.length === 0) return "not_certified";
+  return certified.some((f) => certificateNames(d, f)) ? "unconfirmed" : "out_of_scope";
+}
+
+/** Tier label for one product. Never says "certified" for a product its certificate leaves out. */
+export function productTierLabel(d: Drug, tier: Tier, factories: FactoryMap | null): string {
+  if (tier !== "bsi_certified") return TIER_INFO[tier].label;
+  if (!factories) return "BSI site, certificate scope not checked";
+  return outsideBsiScope(d, factories) ? "BSI site, product not in certificate scope" : TIER_INFO[tier].label;
+}
