@@ -376,3 +376,177 @@ def ndc_directory():
                     if line.rstrip() == b"    }" or line.rstrip() == b"    },":
                         yield json.loads(b"".join(record).rstrip().rstrip(b","))
                         record = []
+
+
+def fetch_batch(urls, parse, save):
+    """Bounded public API acquisition with per-response validation and checkpoints."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from threading import Lock
+
+    lock = Lock()
+    deadline = time.monotonic() + 240
+
+    def fetch(key, url):
+        for attempt in range(3):
+            with lock:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Batch time budget exhausted")
+                time.sleep(0.35)
+            try:
+                request = Request(url, headers={"User-Agent": "RxFootprint/3 public data ETL"})
+                with urlopen(request, timeout=18) as response:
+                    return parse(key, response.read())
+            except (OSError, ValueError):
+                if attempt == 2:
+                    raise
+                time.sleep(2 ** (attempt + 1))
+
+    failures = {}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        jobs = {pool.submit(fetch, k, v): k for k, v in urls.items()}
+        for job in as_completed(jobs):
+            key = jobs[job]
+            try:
+                value = job.result()
+            except (OSError, ValueError) as error:
+                failures[key] = str(error)
+                continue
+            save(key, value)
+    if failures:
+        raise RuntimeError(f"API results incomplete, rerun to resume: {failures}")
+
+
+def checkpoint(path, data):
+    temp = path.with_suffix(".part")
+    temp.write_text(json.dumps(data, sort_keys=True, separators=(",", ":")))
+    temp.replace(path)
+
+
+def dmr_cache(registry_ids, refresh=False):
+    path = CACHE / "epa_dmr.json"
+    data = json.loads(path.read_bytes()) if path.exists() else {}
+    today = datetime.now(timezone.utc).date().isoformat()  # noqa: UP017 (Python 3.9)
+    base = "https://echodata.epa.gov/echo/"
+
+    def parse(key, raw):
+        result = json.loads(raw)["Results"]
+        if key in registry_ids:
+            if result.get("RegistryID") != key or "Permits" not in result:
+                raise ValueError(result.get("Message"))
+            permits = sorted({p["SourceID"] for p in result["Permits"] if p["EPASystem"] == "ICIS-NPDES"})
+            return {"permits": permits, "retrieved_at": today}
+        if result.get("SourceId") != key or result.get("Message") != "Success":
+            raise ValueError(result.get("Message"))
+        return {"chart": result, "retrieved_at": today}
+
+    def save(key, value):
+        data[key] = value
+        checkpoint(path, data)
+
+    for service in ("dfr_rest_services.get_dfr", "eff_rest_services.get_effluent_chart"):
+        keys = (
+            registry_ids
+            if service.startswith("dfr")
+            else {p for rid in registry_ids for p in data[rid]["permits"]}
+        )
+        urls = {k: f"{base}{service}?p_id={k}&output=JSON" for k in sorted(keys) if refresh or k not in data}
+        fetch_batch(urls, parse, save)
+    return data
+
+
+def dmr_summary(cache, registry_id):
+    """Separate DMR reporting failures, enforceable numeric events and action levels."""
+    reviewed = set(
+        Path(__file__).with_name("reviewed_non_antibiotic_parameters.txt").read_text().splitlines()
+    )
+    permits = cache[registry_id]["permits"]
+    dates = [cache[registry_id]["retrieved_at"]]
+    latest = {}
+    windows = {}
+    row_count = 0
+    for permit in permits:
+        chart = cache[permit]["chart"]
+        if chart["RegistryId"] != registry_id or chart["SourceId"] != permit:
+            raise ValueError(f"EPA permit/registry mismatch for {permit}")
+        dates.append(cache[permit]["retrieved_at"])
+        windows[permit] = [chart["StartDate"], chart["EndDate"]]
+        for feature in chart["PermFeatures"]:
+            for parameter in feature["Parameters"]:
+                if parameter["ParameterDesc"] not in reviewed:
+                    raise ValueError(
+                        f"Review antibiotic monitoring before publishing {parameter['ParameterDesc']}"
+                    )
+                for row in parameter["DischargeMonitoringReports"]:
+                    row_count += 1
+                    # Each event can have several distinct limits, even for a single analyte.
+                    key = permit, row["DMREventId"], row["LimitValueId"]
+                    rank = (int(row["VersionNmbr"] or 0), int(row["NmbrOfSubmission"] or 0))
+                    if key not in latest or rank > latest[key][0]:
+                        latest[key] = rank, feature["PermFeatureNmbr"], parameter, row
+
+    overdue, numeric, actions = set(), {}, []
+    for (permit, _, _), (_, outfall, parameter, row) in latest.items():
+        violations = row["NPDESViolations"]
+        for event in violations:
+            if event["ViolationCode"] in {"D80", "D90"}:
+                overdue.add(event["NPDESViolationId"])
+        action = row["LimitTypeCode"] == "ALR"
+        ids = [v["NPDESViolationId"] for v in violations if v["ViolationCode"] == "E90"]
+        if not (action and row.get("ExceedencePct") or ids and row["LimitTypeCode"] == "ENF"):
+            continue
+        if row["LimitUnitCode"] == row["DMRUnitCode"]:
+            measured, limit, unit = row["DMRValueNmbr"], row["LimitValueNmbr"], row["LimitUnitDesc"]
+        else:
+            measured, limit, unit = row["DMRValueStdUnits"], row["LimitValueStdUnits"], row["StdUnitDesc"]
+        if measured is None or limit is None:
+            raise ValueError("Missing numeric EPA observation or limit")
+        measured, limit = Decimal(measured), Decimal(limit)
+        pct = round(float(abs(measured - limit) * 100 / abs(limit)), 1) if limit else None
+        detail = {
+            "permit_id": permit,
+            "outfall": outfall,
+            "parameter": parameter["ParameterDesc"],
+            "monitoring_location": parameter["MonitoringLocationDesc"],
+            "statistic": row["StatisticalBaseDesc"],
+            "monitoring_date": datetime.strptime(row["MonitoringPeriodEndDate"], "%d-%b-%y")
+            .date()
+            .isoformat(),
+            "measured_value": float(measured),
+            "limit_value": float(limit),
+            "unit": unit,
+            "exceedance_pct": pct,
+            "limit_type_code": row["LimitTypeCode"],
+        }
+        if action:
+            actions.append(detail)
+        else:
+            for vid in ids:
+                numeric[vid] = dict(detail, npdes_violation_id=vid, violation_code="E90")
+    return {
+        "permits_checked": permits,
+        "reporting_windows": windows,
+        "dmr_rows_reviewed": row_count,
+        "numeric_exceedances": len(numeric),
+        "overdue_report_violations": len(overdue),
+        "action_level_results": len(actions),
+        "action_level_details": actions,
+        "antibiotic_parameters_monitored": 0,
+        "antibiotic_monitoring_note": "Reviewed EPA NPDES parameters did not include antibiotic concentrations. "
+        "Antibiotic effluent compliance remains unknown.",
+        "top_numeric_exceedances": sorted(numeric.values(), key=lambda x: -(x["exceedance_pct"] or 0))[:10],
+        "retrieved_at": min(dates),
+    }
+
+
+def duns_index():
+    """An establishment DUNS (not the registrant DUNS) must identify exactly one active FEI."""
+    mapping = {}
+    with zipfile.ZipFile(CACHE / "decrs.zip") as z:
+        rows = z.read("drls_reg.txt").decode("cp1252").splitlines()
+    if rows[0].split("\t")[1].strip() != "DUNS_NUMBER":
+        raise ValueError("Unexpected DECRS DUNS field")
+    for line in rows[1:]:
+        cols = [v.strip() for v in line.split("\t")]
+        if len(cols) >= 14 and cols[13] != "Y" and cols[0].isdigit() and cols[1].isdigit():
+            mapping.setdefault(cols[1].zfill(9), set()).add(str(int(cols[0])))
+    return {duns: next(iter(feis)) for duns, feis in mapping.items() if len(feis) == 1}

@@ -1,0 +1,208 @@
+{
+  "CWPCity": "GRAND ISLAND, TOWN OF",
+  "CWPCurrentSNCStatus": null,
+  "CWPMajorMinorStatusFlag": "N",
+  "CWPName": "FRESENIUS KABI USA LLC",
+  "CWPPermitStatusDesc": "Effective",
+  "CWPPermitTypeDesc": "NPDES Individual Permit",
+  "CWPState": "NY",
+  "CWPStreet": "3159 STALEY ROAD",
+  "CWPZip": "14072",
+  "EPASystem": "ICP",
+  "EndDate": "12/18/2026",
+  "Message": "Success",
+  "PermFeatures": [
+    {
+      "Parameters": [
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3624144876",
+              "DMRUnitCode": "19",
+              "DMRValueNmbr": "32.8",
+              "ExceedencePct": "228%",
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "19",
+              "LimitUnitDesc": "mg/L",
+              "LimitValueId": "3613903048",
+              "LimitValueNmbr": "10",
+              "MonitoringPeriodEndDate": "30-JUN-24",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3677031171",
+                  "ViolationCode": "E90",
+                  "ViolationDesc": "DMR, Limited - Numeric Violation"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "0"
+            },
+            {
+              "DMREventId": "3628337822",
+              "DMRUnitCode": "19",
+              "DMRValueNmbr": "24.8",
+              "ExceedencePct": "148%",
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "19",
+              "LimitUnitDesc": "mg/L",
+              "LimitValueId": "3613903048",
+              "LimitValueNmbr": "10",
+              "MonitoringPeriodEndDate": "30-SEP-26",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3691924821",
+                  "ViolationCode": "E90",
+                  "ViolationDesc": "DMR, Limited - Numeric Violation"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "0"
+            }
+          ],
+          "MonitoringLocationCode": "1",
+          "MonitoringLocationDesc": "Effluent Gross",
+          "ParameterCode": "00530",
+          "ParameterDesc": "Solids, total suspended",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        }
+      ],
+      "PermFeatureNmbr": "001",
+      "PermFeatureTypeCode": "EXO",
+      "PermFeatureTypeDesc": "External Outfall"
+    },
+    {
+      "Parameters": [
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3628337952",
+              "DMRUnitCode": "19",
+              "DMRValueNmbr": "12.9",
+              "ExceedencePct": "29%",
+              "LimitTypeCode": "ALR",
+              "LimitUnitCode": "19",
+              "LimitUnitDesc": "mg/L",
+              "LimitValueId": "3613903604",
+              "LimitValueNmbr": "10",
+              "MonitoringPeriodEndDate": "31-AUG-26",
+              "NPDESViolations": [],
+              "NmbrOfSubmission": "3",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "0"
+            }
+          ],
+          "MonitoringLocationCode": "1",
+          "MonitoringLocationDesc": "Effluent Gross",
+          "ParameterCode": "00310",
+          "ParameterDesc": "BOD, 5-day, 20 deg. C",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        }
+      ],
+      "PermFeatureNmbr": "002",
+      "PermFeatureTypeCode": "EXO",
+      "PermFeatureTypeDesc": "External Outfall"
+    },
+    {
+      "Parameters": [
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3628338080",
+              "DMRUnitCode": "19",
+              "DMRValueNmbr": "16.9",
+              "ExceedencePct": "69%",
+              "LimitTypeCode": "ALR",
+              "LimitUnitCode": "19",
+              "LimitUnitDesc": "mg/L",
+              "LimitValueId": "3613903752",
+              "LimitValueNmbr": "10",
+              "MonitoringPeriodEndDate": "31-AUG-26",
+              "NPDESViolations": [],
+              "NmbrOfSubmission": "3",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "0"
+            }
+          ],
+          "MonitoringLocationCode": "1",
+          "MonitoringLocationDesc": "Effluent Gross",
+          "ParameterCode": "00310",
+          "ParameterDesc": "BOD, 5-day, 20 deg. C",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        }
+      ],
+      "PermFeatureNmbr": "004",
+      "PermFeatureTypeCode": "EXO",
+      "PermFeatureTypeDesc": "External Outfall"
+    },
+    {
+      "Parameters": [
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3628338108",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "13",
+              "LimitUnitDesc": "#/100mL",
+              "LimitValueId": "3613903151",
+              "LimitValueNmbr": "200",
+              "MonitoringPeriodEndDate": "31-MAY-26",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3689501195",
+                  "ViolationCode": "D90",
+                  "ViolationDesc": "DMR, Limited - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "MO AVG",
+              "VersionNmbr": "0"
+            },
+            {
+              "DMREventId": "3628338108",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "13",
+              "LimitUnitDesc": "#/100mL",
+              "LimitValueId": "3613903150",
+              "LimitValueNmbr": "400",
+              "MonitoringPeriodEndDate": "31-MAY-26",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3689501205",
+                  "ViolationCode": "D90",
+                  "ViolationDesc": "DMR, Limited - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "0"
+            }
+          ],
+          "MonitoringLocationCode": "1",
+          "MonitoringLocationDesc": "Effluent Gross",
+          "ParameterCode": "74055",
+          "ParameterDesc": "Coliform, fecal general",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        }
+      ],
+      "PermFeatureNmbr": "01A",
+      "PermFeatureTypeCode": "INO",
+      "PermFeatureTypeDesc": "Internal Outfall"
+    }
+  ],
+  "RegistryId": "110042034161",
+  "SourceId": "NY0258636",
+  "StartDate": "10/01/2023",
+  "Statute": "CWA"
+}

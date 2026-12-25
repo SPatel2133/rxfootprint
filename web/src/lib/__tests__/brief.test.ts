@@ -144,4 +144,18 @@ describe("buildExecutiveBrief", () => {
     expect(md).toContain("Matched 0 of 1 formulary line.");
     expect(md).not.toMatch(/undefined|NaN|\n{3}/);
   });
+
+  it("names lines whose options all share one source, and never shows monitoring counts without the antibiotic note", () => {
+    const buyer = drug({ ndc: "1111-1111", best_tier: "undisclosed" });
+    const shared = [site({ fei: "s", tier: "company_disclosed" })];
+    const options = ["2222-2222", "3333-3333"].map((ndc) => drug({ ndc, best_tier: "company_disclosed", anda: "ANDA-1", factories: shared }));
+    expect(section(brief("1111-1111", [buyer, ...options]), 2)).toMatch(/Shared sources on 1 line with options\*\* \(line 1\)\. All more-documented options share one application/);
+    expect(brief("1111-1111", [buyer, options[0]!])).not.toContain("Shared sources");
+
+    const h1 = factories.h1!;
+    const dmr_summary = { permits_checked: ["P1"], dmr_rows_reviewed: 5, numeric_exceedances: 0, overdue_report_violations: 24, action_level_results: 0 };
+    const s = section(brief("0409-1207", all, { ...factories, h1: { ...h1, epa_echo: { ...h1.epa_echo!, dmr_summary } } }), 1);
+    expect(s).toContain("Discharge reports: 24 overdue monitoring report violations");
+    expect(s).toContain("Antibiotic effluent compliance remains unknown.");
+  });
 });

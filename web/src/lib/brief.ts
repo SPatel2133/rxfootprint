@@ -1,4 +1,5 @@
-import { epaSummary } from "./epa";
+import { optionsOverlap, OVERLAP_NOTICE } from "./alternatives";
+import { dmrCounts, dmrView, epaSummary } from "./epa";
 import { isFlagged } from "./evidence";
 import { date, number, percent, place, plural, siteName } from "./format";
 import { needsEscalation, type AuditRow, type AuditSummary } from "./formulary";
@@ -38,7 +39,7 @@ const SUPPLY_ORDER: SupplyStatus[] = ["only_product", "no_documented_option", "n
 const SUPPLY_BASIS: Partial<Record<SupplyStatus, string>> = {
   only_product: "No equivalent from another labeler in this index",
   no_documented_option: "No more-documented equivalent",
-  not_comparable: "Cannot be compared (no usable AB rating, form or strength)",
+  not_comparable: "Cannot be compared (no usable AB rating, form, strength or route)",
 };
 
 function summarySection({ rows, summary: s }: AuditResult, factories: FactoryMap | null): string {
@@ -51,6 +52,13 @@ function summarySection({ rows, summary: s }: AuditResult, factories: FactoryMap
   const flagged = new Map<string, FactoryLink>();
   for (const r of rows) for (const f of r.drug?.factories ?? []) if (isFlagged(f)) flagged.set(f.fei, f);
   const sites = [...flagged.values()].sort((a, b) => siteName(a).localeCompare(siteName(b)));
+  // Monitoring counts never appear without the note that antibiotics were not among the parameters.
+  const monitoringNotes = new Set(
+    sites.slice(0, MAX_SITES).flatMap((f) => {
+      const echo = factories?.[f.fei]?.epa_echo;
+      return echo && dmrCounts(echo) ? [dmrView(echo)!.note] : [];
+    }),
+  );
 
   return paragraphs(
     "## 1. Summary",
@@ -75,9 +83,10 @@ function summarySection({ rows, summary: s }: AuditResult, factories: FactoryMap
         .slice(0, MAX_SITES)
         .map((f) => {
           const echo = factories?.[f.fei]?.epa_echo;
-          return `- ${md(siteName(f))}, ${md(place(f))}: ${echo ? md(epaSummary(echo)) : "program details not available"}`;
+          return `- ${md(siteName(f))}, ${md(place(f))}: ${echo ? md([epaSummary(echo), dmrCounts(echo)].filter(Boolean).join(". Discharge reports: ")) : "program details not available"}`;
         })
         .join("\n")}${sites.length > MAX_SITES ? `\n- And ${number(sites.length - MAX_SITES)} more` : ""}`,
+    monitoringNotes.size > 0 && md([...monitoringNotes].join(" ")),
   );
 }
 
@@ -90,6 +99,7 @@ function supplySection(rows: AuditRow[], factories: FactoryMap | null): string {
         SUPPLY_ORDER.indexOf(a.supply) - SUPPLY_ORDER.indexOf(b.supply) ||
         a.line - b.line,
     );
+  const concentrated = rows.filter((r) => r.alternatives.length > 0 && optionsOverlap(r.alternatives).concentrated);
   return paragraphs(
     "## 2. Continuity of supply",
     lines.length === 0
@@ -105,6 +115,11 @@ function supplySection(rows: AuditRow[], factories: FactoryMap | null): string {
     lines.length > MAX_LINES &&
       `Showing ${MAX_LINES} of ${number(lines.length)}, those with no public disclosure first. The CSV audit report lists the rest under \`supply_action\`.`,
     lines.some((l) => l.supply === "only_product") && "Having no equivalent from another labeler can mean a sole-source product. Confirm with your wholesaler or GPO.",
+    concentrated.length > 0 &&
+      `**Shared sources on ${plural(concentrated.length, "line")} with options** (${concentrated.length === 1 ? "line" : "lines"} ${concentrated
+        .slice(0, MAX_LINES)
+        .map((r) => r.line)
+        .join(", ")}${concentrated.length > MAX_LINES ? ` and ${number(concentrated.length - MAX_LINES)} more` : ""}). ${OVERLAP_NOTICE}`,
   );
 }
 
@@ -177,7 +192,7 @@ function limitsSection(s: AuditSummary): string {
 
 - **Disclosure is not emissions.** More documentation is not proof of lower discharge, and missing documentation is not proof of pollution.
 - **This is not clinical switching advice.** Any product change needs clinical, quality and supply review.
-- FDA data links sites to a product, but the label does not say which site made a given bottle, or usually what each site did.
+- FDA data links sites to a product, but the label does not say which site made a given bottle, and often not what each site did.
 - EPA flags cover program compliance at US sites. They do not measure antibiotic discharge.
 - Hotspot studies describe a region. They are not findings about a plant.
 - BSI certification covers the stages and products each certificate lists. It is not WHO Good or WHO Stringent certification.

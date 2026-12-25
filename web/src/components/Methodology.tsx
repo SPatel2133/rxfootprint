@@ -1,7 +1,8 @@
 "use client";
 
 import { dataOf, useDataset } from "@/lib/data";
-import { date } from "@/lib/format";
+import { date, plural } from "@/lib/format";
+import { LOT_NOTE } from "@/lib/spl";
 import { LEVEL_INFO, TIER_INFO, TIERS } from "@/lib/tiers";
 import type { AttributionLevel } from "@/lib/types";
 import { AMRIA_PNEC_URL, WHO_GUIDANCE_URL } from "@/lib/pnec";
@@ -35,7 +36,7 @@ const LIMITS = [
   ],
   [
     "EPA flags are not about antibiotics.",
-    "They cover water and waste rules in general, and only US sites. No comparable open record exists for most other countries.",
+    "They cover water and waste rules in general, and only US sites. Where we show discharge monitoring, a measured limit exceedance, a late report and an action-level result are listed separately. No comparable open record exists for most other countries.",
   ],
   [
     "PNEC is a target, not a measurement.",
@@ -87,10 +88,21 @@ export function Methodology() {
 
       <h3 className="mt-10 text-xl font-semibold">What a site did, and what it may do</h3>
       <p className="mt-2 max-w-[75ch]">
-        We keep two facts apart. A product record sometimes declares that a site made the active ingredient for one NDC.
-        Separately, FDA’s registration file lists the operations a site is registered for. A registration never tells us
-        what the site did for a given product, so where no record names the ingredient maker, we show it as unresolved.
+        We keep three kinds of record apart. The current FDA label on DailyMed declares establishments and their operations
+        for one product, such as API manufacture, manufacture or repacking. Historical data compiled by ProPublica links
+        products to sites, but usually not to an operation. FDA’s registration file lists what a site may do in general, and
+        never tells us what it did for a given product.
       </p>
+      <p className="mt-3 max-w-[75ch]">
+        When a label declares only repacking and names its source product, we read that source’s label too. We follow the
+        link one step and show any mismatch, such as a different dosage form. {LOT_NOTE}
+      </p>
+      {meta?.spl_coverage && (
+        <p className="mt-3 max-w-[75ch] text-ink-2">
+          We have read {plural(meta.spl_coverage.set_ids_fetched, "DailyMed label")} covering{" "}
+          {plural(meta.spl_coverage.ndcs_covered, "product")} so far. For the rest, we say that the label was not retrieved.
+        </p>
+      )}
 
       <h3 className="mt-10 text-xl font-semibold">The evidence audit matrix</h3>
       <p className="mt-2 max-w-[75ch]">
@@ -103,12 +115,13 @@ export function Methodology() {
 
       <h3 className="mt-10 text-xl font-semibold">How we pick more-documented options</h3>
       <p className="mt-2 max-w-[75ch]">
-        An option must share the generic name, dosage form, strength and FDA Orange Book code, and that code must be
-        in the AB group. We make no suggestion when either code is missing, or when the Orange Book lists
+        An option must share the generic name (including its salt or ester), dosage form, strength, route and FDA Orange
+        Book code, and that code must be in the AB group. We make no suggestion when either code is missing, or when the Orange Book lists
         the product as discontinued. Every factory linked to the option must be BSI certified or belong to a company
         that discloses, and all of them must rank above the original. One flagged, hotspot-linked or undisclosed site rules
         it out. More documented does not mean lower emissions, and it is not advice to
-        switch. When no option exists, we say to preserve supply and ask for evidence at contract renewal.
+        switch. When no option exists, we say to preserve supply and ask for evidence at contract renewal. We count the applications and sites behind the
+        options, and say so when they all rest on one. We do not score how independent they are.
       </p>
 
       <h3 className="mt-10 text-xl font-semibold">Limits</h3>
@@ -142,6 +155,16 @@ export function Methodology() {
             </li>
           ))}
         </ul>
+      )}
+      {meta?.data_licensing && (
+        <>
+          <h4 className="mt-6 font-semibold">Reuse terms</h4>
+          <ul className="mt-2 max-w-[75ch] space-y-1 text-sm text-ink-2">
+            {Object.entries(meta.data_licensing).map(([source, terms]) => (
+              <li key={source}>{terms}</li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );

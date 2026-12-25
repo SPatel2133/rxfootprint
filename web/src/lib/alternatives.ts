@@ -1,3 +1,4 @@
+import { plural } from "./format";
 import { isDocumented, tierRank } from "./tiers";
 import type { Drug, Tier } from "./types";
 
@@ -20,10 +21,15 @@ export function normaliseStrength(strength: string): string {
     .replace(/\/1(?![\d.a-z])/g, "");
 }
 
-/** Null when form or strength is missing: equivalence cannot be claimed without both. */
+/**
+ * Null when form, strength or route is missing: equivalence cannot be claimed without them.
+ * The generic name includes the salt or ester, so cefuroxime axetil never meets
+ * cefuroxime sodium. Older builds never recorded a route, so there it is undefined
+ * on every record and compares equal. A recorded route never matches a missing one.
+ */
 export function equivalenceKey(d: Drug): string | null {
-  if (!d.generic_name || !d.dosage_form || !d.strength) return null;
-  return [squash(d.generic_name), squash(d.dosage_form), normaliseStrength(d.strength)].join("|");
+  if (!d.generic_name || !d.dosage_form || !d.strength || d.route === null) return null;
+  return [squash(d.generic_name), squash(d.dosage_form), normaliseStrength(d.strength), squash(d.route ?? "")].join("|");
 }
 
 export function buildEquivalenceIndex(drugs: Drug[]): EquivalenceIndex {
@@ -66,7 +72,7 @@ function everySiteBeats(d: Drug, tier: Tier): boolean {
 }
 
 /**
- * Marketed products with the same generic, form, strength and Orange Book code
+ * Marketed products with the same generic, form, strength, route and Orange Book code
  * whose sites are all more fully documented. Mirrors the pipeline's rule for
  * more_documented_alternatives. More documentation is not evidence of
  * lower emissions.
@@ -91,12 +97,43 @@ export function findAlternatives(drug: Drug, index: EquivalenceIndex): Alternati
 
 /** Why findAlternatives came back empty, in words for the reader. */
 export function noAlternativeReason(d: Drug): string {
+  if (d.route === null) return "We cannot compare this product because its route of administration is missing from the FDA record.";
   if (!equivalenceKey(d)) return "We cannot compare this product because its strength or form is missing from the FDA record.";
   if (d.orange_book_discontinued) return "We do not compare this product because the FDA Orange Book lists it as discontinued.";
   if (!code(d)) return "We cannot compare this product because we found no FDA equivalence rating for it.";
   if (!comparableCode(d)) return `We list only AB-rated options, and the FDA Orange Book codes this product ${code(d)}.`;
-  return "No AB-rated product with the same drug, form, strength and code is linked only to more fully documented sites in this index.";
+  return "No AB-rated product with the same drug, form, strength, route and code is linked only to more fully documented sites in this index.";
 }
+
+/** How far a set of options rests on the same application or site. Counts only: supply independence needs facts we do not hold. */
+export interface OptionsOverlap {
+  options: number;
+  andas: number;
+  /** Options whose application number the FDA record leaves out. */
+  withoutAnda: number;
+  sites: number;
+  /** Two or more options, and every one of them rests on the same application or the same site. */
+  concentrated: boolean;
+}
+
+export function optionsOverlap(items: Alternative[]): OptionsOverlap {
+  const applications = items.map(({ drug: d }) => d.anda?.toUpperCase().replace(/[^A-Z0-9]/g, "") || null);
+  const andas = new Set(applications.filter((a) => a !== null)).size;
+  const withoutAnda = applications.filter((a) => a === null).length;
+  const sites = new Set(items.flatMap(({ drug: d }) => d.factories.map((f) => f.fei))).size;
+  return {
+    options: items.length, andas, withoutAnda, sites,
+    concentrated: items.length > 1 && ((andas === 1 && withoutAnda === 0) || sites === 1),
+  };
+}
+
+export const overlapSummary = (o: OptionsOverlap): string =>
+  `${plural(o.options, "labeled option")} across ${plural(o.andas, "ANDA")} and ${plural(o.sites, "linked establishment")}${
+    o.withoutAnda > 0 ? `. ${o.withoutAnda === 1 ? "1 option has" : `${o.withoutAnda} options have`} no application number on record` : ""
+  }`;
+
+export const OVERLAP_NOTICE =
+  "All more-documented options share one application or one linked establishment. Confirm independent manufacturing capacity before treating them as separate sources.";
 
 export const OPTIONS_LABEL = "More-documented AB-rated options";
 
@@ -109,7 +146,7 @@ export const DOCUMENTATION_NOTE =
  * - has_option: at least one equivalent is more fully documented.
  * - only_product: comparable, but no other labeler's equivalent is in the index.
  * - no_documented_option: equivalents exist, none more fully documented.
- * - not_comparable: form, strength or an AB rating is missing, so nothing can be claimed.
+ * - not_comparable: form, strength, route or an AB rating is missing, so nothing can be claimed.
  */
 export type SupplyStatus = "certified_site" | "has_option" | "only_product" | "no_documented_option" | "not_comparable";
 

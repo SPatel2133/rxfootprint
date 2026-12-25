@@ -1,5 +1,5 @@
-import { number, plural, usd } from "./format";
-import type { EpaEcho } from "./types";
+import { date, number, plural, usd } from "./format";
+import type { DmrExceedance, DmrSummary, EpaEcho } from "./types";
 
 const PROGRAMS: [RegExp, string][] = [
   [/\bCWA\b|clean water|NPDES/i, "Clean Water Act (CWA)"],
@@ -63,4 +63,114 @@ export function epaSummary(e: EpaEcho): string {
     (e.formal_actions_5yr ?? 0) > 0 && `${plural(e.formal_actions_5yr!, "formal action")} in five years`,
     e.significant_noncompliance === true && "significant noncompliance",
   ].filter(Boolean).join("; ");
+}
+
+const ANTIBIOTICS_UNKNOWN = "Antibiotic effluent compliance remains unknown.";
+export const ANTIBIOTIC_MONITORING_NOTE = `Reviewed EPA NPDES parameters did not include antibiotic concentrations. ${ANTIBIOTICS_UNKNOWN}`;
+
+export interface DmrFinding {
+  key: "numeric" | "overdue" | "action_level";
+  label: string;
+  meaning: string;
+  count: number;
+  text: string;
+}
+
+export interface DmrView {
+  permits: string[];
+  /** Null when EPA returned no permit or no report rows, so nothing could be checked. */
+  findings: DmrFinding[] | null;
+  /** Why findings is null, for the reader. */
+  unchecked: string | null;
+  exceedances: DmrExceedance[];
+  actionLevels: DmrExceedance[];
+  /** "Oct 1, 2023 to Dec 18, 2026", when every permit was searched over the same dates. */
+  period: string | null;
+  /** Exceedances counted but not itemized in the data. */
+  unlisted: number;
+  reviewed: number | null;
+  /** Must appear wherever any of the above does. */
+  note: string;
+}
+
+/** An empty search is not a clean record, so it never reaches the reader as a zero. */
+const checkable = (d: DmrSummary) =>
+  d.permits_checked.length > 0 && (d.dmr_rows_reviewed !== 0 || d.numeric_exceedances + d.overdue_report_violations + d.action_level_results > 0);
+
+function searchPeriod(d: DmrSummary): string | null {
+  const windows = new Set(Object.values(d.reporting_windows ?? {}).map((w) => w.map((day) => date(day.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, "$3-$1-$2"))).join(" to ")));
+  return windows.size === 1 ? [...windows][0]! : null;
+}
+
+/**
+ * Discharge monitoring results, with the three kinds of finding kept apart: only
+ * a numeric exceedance is a measured breach of an enforceable limit. A zero is
+ * worded as "none in the rows reviewed", because it says nothing about antibiotics.
+ */
+export function dmrView(e: EpaEcho): DmrView | null {
+  const d = e.dmr_summary;
+  if (!d) return null;
+  const count = (n: number, one: string, many?: string) => (n > 0 ? plural(n, one, many) : "None in the reports reviewed");
+  const exceedances = d.top_numeric_exceedances ?? [];
+  return {
+    permits: d.permits_checked,
+    period: searchPeriod(d),
+    actionLevels: d.action_level_details ?? [],
+    unchecked: checkable(d)
+      ? null
+      : d.permits_checked.length === 0
+        ? "No NPDES permit was found for this facility, so there were no reports to check. A site that sends wastewater to a municipal plant may hold none."
+        : "EPA returned no monitoring reports under this site’s permits, so discharge against permit limits is unknown. Some permits, such as general stormwater permits, may not require reports.",
+    findings: !checkable(d)
+        ? null
+        : [
+            {
+              key: "numeric", label: "Numeric limit exceedances (E90)", count: d.numeric_exceedances,
+              text: count(d.numeric_exceedances, "exceedance"), meaning: "A measured value over an enforceable permit limit.",
+            },
+            {
+              key: "overdue", label: "Overdue monitoring reports", count: d.overdue_report_violations,
+              text: count(d.overdue_report_violations, "violation"), meaning: "A report was late or missing. This is not a measured exceedance.",
+            },
+            {
+              key: "action_level", label: "Action-level results (ALR)", count: d.action_level_results,
+              text: count(d.action_level_results, "result"), meaning: "Over an action level, which is not an enforceable limit. Not an enforcement finding.",
+            },
+          ],
+    exceedances,
+    unlisted: Math.max(0, d.numeric_exceedances - exceedances.length),
+    reviewed: d.dmr_rows_reviewed ?? null,
+    note: d.antibiotic_monitoring_note?.trim() || ((d.antibiotic_parameters_monitored ?? 0) > 0 ? ANTIBIOTICS_UNKNOWN : ANTIBIOTIC_MONITORING_NOTE),
+  };
+}
+
+const quantity = (n: number | null, unit?: string | null) => (n == null ? "not recorded" : `${number(n)}${unit ? ` ${unit}` : ""}`);
+
+/** "32.8 mg/L" against "10 mg/L", with the excess where EPA gives one. */
+export const exceedanceValues = (x: DmrExceedance) => ({
+  measured: quantity(x.measured_value, x.unit),
+  limit: quantity(x.limit_value, x.unit),
+  over: x.exceedance_pct == null ? null : `${number(Math.round(x.exceedance_pct))}% over`,
+});
+
+/** One result as a sentence fragment, for letters. */
+export function exceedanceLine(x: DmrExceedance): string {
+  const v = exceedanceValues(x);
+  return [
+    `${x.parameter}, ${date(x.monitoring_date)}: measured ${v.measured} against ${x.violation_code ? "a limit" : "an action level"} of ${v.limit}${v.over ? ` (${v.over})` : ""}`,
+    `permit ${x.permit_id}${x.outfall ? `, outfall ${x.outfall}` : ""}`,
+    x.npdes_violation_id && `NPDES violation ID ${x.npdes_violation_id}`,
+  ].filter(Boolean).join("; ");
+}
+
+/** The three counts in one line, for letters and memos. Null when there was nothing to check. */
+export function dmrCounts(e: EpaEcho): string | null {
+  const d = e.dmr_summary;
+  if (!d || !checkable(d)) return null;
+  const found = [
+    d.numeric_exceedances > 0 && plural(d.numeric_exceedances, "numeric limit exceedance (E90)", "numeric limit exceedances (E90)"),
+    d.overdue_report_violations > 0 && plural(d.overdue_report_violations, "overdue monitoring report violation"),
+    d.action_level_results > 0 && plural(d.action_level_results, "non-enforcement action-level result (ALR)", "non-enforcement action-level results (ALR)"),
+  ].filter(Boolean);
+  return found.join(", ") || "no exceedance, overdue report or action-level result in the reports reviewed";
 }

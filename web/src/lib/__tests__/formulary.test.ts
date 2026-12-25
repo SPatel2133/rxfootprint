@@ -196,4 +196,19 @@ describe("auditReportCsv", () => {
     const d = drug({ ndc: "7777-7777", best_tier: "company_disclosed", factories: [site({ fei: "1", tier: "company_disclosed" }), site({ fei: "2", tier: "hotspot_undisclosed" })] });
     expect(auditFormulary(parseFormulary("7777-7777"), indexesFor([d]))[0]!.hotspot).toBe(true);
   });
+
+  it("exports label declarations and the counts behind the options", () => {
+    const spl = {
+      "0093-4155": {
+        ndc: "0093-4155", direct_declarations: [{ fei: "9", firm_name: "ACME", operations: ["REPACK"] }], source_ndc: "0781-2613",
+        source_discrepancy_note: "Forms differ.", source_declarations: [{ fei: "8", firm_name: "MAKER", operations: ["MANUFACTURE"] }],
+      },
+    };
+    const csv = auditReportCsv(audit("0093-4155"), null, "", spl);
+    expect(column(csv, "fda_label_declarations")).toBe("Acme (FEI 9): REPACK");
+    expect(column(csv, "source_label_declarations")).toBe("0781-2613: Maker (FEI 8): MANUFACTURE");
+    expect(column(csv, "source_label_discrepancy")).toBe("Forms differ.");
+    expect(column(csv, "option_distinct_linked_establishments")).toBe("1");
+    expect(column(csv, "option_overlap_note")).toBe("");
+  });
 });

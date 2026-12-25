@@ -1,8 +1,11 @@
 import { Check, CircleDashed, CircleHelp, Flag } from "lucide-react";
-import { CERTIFIED_SITE, PRESERVE_SUPPLY, supplyReason, type SupplyStatus } from "@/lib/alternatives";
-import { certificatesOf, certificateStandard, evidenceMatrix, mixedEvidence, STAGE_LABEL, STATUS_LABEL } from "@/lib/evidence";
+import {
+  CERTIFIED_SITE, optionsOverlap, OVERLAP_NOTICE, overlapSummary, PRESERVE_SUPPLY, supplyReason, type Alternative, type SupplyStatus,
+} from "@/lib/alternatives";
+import { certificateForms, certificatesOf, certificateStandard, evidenceMatrix, mixedEvidence, STAGE_LABEL, STATUS_LABEL } from "@/lib/evidence";
+import { date } from "@/lib/format";
 import { AMRIA_PNEC_URL, ingredientPnecs, ngl, pnecNotes, strictest, WHO_GUIDANCE_URL } from "@/lib/pnec";
-import type { Drug, EvidenceStatus, Factory, FactoryLink, FactoryMap, Pnec } from "@/lib/types";
+import type { Drug, EvidenceStatus, Factory, FactoryLink, FactoryMap, Pnec, SplMap } from "@/lib/types";
 import { Source } from "./ui";
 
 const STATUS_STYLE: Record<EvidenceStatus, { icon: typeof Check; style: string }> = {
@@ -12,11 +15,11 @@ const STATUS_STYLE: Record<EvidenceStatus, { icon: typeof Check; style: string }
   compliance_flag: { icon: Flag, style: "text-rose-800" },
 };
 
-export function EvidenceMatrix({ drug, factories }: { drug: Drug; factories: FactoryMap | null }) {
+export function EvidenceMatrix({ drug, factories, spl }: { drug: Drug; factories: FactoryMap | null; spl?: SplMap | null }) {
   return (
     <div>
       <dl className="card divide-y divide-line">
-        {evidenceMatrix(drug, factories).map(({ key, label, status, detail }) => {
+        {evidenceMatrix(drug, factories, { spl }).map(({ key, label, status, detail }) => {
           const { icon: Icon, style } = STATUS_STYLE[status];
           return (
             <div key={key} className="grid gap-x-4 gap-y-0.5 px-4 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_172px]">
@@ -142,11 +145,30 @@ export function CertificateScope({ link, factory }: { link: FactoryLink; factory
             <p>{c.scope}</p>
             {c.certified_products_note && <p className="text-ink-2">{c.certified_products_note}</p>}
             <p className="text-ink-2">Stage covered: {c.certified_stage ? STAGE_LABEL[c.certified_stage] : "not recorded"}</p>
+            {c.stage_note && <p className="text-ink-2">{c.stage_note}</p>}
+            {certificateForms(c) && <p className="text-ink-2">Dosage form scope: {certificateForms(c)}</p>}
+            {(c.effective_date || c.valid_until) && (
+              <p className="text-ink-2">
+                {[c.effective_date && `Effective ${date(c.effective_date)}`, c.valid_until && `valid until ${date(c.valid_until)}`].filter(Boolean).join(", ")}
+              </p>
+            )}
             {c.address_ambiguity_note && <p className="mt-1 font-medium text-amber-900">{c.address_ambiguity_note}</p>}
             <p className="mt-1 font-medium">{certificateStandard(c)}.</p>
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** Counts behind a set of options, and a notice when they all rest on one application or one site. */
+export function OverlapNote({ items }: { items: Alternative[] }) {
+  if (items.length === 0) return null;
+  const overlap = optionsOverlap(items);
+  return (
+    <div className="mb-3 text-sm">
+      <p className="font-medium">{overlapSummary(overlap)}.</p>
+      {overlap.concentrated && <p className="mt-2 rounded-md border border-line-strong bg-canvas p-3">{OVERLAP_NOTICE}</p>}
     </div>
   );
 }

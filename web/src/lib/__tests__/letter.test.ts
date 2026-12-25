@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { auditFormulary, parseFormulary } from "../formulary";
 import { indexesFor } from "../indexes";
-import { disclosureLetter, undisclosedSuppliers } from "../letter";
-import type { Drug, Pnec } from "../types";
+import {
+  defaultRecipient, defaultRecipientMode, disclosureLetter, letterOpenings, openQuestionSuppliers, REPLY_ITEMS, undisclosedSuppliers,
+  type LetterOpening, type RecipientMode, type Supplier,
+} from "../letter";
+import type { Company, Drug, Factory, FactoryMap, Pnec, SplEvidence, SplMap } from "../types";
 import { drug, site } from "./fixtures";
 
 const pnec: Pnec[] = [
@@ -17,6 +20,8 @@ const drugs: Drug[] = [
   drug({ ndc: "4444-4444", best_tier: "undisclosed", generic_name: "metformin", is_antibiotic: false, pnec_ng_l: null, factories: [site({ fei: "9", name: "Plain Pharma", tier: "undisclosed" })] }),
 ];
 const suppliers = (text: string) => undisclosedSuppliers(auditFormulary(parseFormulary(text), indexesFor(drugs)), null);
+/** Everything above the reply table, which is the same in every letter. */
+const body = (letter: string) => letter.split("STRUCTURED REPLY")[0]!;
 const options = { organization: "City Hospital", contact: "Pharmacy", date: "2026-12-25", replyBy: "2027-01-24" };
 
 describe("undisclosedSuppliers", () => {
@@ -105,7 +110,7 @@ describe("disclosureLetter", () => {
     expect(s.items[0]!.gaps.map((g) => g.key)).toEqual(["api_identity", "fdf_identity", "certificate_scope", "company_reporting", "regulatory_record"]);
     expect(letter).toContain("API synthesis site: unresolved");
     const only = (key: string) => ({ ...s, items: s.items.map((i) => ({ ...i, gaps: i.gaps.filter((g) => g.key === key) })) });
-    const text = disclosureLetter(only("certificate_scope"), pnec, options);
+    const text = body(disclosureLetter(only("certificate_scope"), pnec, options));
     expect(text).toContain("1. Certification");
     expect(text).not.toMatch(/Manufacturing locations|2\. |Permits and compliance/);
   });
@@ -126,12 +131,12 @@ describe("disclosureLetter", () => {
   });
 
   it("treats hotspot evidence as regional and accuses no one", () => {
-    expect(letter).toContain("We are not attributing any discharge to your site");
+    expect(letter).toContain("We are not attributing any discharge to a site listed here");
   });
 
   it("omits antibiotic criteria and hotspot text where they do not apply", () => {
     const plain = disclosureLetter(suppliers("4444-4444")[0]!, pnec, options);
-    expect(plain).not.toMatch(/PNEC|Kitemark|attributing/);
+    expect(body(plain)).not.toMatch(/PNEC|Kitemark|attributing/);
     expect(plain).toContain("Wastewater procedures");
   });
 
@@ -141,5 +146,178 @@ describe("disclosureLetter", () => {
     const text = disclosureLetter(unlisted, [], { ...options, organization: " ", contact: "" });
     expect(text).toContain("Default target of 50 ng/L");
     expect(text).toContain("[Organization name]");
+  });
+});
+
+describe("open-question suppliers", () => {
+  const company = (slug: string, name: string, o: Partial<Company> = {}) => ({ slug, name, reporting_channel: "partial_public", ...o }) as Company;
+  const factory = (fei: string, o: Partial<Factory> = {}) => ({ fei, evidence: [], bsi_amr: null, epa_echo: null, company_slug: null, ...o }) as unknown as Factory;
+  const reporting = { level: "company_disclosed", title: "", summary: "", source_name: "", source_url: "", retrieved_at: "" } as const;
+
+  const sandoz = drug({ ndc: "0781-2613", best_tier: "company_disclosed", labeler: "Sandoz Inc", factories: [site({ fei: "sz", name: "Sandoz GmbH", tier: "company_disclosed" })] });
+  const teva = drug({ ndc: "0093-3160", best_tier: "epa_flagged", labeler: "Teva", generic_name: "cefdinir", factories: [site({ fei: "tv", name: "Teva Pharmaceuticals USA, Inc.", tier: "epa_flagged", country: "US", city: "Fairfield" })] });
+  const aurobindo = drug({ ndc: "65862-700", best_tier: "company_disclosed", generic_name: "cefuroxime axetil", labeler: "Aurobindo", factories: [site({ fei: "au", name: "Aurobindo Pharma Limited", tier: "company_disclosed" })] });
+  const silent = drug({ ndc: "70710-1457", best_tier: "undisclosed", generic_name: "azithromycin", factories: [site({ fei: "zy", name: "Quiet Labs", tier: "undisclosed" })] });
+  const repacked = drug({ ndc: "50090-1648", best_tier: "undisclosed", generic_name: "ciprofloxacin", labeler: "A-S Medication Solutions", anda: "ANDA-076639", dosage_form: "TABLET", factories: [site({ fei: "un", name: "Unique Pharmaceutical Laboratories", tier: "undisclosed" })] });
+  const all = [sandoz, teva, aurobindo, silent, repacked];
+
+  const NOTE = "Reviewed EPA NPDES parameters did not include antibiotic concentrations. Antibiotic effluent compliance remains unknown.";
+  const factories: FactoryMap = {
+    sz: factory("sz", {
+      company_slug: "sandoz", evidence: [reporting],
+      bsi_amr: {
+        certified: true, scope: "", source_url: "", verified_at: "",
+        certificates: [{ number: "KM 787696", scope: "Covers enzymatic amoxicillin at Kundl", certified_stage: "api", standard_edition: "AMRIA 2.1 (May 2025)", valid_until: "2029-10-11" }],
+      },
+    }),
+    tv: factory("tv", {
+      company_slug: "teva", evidence: [reporting],
+      epa_echo: {
+        registry_id: "1", fac_name: "TEVA", cwa_qtrs_in_nc: 4, formal_actions_5yr: 0, penalties_5yr_usd: 0, match_confidence: "", source_url: "https://echo.epa.gov/x",
+        dmr_summary: {
+          permits_checked: ["NY0258636"], dmr_rows_reviewed: 3896, numeric_exceedances: 1, overdue_report_violations: 2, action_level_results: 1, antibiotic_monitoring_note: NOTE,
+          top_numeric_exceedances: [{ permit_id: "NY0258636", outfall: "001", parameter: "Solids, total suspended", monitoring_date: "2024-06-30", measured_value: 32.8, limit_value: 10, unit: "mg/L", exceedance_pct: 228, npdes_violation_id: "3677031171", violation_code: "E90" }],
+        },
+      },
+    }),
+    au: factory("au", { company_slug: "aurobindo", evidence: [reporting] }),
+    zy: factory("zy"),
+    un: factory("un"),
+  };
+  const label: SplEvidence = {
+    ndc: "50090-1648", set_ids: ["s1"], spl_version: 23, effective_date: "2025-04-04",
+    direct_declarations: [{ fei: "1450743", firm_name: "A-S Medication Solutions", operations: ["REPACK", "RELABEL"], referenced_product_code: "50090-1648" }],
+    source_ndc: "16571-412", source_traversal_status: "form_discrepancy", source_discrepancy_note: "Label dosage form TABLET differs from source 16571-412 TABLET, FILM COATED.",
+    source_declarations: [{ fei: "un", firm_name: "Unique Pharmaceutical Laboratories", operations: ["MANUFACTURE"], referenced_product_code: "16571-412" }],
+  };
+  const spl: SplMap = { "50090-1648": label };
+  const companies = [
+    company("sandoz", "Sandoz"), company("aurobindo", "Aurobindo Pharma Limited", { public_disclosure_note: "Public own-site results." }),
+    company("teva", "Teva Pharmaceutical Industries"), company("quiet", "Quiet Labs", { reporting_channel: "benchmark_only" }),
+  ];
+  const find = (list: Drug[], f: FactoryMap = factories) =>
+    openQuestionSuppliers(auditFormulary(parseFormulary(list.map((d) => d.ndc).join("\n")), indexesFor(list)), { factories: f, spl, companies }, "2026-12-25");
+  const only = (d: Drug, f?: FactoryMap) => find([d], f)[0]!;
+  const write = (s: Supplier, recipientMode?: RecipientMode) => disclosureLetter(s, pnec, { ...options, recipientMode });
+
+  const OPENINGS: [LetterOpening, Supplier, RegExp][] = [
+    ["epa_flagged", only(teva), /US EPA records show a compliance flag/],
+    ["partial_certificate", only(sandoz), /We verified a BSI certificate/],
+    ["company_disclosed", only(aurobindo), /We found public company-level reporting/],
+    ["undisclosed", only(silent), /found no site-level certification or current public company disclosure/],
+  ];
+  const MODES: [RecipientMode, RegExp][] = [
+    ["contract_supplier", /under contract\. Please coordinate one reply across the supply chain/],
+    ["repackager", /ATTACHMENT: MANUFACTURER EVIDENCE REQUEST/],
+    ["unconfirmed", /^\[DRAFT\. Before sending, confirm that this firm is your contractual counterparty/],
+  ];
+
+  it("covers every tier with an open question, not only undisclosed makers", () => {
+    expect(find(all).map((s) => s.name).sort()).toEqual([
+      "Aurobindo Pharma Limited", "Quiet Labs", "Sandoz GmbH", "Teva Pharmaceuticals USA, Inc.", "Unique Pharmaceutical Laboratories",
+    ]);
+  });
+
+  it("writes to a certified site only while its certificate leaves a question", () => {
+    const certified = drug({ ndc: "1111-1111", best_tier: "bsi_certified", factories: [site({ fei: "c", tier: "bsi_certified" })] });
+    const held = (o: object) => ({ c: factory("c", { bsi_amr: { certified: true, scope: "amoxicillin", source_url: "", verified_at: "", certified_stage: "api_and_fdf", ...o } }) });
+    expect(find([certified], held({ valid_until: "2029-01-01" }))).toEqual([]);
+    for (const open of [{ valid_until: "2026-12-24" }, {}, { valid_until: "2029-01-01", certified_stage: "fdf" }]) expect(find([certified], held(open))).toHaveLength(1);
+    expect(write(only(certified, held({ valid_until: "2026-12-24" })))).toContain("valid until Dec 24, 2026. Please send the current certificate");
+  });
+
+  for (const [opening, supplier, text] of OPENINGS) {
+    for (const [mode, frame] of MODES) {
+      it(`writes the ${opening} opening for a ${mode} recipient`, () => {
+        expect(letterOpenings(supplier)[0]).toBe(opening);
+        const letter = write(supplier, mode);
+        expect(letter).toMatch(text);
+        expect(letter).toMatch(frame);
+        for (const [m, other] of MODES) if (m !== mode) expect(letter).not.toMatch(other);
+        expect(letter).toContain("CONTINUITY OF SUPPLY");
+        // The table closes the letter, with all five items.
+        const table = letter.split("STRUCTURED REPLY")[1]!;
+        REPLY_ITEMS.forEach(([item], i) => expect(table).toContain(`| ${i + 1}. ${item} |`));
+        expect(table.trimEnd().split("\n").at(-1)).toMatch(/^\| 5\. Permits and actions .*\|$/);
+        expect(letter).not.toMatch(/undefined|null|NaN|\n{3}/);
+      });
+    }
+  }
+
+  it("never tells a company that discloses that we found nothing", () => {
+    for (const d of [sandoz, teva, aurobindo]) for (const [mode] of MODES) expect(write(only(d), mode)).not.toMatch(/found no .*(certification|disclosure)/i);
+    expect(write(only(aurobindo))).toContain("Our summary of it: Public own-site results.");
+    // Even when the company list did not load.
+    const bare = { ...only(aurobindo), company: null };
+    expect(letterOpenings(bare)).toEqual(["company_disclosed"]);
+  });
+
+  it("does not call confidential Benchmark reporting public", () => {
+    const quiet = write({ ...only(silent), company: companies[3] });
+    expect(quiet).toContain("in confidence, which a buyer cannot check");
+    expect(quiet).toContain("not a finding about any site");
+  });
+
+  it("keeps measured exceedances, late reports and action levels apart, and states the antibiotic limit", () => {
+    const letter = write(only(teva));
+    expect(letter).toContain("1 numeric limit exceedance (E90), 2 overdue monitoring report violations, 1 non-enforcement action-level result (ALR)");
+    expect(letter).toContain("Solids, total suspended, Jun 30, 2024: measured 32.8 mg/L against a limit of 10 mg/L (228% over); permit NY0258636, outfall 001; NPDES violation ID 3677031171");
+    expect(letter).toContain("An overdue report is a reporting violation, not a measured exceedance");
+    expect(letter).toContain(NOTE);
+    expect(letter).toContain("the cause, the corrective action and the date it was closed");
+  });
+
+  it("acknowledges a verified certificate and asks for the stage it leaves out", () => {
+    const letter = write(only(sandoz));
+    for (const s of ["KM 787696", "AMRIA 2.1 (May 2025)", "Valid until Oct 11, 2029", "Still open: finished-dose manufacture"]) expect(letter).toContain(s);
+    expect(letter).not.toContain("Still open: active ingredient");
+  });
+
+  it("addresses the repackager by default and asks it to forward the maker's request", () => {
+    const s = only(repacked);
+    expect(defaultRecipientMode(s)).toBe("repackager");
+    expect(defaultRecipient(s, "repackager")).toBe("A-S Medication Solutions");
+    const letter = write(s);
+    const [cover, attached] = letter.split("ATTACHMENT: MANUFACTURER EVIDENCE REQUEST") as [string, string];
+    expect(cover).toContain("To: A-S Medication Solutions");
+    expect(cover).toContain("Source product NDC: 16571-412, as named on your label. Please confirm");
+    expect(cover).toContain("Application on record: ANDA-076639");
+    expect(cover).toContain("TABLET, FILM COATED");
+    expect(cover).toContain("forwarded the attached manufacturer evidence request");
+    expect(cover).not.toContain("PNEC");
+    expect(attached).toContain("For: Unique Pharmaceutical Laboratories");
+    expect(attached).toContain("WHAT WE ARE ASKING FOR");
+  });
+
+  it("leaves other recipients unconfirmed until the buyer says otherwise", () => {
+    expect(defaultRecipientMode(only(sandoz))).toBe("unconfirmed");
+    // Picking the repackager letter by hand must not put words in the label's mouth.
+    const manual = write(only(silent), "repackager");
+    expect(manual).toContain("We understand that you repackage or relabel it. If that is wrong");
+    expect(manual).not.toContain("The current FDA label declares repacking");
+  });
+
+  it("uses an edited recipient name, and shows a blank as a gap to fill", () => {
+    expect(disclosureLetter(only(sandoz), pnec, { ...options, recipient: "City GPO" })).toContain("To: City GPO");
+    expect(disclosureLetter(only(sandoz), pnec, { ...options, recipient: " " })).toContain("To: [Recipient name]");
+  });
+
+  it("keeps a repackaged product apart from the same maker's own", () => {
+    const direct = drug({ ndc: "16571-412", best_tier: "undisclosed", generic_name: "ciprofloxacin", labeler: "Rising", factories: repacked.factories });
+    const found = find([repacked, direct]);
+    expect(found.map((s) => s.repackager)).toEqual(expect.arrayContaining(["A-S Medication Solutions", null]));
+    expect(undisclosedSuppliers(auditFormulary(parseFormulary("50090-1648\n16571-412"), indexesFor([repacked, direct])), factories)).toHaveLength(1);
+  });
+
+  it("lists a product once, with every linked site and one line per declared establishment", () => {
+    const two = drug({ ndc: "2222-3333", best_tier: "undisclosed", factories: ["1", "2"].map((fei) => site({ fei, name: "Twin Labs", tier: fei === "1" ? "undisclosed" : "epa_flagged" })) });
+    const declared = (operations: string[]) => ({ fei: "1", firm_name: "Twin Labs", operations, referenced_product_code: "2222-3333" });
+    const rows = auditFormulary(parseFormulary("2222-3333"), indexesFor([two]));
+    const labels: SplMap = { "2222-3333": { ndc: "2222-3333", direct_declarations: [declared(["MANUFACTURE"]), declared(["MANUFACTURE", "PACK"])] } };
+    const letter = body(write(openQuestionSuppliers(rows, { factories: {}, spl: labels }, "2026-12-25")[0]!, "contract_supplier"));
+    expect(letter.match(/NDC 2222-3333/g)).toHaveLength(1);
+    expect(letter.match(/Site on record/g)).toHaveLength(2);
+    expect(letter).toContain("Twin Labs (FEI 1): MANUFACTURE, PACK");
+    expect(letter).toContain("Facility regulatory record: compliance flag (FEI 2)");
   });
 });

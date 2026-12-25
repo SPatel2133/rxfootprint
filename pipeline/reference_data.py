@@ -20,16 +20,34 @@ BSI_SITES = {
         [
             {
                 "number": "KM 797867",
+                "effective_date": "2026-10-15",
+                "valid_until": "2029-10-11",
+                "standard_edition": "AMRIA 2.1 (May 2025)",
+                "dosage_form_scope": "Combination product, dosage form unspecified by BSI. Reviewed oral forms only.",
+                "stage_scope": "fdf",
                 "stage_note": "Combination product classified as FDF. Confirm the dosage form independently.",
                 "stage_source_url": "https://www.sandoz.com/at-de/ueber-uns/standorte/sandoz-gmbh-kundl/",
                 "certified_stage": "fdf",
                 "certified_products_note": "Amoxicillin/clavulanic acid combination product. The directory does not specify dosage form or strength.",
                 "scope": "KM 797867 covers amoxicillin / clavulanic acid at Sandoz GmbH, Kundl.",
                 "products": [["amoxicillin", "clavulanate"]],
+                "dosage_forms": [
+                    "TABLET",
+                    "TABLET, FILM COATED",
+                    "TABLET, MULTILAYER, EXTENDED RELEASE",
+                    "POWDER, FOR SUSPENSION",
+                    "SUSPENSION",
+                ],
+                "route": "ORAL",
                 "url": BSI_DIRECTORY + "product-directory-details/?license=KM%2B797867&productid=138788",
             },
             {
                 "number": "KM 787696",
+                "effective_date": "2026-10-15",
+                "valid_until": "2029-10-11",
+                "standard_edition": "AMRIA 2.1 (May 2025)",
+                "dosage_form_scope": "Active ingredient only. No finished dosage form covered.",
+                "stage_scope": "api",
                 "certified_stage": "api",
                 "certified_products_note": "Enzymatic amoxicillin and phenoxymethylpenicillin (penicillin V) APIs.",
                 "scope": "KM 787696 covers enzymatic amoxicillin and phenoxymethylpenicillin (penicillin V) at Kundl.",
@@ -45,11 +63,17 @@ BSI_SITES = {
         [
             {
                 "number": "KM 788566",
+                "effective_date": "2025-06-18",
+                "valid_until": "2027-01-09",
+                "standard_edition": "AMRIA 2.1 (May 2025)",
+                "dosage_form_scope": "Ciprofloxacin hydrochloride tablets, all doses.",
+                "stage_scope": "fdf",
                 "certified_stage": "fdf",
                 "certified_products_note": "Ciprofloxacin hydrochloride tablets, all doses.",
                 "scope": "KM 788566 covers ciprofloxacin hydrochloride tablets (all doses) at Mylan H-12 & H-13, Waluj.",
                 "products": [["ciprofloxacin hydrochloride"]],
                 "dosage_forms": ["TABLET", "TABLET, FILM COATED"],
+                "route": "ORAL",
                 "url": BSI_DIRECTORY + "product-directory-details/?license=KM%2B788566&productid=140846",
             },
         ],
@@ -61,6 +85,11 @@ BSI_SITES = {
         [
             {
                 "number": "KM 828850",
+                "effective_date": "2025-07-15",
+                "valid_until": "2028-07-14",
+                "standard_edition": "AMRIA June 2022, amended September 2022",
+                "dosage_form_scope": "Unspecified. Stage provisional, address ambiguous.",
+                "stage_scope": "fdf",
                 "stage_note": "Provisional FDF classification based on the site description. The directory names amikacin sulfate without specifying stage.",
                 "stage_source_url": "https://cmo.fresenius-kabi.com/sterile-pharmaceuticals/pharmaceutical-sites/graz-austria",
                 "certified_stage": "fdf",
@@ -68,7 +97,6 @@ BSI_SITES = {
                 "scope": "KM 828850 covers amikacin sulfate at Hafnerstrasse 36, Graz only. "
                 "The FDA registration also lists Werndorf. An FEI alone cannot distinguish these locations.",
                 "products": [["amikacin sulfate"]],
-                "standard_version": "AMRIA June 2022, amended September 2022",
                 "address_ambiguity_note": "FDA lists Graz and Werndorf on one registration. Only Hafnerstrasse 36, Graz is listed by BSI. Confirm the address independently.",
                 "url": "https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM+828850&productid=161124",
             },
@@ -77,7 +105,6 @@ BSI_SITES = {
 }
 BSI_ALIASES = {
     "amoxicillin trihydrate": "amoxicillin",
-    "amoxicillin sodium": "amoxicillin",
     "clavulanic acid": "clavulanate",
     "clavulanate potassium": "clavulanate",
     "penicillin v potassium": "penicillin v",
@@ -440,9 +467,7 @@ SUBSIDIARIES = [
 
 
 def subsidiary(name):
-    return next(
-        (row for row in SUBSIDIARIES if re.match("(?:" + row[1] + r")\b", name, re.IGNORECASE)), None
-    )
+    return next((row for row in SUBSIDIARIES if re.match("(?:" + row[1] + r")\b", name, re.IGNORECASE)), None)
 
 
 def company(name):

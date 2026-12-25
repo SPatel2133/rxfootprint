@@ -1,5 +1,5 @@
 import { TIERS } from "./tiers";
-import type { Company, Drug, FactoryMap, Hotspot, Meta, Pnec } from "./types";
+import type { Company, Drug, FactoryMap, Hotspot, Meta, Pnec, SplMap } from "./types";
 
 export interface Datasets {
   meta: Meta;
@@ -8,6 +8,8 @@ export interface Datasets {
   companies: Company[];
   hotspots: Hotspot[];
   pnec_table: Pnec[];
+  /** Optional file: absent from older builds. */
+  spl_evidence: SplMap;
 }
 export type DatasetName = keyof Datasets;
 
@@ -37,11 +39,11 @@ const BENCHMARK: Shape = {
   assessed_companies: amount, report_inhouse_details: amount, report_100pct_inhouse: amount, report_supplier_details: amount,
   report_100pct_own_and_supplier: amount, report_who_stringent_prerelease: amount,
 };
-const META: Shape = { benchmark_2026_context: optional(shaped(BENCHMARK)), generated_at: text, counts: isObject, sources: listOf(shaped(SOURCE)) };
+const META: Shape = { data_licensing: optional((v) => isObject(v) && Object.values(v).every(text)), benchmark_2026_context: optional(shaped(BENCHMARK)), generated_at: text, counts: isObject, sources: listOf(shaped(SOURCE)) };
 // Registrant names can be missing in FDA data. The pages fall back to the FEI.
 const LINK: Shape = { fei: id, name: optional(text), tier, site_registered_operations: optional(listOf(text)) };
 const DRUG: Shape = {
-  ndc: id, generic_name: text, labeler: text, strength: optional(text), dosage_form: optional(text), te_code: optional(text),
+  ndc: id, generic_name: text, labeler: text, strength: optional(text), dosage_form: optional(text), te_code: optional(text), route: optional(text),
   pnec_ng_l: nullable(amount), best_tier: tier, factories: listOf(shaped(LINK)),
   who_pnec_res_ng_l: optional(amount), who_pnec_eco_ng_l: optional(amount), evidence_summary: optional(isObject),
   ingredient_pnecs: optional(listOf(shaped({
@@ -50,10 +52,18 @@ const DRUG: Shape = {
   }))),
 };
 const EVIDENCE: Shape = { level: (v) => v === "facility_verified" || v === "company_disclosed" || v === "regional_hotspot_context", summary: text };
+const EXCEEDANCE: Shape = {
+  permit_id: text, parameter: text, monitoring_date: text, measured_value: optional(amount), limit_value: optional(amount), exceedance_pct: optional(amount),
+};
+const DMR: Shape = {
+  permits_checked: listOf(text), dmr_rows_reviewed: optional(amount), numeric_exceedances: amount, overdue_report_violations: amount,
+  action_level_results: amount, antibiotic_monitoring_note: optional(text), top_numeric_exceedances: optional(listOf(shaped(EXCEEDANCE))), action_level_details: optional(listOf(shaped(EXCEEDANCE))),
+  reporting_windows: optional((v) => isObject(v) && Object.values(v).every(listOf(text))),
+};
 const FACTORY: Shape = {
   fei: id, name: optional(text), tier, ndc_count: amount, antibiotic_ndc_count: amount, evidence: listOf(shaped(EVIDENCE)),
   bsi_amr: optional(shaped({ certificates: optional(listOf(shaped({ number: text, scope: text }))) })), 
-  epa_echo: optional(shaped({ fac_name: text, naics_codes: optional(listOf(text)), programs_flagged: optional(listOf(text)) })),
+  epa_echo: optional(shaped({ fac_name: text, naics_codes: optional(listOf(text)), programs_flagged: optional(listOf(text)), dmr_summary: optional(shaped(DMR)) })),
   registered_operations: optional(listOf(text)),
 };
 const COMPANY: Shape = {
@@ -70,7 +80,14 @@ const PNEC: Shape = {
   who_pnec_res_ng_l: optional(amount), who_pnec_eco_ng_l: optional(amount),
 };
 
-const RECORDS: Record<Exclude<DatasetName, "meta" | "factories">, Shape> = {
+const DECLARATION: Shape = { fei: optional(text), firm_name: optional(text), operations: listOf(text), referenced_product_code: optional(text) };
+const SPL: Shape = {
+  ndc: id, set_ids: optional(listOf(text)), effective_date: optional(text), source_url: optional(text), direct_declarations: listOf(shaped(DECLARATION)),
+  label_sets: optional(listOf(shaped({ set_id: text, effective_date: optional(text), source_url: optional(text), package_ndcs: optional(listOf(text)), declarations: listOf(shaped(DECLARATION)) }))),
+  source_ndc: optional(text), source_discrepancy_note: optional(text), source_declarations: optional(listOf(shaped(DECLARATION))),
+};
+
+const RECORDS: Record<Exclude<DatasetName, "meta" | "factories" | "spl_evidence">, Shape> = {
   search_index: DRUG, companies: COMPANY, hotspots: HOTSPOT, pnec_table: PNEC,
 };
 
@@ -89,6 +106,9 @@ export function validateDataset<K extends DatasetName>(name: K, payload: unknown
   else if (name === "factories") {
     if (!isObject(payload)) fail("expected factories keyed by FEI");
     else for (const [fei, record] of Object.entries(payload)) check(record, FACTORY, `factory ${fei}`);
+  } else if (name === "spl_evidence") {
+    if (!isObject(payload)) fail("expected label records keyed by NDC");
+    else for (const [ndc, record] of Object.entries(payload)) check(record, SPL, `label ${ndc}`);
   } else {
     if (!Array.isArray(payload)) fail("expected a list");
     else payload.forEach((record, i) => check(record, RECORDS[name as keyof typeof RECORDS], `record ${i + 1}`));

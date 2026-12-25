@@ -1,0 +1,213 @@
+<?xml version='1.0' encoding='utf-8'?>
+<document xmlns="urn:hl7-org:v3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:hl7-org:v3 https://www.accessdata.fda.gov/spl/schema/spl.xsd">
+  <effectiveTime value="20261201" />
+  <setId root="6d68dbd9-7d75-4ff1-91db-79ff8ae879ec" />
+  <versionNumber value="15" />
+  <author>
+    <time />
+    <assignedEntity>
+      <representedOrganization>
+        <id extension="089153071" root="1.3.6.1.4.1.519.1" />
+        <name>Lupin Pharmaceuticals, Inc.</name>
+        <assignedEntity>
+          <assignedOrganization>
+            <id extension="675923163" root="1.3.6.1.4.1.519.1" />
+            <name>LUPIN LIMITED</name>
+            <assignedEntity>
+              <assignedOrganization>
+                <id extension="725504448" root="1.3.6.1.4.1.519.1" />
+                <name>LUPIN LIMITED</name>
+              </assignedOrganization>
+              <performance>
+                <actDefinition>
+                  <code code="C82401" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="API MANUFACTURE" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="68180-405" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C82401" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="API MANUFACTURE" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="68180-407" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C82401" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="API MANUFACTURE" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="68180-416" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C82401" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="API MANUFACTURE" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="68180-423" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C43360" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="MANUFACTURE" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="68180-405" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C43360" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="MANUFACTURE" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="68180-407" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C43360" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="MANUFACTURE" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="68180-416" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C43360" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="MANUFACTURE" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="68180-423" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C84731" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="PACK" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="68180-405" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C84731" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="PACK" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="68180-407" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C84731" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="PACK" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="68180-416" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C84731" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="PACK" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="68180-423" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+            </assignedEntity>
+          </assignedOrganization>
+        </assignedEntity>
+      </representedOrganization>
+    </assignedEntity>
+  </author>
+  <subject>
+    <manufacturedProduct>
+      <manufacturedProduct>
+        <code code="68180-405" codeSystem="2.16.840.1.113883.6.69" />
+        <formCode code="C42975" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="POWDER, FOR SUSPENSION" />
+        <ingredient classCode="ACTIM">
+          <quantity>
+            <numerator value="100" unit="mg" />
+            <denominator value="5" unit="mL" />
+          </quantity>
+          <ingredientSubstance>
+            <code code="97I1C92E55" codeSystem="2.16.840.1.113883.4.9" />
+            <name>CEFIXIME</name>
+            <activeMoiety>
+              <activeMoiety>
+                <code code="XZ7BG04GJX" codeSystem="2.16.840.1.113883.4.9" />
+                <name>CEFIXIME ANHYDROUS</name>
+              </activeMoiety>
+            </activeMoiety>
+          </ingredientSubstance>
+        </ingredient>
+      </manufacturedProduct>
+      <subjectOf>
+        <approval>
+          <id extension="ANDA065129" root="2.16.840.1.113883.3.150" />
+          <code code="C73584" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="ANDA" />
+          <author>
+            <territorialAuthority>
+              <territory>
+                <code code="USA" codeSystem="2.16.840.1.113883.5.28" />
+              </territory>
+            </territorialAuthority>
+          </author>
+        </approval>
+      </subjectOf>
+      <consumedIn>
+        <substanceAdministration>
+          <routeCode code="C38288" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="ORAL" />
+        </substanceAdministration>
+      </consumedIn>
+    </manufacturedProduct>
+  </subject>
+</document>

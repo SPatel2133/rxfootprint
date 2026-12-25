@@ -1,0 +1,22 @@
+generic_name,dosage_form,normalized_strength
+albuterol,tablet,4mg
+albuterol sulfate,"aerosol, metered",90ug
+albuterol sulfate,solution,2.5mg/3ml
+amlodipine besylate,tablet,10mg
+amlodipine besylate,tablet,5mg
+atorvastatin calcium,"tablet, film coated",10mg
+atorvastatin calcium,"tablet, film coated",20mg
+atorvastatin calcium,"tablet, film coated",40mg
+levothyroxine sodium,tablet,100ug
+levothyroxine sodium,tablet,50ug
+lisinopril,tablet,10mg
+lisinopril,tablet,20mg
+losartan potassium,"tablet, film coated",50mg
+metformin hydrochloride,"tablet, extended release",500mg
+metformin hydrochloride,"tablet, extended release",750mg
+metformin hydrochloride,"tablet, film coated",500mg
+metoprolol succinate,"tablet, extended release",100mg
+metoprolol tartrate,"tablet, film coated",50mg
+omeprazole,"capsule, delayed release",20mg
+omeprazole,"powder, for suspension",20mg/1700mg+1680mg/1700mg
+rosuvastatin calcium,"tablet, film coated",10mg

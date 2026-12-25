@@ -1,0 +1,64 @@
+1,2-Dichloroethane
+4-Methyl-2-pentanone
+Acetone
+Aluminum, total [as Al]
+Arsenic, total [as As]
+BOD, 5-day, 20 deg. C
+BOD, carbonaceous [5 day, 20 C]
+Benzene
+Chemical Oxygen Demand [COD]
+Chloride [as Cl]
+Chlorine, total residual
+Chlorobenzene
+Chloroform
+Coliform, fecal general
+Conductivity
+Copper, total [as Cu]
+Cyanide, total [as CN]
+Di[2-ethylhexyl] phthalate [DEHP]
+Diethylamine
+Ethyl acetate
+Flash point, deg C [40 CFR 403/261.21]
+Flow rate
+Flow, in conduit or thru treatment plant
+Fluoride, total [as F]
+Iron, total [as Fe]
+Isobutyraldehyde
+Isopropanol
+Isopropyl acetate
+Isopropyl ether
+Lead, total [as Pb]
+Methyl formate
+Methylene chloride
+N-Hexane
+Nitrite + Nitrate total [as N]
+Nitrogen, Kjeldahl, total [as N]
+Nitrogen, ammonia total [as N]
+Nitrogen, total [as N]
+Oil & Grease
+Oxygen demand, chem. [high level] [COD]
+Oxygen demand, ultimate
+Oxygen, dissolved [DO]
+Phosphorus, total [as P]
+Salinity
+Solids, settleable
+Solids, total dissolved
+Solids, total suspended
+Surfactants [MBAS]
+Temperature, water deg. centigrade
+Temperature, water deg. fahrenheit
+Tetrahydrofuran
+Toluene
+Toxicity [acute], Ceriodaphnia dubia
+Toxicity [acute], Pimephales promelas [Fathead Minnow]
+Toxicity [chronic], Ceriodaphnia dubia
+Toxicity [chronic], Pimephales promelas [Fathead Minnow]
+Triethylamine
+Turbidity
+Xylene [mix of m+o+p]
+Zinc, total [as Zn]
+n-Amyl acetate
+n-Butyl acetate
+n-Heptane
+o-Dichlorobenzene
+pH

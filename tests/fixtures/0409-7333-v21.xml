@@ -1,0 +1,93 @@
+<?xml version='1.0' encoding='utf-8'?>
+<document xmlns="urn:hl7-org:v3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:hl7-org:v3 https://www.accessdata.fda.gov/spl/schema/spl.xsd">
+  <effectiveTime value="20260122" />
+  <setId root="128bb292-d174-4769-b3e6-9f16617f31e3" />
+  <versionNumber value="21" />
+  <author>
+    <time />
+    <assignedEntity>
+      <representedOrganization>
+        <id extension="141588017" root="1.3.6.1.4.1.519.1" />
+        <name>Hospira, Inc</name>
+      </representedOrganization>
+    </assignedEntity>
+  </author>
+  <subject>
+    <manufacturedProduct>
+      <manufacturedProduct>
+        <code code="0409-7333" codeSystem="2.16.840.1.113883.6.69" />
+        <formCode code="C42974" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="INJECTION, POWDER, FOR SOLUTION" />
+        <ingredient classCode="ACTIM">
+          <quantity>
+            <numerator unit="g" value="1" />
+            <denominator unit="1" value="1" />
+          </quantity>
+          <ingredientSubstance>
+            <code code="023Z5BR09K" codeSystem="2.16.840.1.113883.4.9" />
+            <name>CEFTRIAXONE SODIUM</name>
+            <activeMoiety>
+              <activeMoiety>
+                <code code="75J73V1629" codeSystem="2.16.840.1.113883.4.9" />
+                <name>CEFTRIAXONE</name>
+              </activeMoiety>
+            </activeMoiety>
+          </ingredientSubstance>
+        </ingredient>
+        <asContent>
+          <quantity>
+            <numerator unit="1" value="1" />
+            <denominator value="1" />
+          </quantity>
+          <containerPackagedProduct>
+            <code code="0409-7333-11" codeSystem="2.16.840.1.113883.6.69" />
+            <formCode code="C43216" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="VIAL, SINGLE-USE" />
+            <asContent>
+              <quantity>
+                <numerator unit="1" value="10" />
+                <denominator value="1" />
+              </quantity>
+              <containerPackagedProduct>
+                <code code="0409-7333-04" codeSystem="2.16.840.1.113883.6.69" />
+                <formCode code="C43182" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="CARTON" />
+              </containerPackagedProduct>
+              <subjectOf>
+                <marketingAct>
+                  <code code="C53292" codeSystem="2.16.840.1.113883.3.26.1.1" />
+                  <statusCode code="completed" />
+                  <effectiveTime>
+                    <low value="20050720" />
+                    <high value="20270331" />
+                  </effectiveTime>
+                </marketingAct>
+              </subjectOf>
+            </asContent>
+          </containerPackagedProduct>
+          <subjectOf>
+            <characteristic>
+              <code code="SPLCMBPRDTP" codeSystem="2.16.840.1.113883.1.11.19255" />
+              <value code="C112160" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="Type 0: Not a Combination Product" xsi:type="CV" />
+            </characteristic>
+          </subjectOf>
+        </asContent>
+      </manufacturedProduct>
+      <subjectOf>
+        <approval>
+          <id extension="ANDA065204" root="2.16.840.1.113883.3.150" />
+          <code code="C73584" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="ANDA" />
+          <author>
+            <territorialAuthority>
+              <territory>
+                <code code="USA" codeSystem="2.16.840.1.113883.5.28" />
+              </territory>
+            </territorialAuthority>
+          </author>
+        </approval>
+      </subjectOf>
+      <consumedIn>
+        <substanceAdministration>
+          <routeCode code="C38276" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="INTRAVENOUS" />
+        </substanceAdministration>
+      </consumedIn>
+    </manufacturedProduct>
+  </subject>
+</document>

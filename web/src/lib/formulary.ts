@@ -1,12 +1,13 @@
-import { CERTIFIED_SITE, findAlternatives, PRESERVE_SUPPLY, supplyStatus, type Alternative, type EquivalenceIndex, type SupplyStatus } from "./alternatives";
+import { CERTIFIED_SITE, findAlternatives, optionsOverlap, OVERLAP_NOTICE, PRESERVE_SUPPLY, supplyStatus, type Alternative, type EquivalenceIndex, type SupplyStatus } from "./alternatives";
 import { parseCsv, toCsv } from "./csv";
 import { matchName, type NameIndex } from "./drugNames";
 import { evidenceMatrix, mixedEvidence, STATUS_LABEL } from "./evidence";
 import { place, plural, siteName } from "./format";
 import { pnecRow } from "./pnec";
+import { declarationTexts, directDeclarations, sourceDeclarations, splFor } from "./spl";
 import { cleanNdc, isNdc, looksLikeNdc, ndcKeys } from "./ndc";
 import { bsiScope, hasHotspotSite, productTierLabel, TIER_INFO, TIERS } from "./tiers";
-import type { Drug, EvidenceKey, FactoryMap, Tier } from "./types";
+import type { Drug, EvidenceKey, FactoryMap, SplMap, Tier } from "./types";
 
 export interface FormularyLine {
   /** 1-based row in the file, counting the header, so it matches a spreadsheet. */
@@ -230,27 +231,32 @@ export function summarise(rows: AuditRow[]): AuditSummary {
 
 const MATRIX_COLUMNS: EvidenceKey[] = ["api_identity", "fdf_identity", "certificate_scope", "company_reporting", "regulatory_record"];
 
-export function auditReportCsv(rows: AuditRow[], factories: FactoryMap | null, generatedAt: string): string {
+export function auditReportCsv(rows: AuditRow[], factories: FactoryMap | null, generatedAt: string, spl: SplMap | null = null): string {
   return toCsv([
     [
-      "line", "input_ndc", "input_name", "annual_units", "match", "matched_ndc", "generic_name", "strength", "dosage_form",
+      "line", "input_ndc", "input_name", "annual_units", "match", "matched_ndc", "generic_name", "strength", "dosage_form", "route",
       "labeler", "factories", "accountability_tier", "bsi_scope_status", "all_site_tiers", "hotspot_linked",
-      "mixed_or_conflicting_site_evidence", ...MATRIX_COLUMNS, "amria_2026_lowest_pnec_ng_l", "who_2024_pnec_res_ng_l", "who_2024_pnec_eco_ng_l",
-      "more_documented_option_count", "more_documented_options", "supply_action", "note", "data_generated_at",
+      "mixed_or_conflicting_site_evidence", "fda_label_declarations", "source_label_declarations", "source_label_discrepancy", ...MATRIX_COLUMNS, "amria_2026_lowest_pnec_ng_l", "who_2024_pnec_res_ng_l", "who_2024_pnec_eco_ng_l",
+      "more_documented_option_count", "more_documented_options", "option_distinct_andas", "option_distinct_linked_establishments", "option_overlap_note", "supply_action", "note", "data_generated_at",
     ],
     ...rows.map((r) => {
       const d = r.drug;
-      const matrix = d && evidenceMatrix(d, factories);
+      const matrix = d && evidenceMatrix(d, factories, { spl });
+      const label = d && splFor(spl, d.ndc);
+      const overlap = r.alternatives.length > 0 ? optionsOverlap(r.alternatives) : null;
       const pnec = d && pnecRow(d);
       return [
         r.line, r.ndc && cleanNdc(r.ndc), r.name, r.units, r.match, d?.ndc,
-        d?.generic_name, d?.strength, d?.dosage_form, d?.labeler,
+        d?.generic_name, d?.strength, d?.dosage_form, d?.route, d?.labeler,
         d?.factories.map((f) => `${siteName(f)} (${place(f)}; FEI ${f.fei})`).join(" | "),
         r.tier === "varies" ? rowTierLabel(r.tier) : r.tier && agreed(r.candidates.map((c) => productTierLabel(c, c.best_tier, factories))),
         agreed(r.candidates.map((c) => bsiScope(c, factories))),
         d?.factories.map((f) => productTierLabel(d, f.tier, factories)).join(" | "),
         hotspotStatus(r),
         d && mixedEvidence(d).join(" "),
+        label && declarationTexts(directDeclarations(label)).join(" | "),
+        label?.source_ndc && `${label.source_ndc}: ${declarationTexts(sourceDeclarations(label)).join(" | ") || "no declarations held"}`,
+        label?.source_discrepancy_note,
         ...MATRIX_COLUMNS.map((k) => matrix && STATUS_LABEL[matrix.find((m) => m.key === k)!.status]),
         pnec?.amria, pnec?.whoRes, pnec?.whoEco,
         r.match === "ndc" ? r.alternatives.length : null,
@@ -258,6 +264,7 @@ export function auditReportCsv(rows: AuditRow[], factories: FactoryMap | null, g
           .slice(0, 5)
           .map((a) => `${a.drug.ndc} ${a.drug.labeler} [${productTierLabel(a.drug, a.drug.best_tier, factories)}; ${a.drug.te_code}-rated]`)
           .join(" | "),
+        overlap?.andas, overlap?.sites, overlap?.concentrated ? OVERLAP_NOTICE : null,
         needsEscalation(r) ? PRESERVE_SUPPLY : null,
         exportNote(r),
         generatedAt,

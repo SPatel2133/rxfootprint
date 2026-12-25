@@ -46,7 +46,21 @@ export interface Meta {
     explicit_api_antibiotic_ndcs?: number;
   };
   benchmark_2026_context?: BenchmarkContext | null;
+  spl_coverage?: SplCoverage | null;
+  /** Reuse terms by source group. */
+  data_licensing?: Record<string, string> | null;
   sources: Source[];
+}
+
+/** How much of the index has a DailyMed label behind it. */
+export interface SplCoverage {
+  set_ids_fetched: number;
+  ndcs_covered: number;
+  direct_manufacture_ndcs?: number;
+  source_linked_ndcs?: number;
+  repack_only_ndcs?: number;
+  source_url?: string;
+  retrieved_at?: string;
 }
 
 export type EvidenceStatus = "documented" | "partially_documented" | "unresolved" | "compliance_flag";
@@ -80,7 +94,7 @@ export interface FactoryLink {
   hotspot_id: string | null;
   /** What the product record says this site did. "unspecified" is never evidence of a role. */
   product_role_declaration?: "api_only_declared" | "unspecified";
-  /** What FDA registers the establishment for. Says nothing about this product. */
+  /** Older builds only. Current ones keep this once per site, in Factory.registered_operations. See operationsOf. */
   site_registered_operations?: string[];
   bsi_scope_detail?: string | null;
 }
@@ -92,6 +106,8 @@ export interface Drug {
   labeler: string;
   dosage_form: string | null;
   strength: string | null;
+  /** Null means FDA lists none. Missing means an older build that never recorded it. */
+  route?: string | null;
   is_antibiotic: boolean;
   pnec_ng_l: number | null;
   te_code: string | null;
@@ -106,7 +122,55 @@ export interface Drug {
   api_site_declared?: boolean;
   evidence_summary?: EvidenceSummary;
   evidence_flags?: { has_company_disclosed?: boolean; has_conflicting_evidence?: boolean };
+  spl_status?: SplStatus;
+  options_overlap?: { option_count: number; distinct_andas: number; distinct_factories: number; single_factory_concentration: boolean } | null;
 }
+
+/** What the DailyMed label shows. The detail is in spl_evidence.json. */
+export type SplStatus = "direct_declared" | "source_linked" | "repack_only" | "no_operations" | "not_fetched";
+
+/** One establishment on an FDA label, with the operations the label declares for one product. */
+export interface SplDeclaration {
+  fei?: string | null;
+  duns?: string | null;
+  firm_name?: string | null;
+  operations: string[];
+  operation_codes?: string[];
+  referenced_product_code?: string | null;
+  set_id?: string | null;
+}
+
+/** One label file. A product can have several current ones, each for its own packages. */
+export interface SplLabelSet {
+  set_id: string;
+  spl_version?: number | string | null;
+  effective_date?: string | null;
+  retrieved_at?: string | null;
+  source_url?: string | null;
+  package_ndcs?: string[] | null;
+  application?: string | null;
+  declarations: SplDeclaration[];
+}
+
+export interface SplEvidence {
+  ndc: string;
+  set_ids?: string[];
+  /** Null, like the two fields after it, when there are several label sets. */
+  spl_version?: number | string | null;
+  effective_date?: string | null;
+  source_url?: string | null;
+  retrieved_at?: string | null;
+  label_sets?: SplLabelSet[] | null;
+  direct_declarations: SplDeclaration[];
+  /** The product a repackager's label names as its source, followed one step and no further. */
+  source_ndc?: string | null;
+  source_traversal_status?: string | null;
+  source_discrepancy_note?: string | null;
+  source_declarations?: SplDeclaration[] | null;
+}
+
+/** Keyed by product NDC. */
+export type SplMap = Record<string, SplEvidence>;
 
 export interface Evidence {
   level: AttributionLevel;
@@ -116,6 +180,37 @@ export interface Evidence {
   source_url: string;
   retrieved_at: string;
   linkage_method?: string;
+}
+
+export interface DmrExceedance {
+  permit_id: string;
+  outfall?: string | null;
+  parameter: string;
+  monitoring_date: string;
+  measured_value: number | null;
+  limit_value: number | null;
+  unit?: string | null;
+  exceedance_pct?: number | null;
+  npdes_violation_id?: string | null;
+  violation_code?: string | null;
+}
+
+/** Discharge monitoring reports (DMR) filed under a site's Clean Water Act (NPDES) permits. */
+export interface DmrSummary {
+  permits_checked: string[];
+  dmr_rows_reviewed?: number | null;
+  /** Code E90: a measured value over an enforceable numeric limit. */
+  numeric_exceedances: number;
+  overdue_report_violations: number;
+  /** Code ALR: over an action level, which is not an enforceable limit. */
+  action_level_results: number;
+  action_level_details?: DmrExceedance[] | null;
+  /** First and last date searched for each permit, as MM/DD/YYYY. */
+  reporting_windows?: Record<string, string[]> | null;
+  antibiotic_parameters_monitored?: number | null;
+  antibiotic_monitoring_note?: string | null;
+  top_numeric_exceedances?: DmrExceedance[] | null;
+  retrieved_at?: string | null;
 }
 
 export interface EpaEcho {
@@ -131,6 +226,7 @@ export interface EpaEcho {
   penalties_5yr_usd: number | null;
   match_confidence: string;
   source_url: string;
+  dmr_summary?: DmrSummary | null;
 }
 
 export type CertifiedStage = "api" | "fdf" | "api_and_fdf";
@@ -143,6 +239,12 @@ export interface BsiCertificate {
   certified_stage?: CertifiedStage | null;
   certified_products_note?: string | null;
   address_ambiguity_note?: string | null;
+  /** Why a stage is provisional, when BSI's directory does not state one. */
+  stage_note?: string | null;
+  standard_edition?: string | null;
+  effective_date?: string | null;
+  valid_until?: string | null;
+  dosage_form_scope?: string | string[] | null;
 }
 
 export interface BsiAmr {
@@ -156,6 +258,10 @@ export interface BsiAmr {
   certified_products_note?: string | null;
   not_who_certified?: boolean;
   address_ambiguity_note?: string | null;
+  standard_edition?: string | null;
+  effective_date?: string | null;
+  valid_until?: string | null;
+  dosage_form_scope?: string | string[] | null;
   certificates?: BsiCertificate[];
 }
 

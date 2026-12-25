@@ -1,99 +1,100 @@
-# RxFootprint v2 — Product-Specific Pharmaceutical Wastewater Evidence Auditor
+# RxFootprint v3 — Evidence-Chain Pharmaceutical Wastewater Auditor
 
-## Mission & Core Epistemological Rules (Non-Negotiable)
-1. **Deeper, not bigger:** Keep the exact same 4 routes (`/`, `/audit`, `/leaderboard`, `/hotspots`) and clean zero-backend static architecture. Deepen evidence precision, never add bloat.
-2. **Never exceed the primary evidence:**
-   - **Never conflate establishment capability with product role:** Keep ProPublica `api_mfr` (product-specific declaration: 1,065 rows / 891 NDCs / 33 indexed antibiotic NDCs) strictly separate from FDA DECRS `OPERATIONS` (`site_registered_operations`: what the establishment is registered to do, NEVER what it did for a specific NDC).
-   - **Never call disclosure-based alternatives "cleaner":** Missing evidence is not proof of pollution. Use `more_documented_alternatives` / **"More-documented AB-rated options"** with an explicit **Continuity-of-Supply / Sole-Source Safeguard** (WHO 2024 §6).
-   - **Preserve conflicting evidence simultaneously:** On multi-site products, expose `evidence_flags` (`has_bsi_certified`, `has_company_disclosed`, `has_undisclosed`, `has_epa_flag`, `has_hotspot_context`, `has_conflicting_evidence`) alongside `best_tier` so a site with an EPA flag or hotspot link is never hidden behind a sibling site's badge.
-   - **BSI/AMRIA 2.1 ≠ WHO Good or Stringent (WHO 2024 Box 5):** State explicitly on every BSI record which standard (AMRIA 2.1), manufacturing stage, and dosage/ingredient scope the primary certificate covers (`KM 787696`, `KM 797867`, `KM 788566`, `KM 828850` + Graz/Werndorf registration ambiguity).
-   - **Dual-framework PNEC targets:** Surface BOTH **WHO Sept 2024 Annex 1 Table A1.1** (`who_pnec_res_ng_l`, `who_pnec_eco_ng_l`) and **AMRIA Feb 2026 Table 1** (`amria_pnec_mic_ng_l`, `amria_pnec_env_ng_l`) per active ingredient, highlighting divergences (e.g., Ciprofloxacin `23 ng/L` WHO vs `60 ng/L` AMRIA) and governing endpoints (e.g., Azithromycin `30 ng/L` eco vs `250 ng/L` res).
-   - **Exact 2026 AMR Benchmark context:** Display the 17-company Benchmark population (`17` assessed, `10` in-house, `7` 100% in-house, `8` supplier, `3` 100% own+supplier [Aurobindo, GSK, Sandoz], `0` WHO Stringent pre-release) and distinguish confidential Benchmark reporting from public disclosure.
+## Mission & Core Epistemological Chain
+**Product label → declared operation → establishment → applicable certificate / regulatory event → remaining supplier evidence request.**
 
-## Directory & File Ownership
-- **Pipeline Worker (`codex`):** `pipeline/**`, `tests/test_pipeline.py`, `tests/test_who_rules.py`, and regenerated `web/public/data/*.json` & `sample_formulary.csv`. Do NOT edit `web/src/` or `web/package.json`.
-- **Web App Worker (`claudeAgent`):** `web/src/**`, `web/next.config.ts`, `web/package.json`. Do NOT edit `pipeline/` or overwrite `web/public/data/`.
+Keep the exact same 4 routes (`/`, `/audit`, `/leaderboard`, `/hotspots`), zero backend, zero accounts, and 100% client-side privacy on `/audit`.
 
-## v2 Additive Schema Extensions (`web/public/data/`) — Backwards-Compatible Where Possible
+## Directory & File Ownership (v3 Execution)
+- **`codex`:** `pipeline/**`, `tests/**`, `web/public/data/**`. Do NOT touch `web/src/` or `docs/`.
+- **`claudeAgent`:** `web/src/**`, `web/next.config.ts`, `web/package.json`. Do NOT touch `pipeline/`, `tests/`, `web/public/data/`, or `docs/`.
+- **`claudeAgent_2`:** `docs/**`. Do NOT touch `pipeline/`, `tests/`, or `web/`.
 
-### 1. `pnec_table.json` (Dual-Framework WHO 2024 + AMRIA Feb 2026)
-Each entry keeps existing fields (`generic_name`, `pnec_env_ng_l`, `pnec_mic_ng_l`, `lowest_pnec_ng_l`, `class`, `source_url`) AND adds:
+## v3 Normalized Data Contracts (`web/public/data/`)
+
+### 1. Normalized `search_index.json` (Target <= 5.2 MB uncompressed with full coverage preserved!)
+- Remove duplicated `site_registered_operations` from each drug's `factories[]` entries (read it once per FEI from `factories.json`!) to restore >1.5 MB headroom without dropping drugs.
+- Add `route: string | null` on every drug entry (from OpenFDA NDC Directory) so BOTH Python and TypeScript equivalence keys include `(generic_name, dosage_form, strength, route, te_code)`.
+- Add `spl_status: "direct_declared" | "source_linked" | "repack_only" | "no_operations" | "not_fetched"` on every drug entry (compact lookup indicator; full SPL detail lives in `spl_evidence.json`).
+- Add `options_overlap: { option_count: number; distinct_andas: number; distinct_factories: number; single_factory_concentration: boolean } | null` (descriptive only — NEVER a score!).
+- **BSI Re-Audit Rule:** Do NOT grant `tier = "bsi_certified"` / `best_tier = "bsi_certified"` when a product ONLY matches an API-stage certificate (`KM 787696`) while `api_identity === "unresolved"`! Those amoxicillin products stay `company_disclosed` (Sandoz) with `certificate_scope: "partially_documented"` and `bsi_certified: false`, keeping the API-stage certificate visible as partial site context.
+
+### 2. NEW Normalized `web/public/data/spl_evidence.json`
+Keyed by `ndc` (product NDC) for all fetched DailyMed SPL records (covers 100% of `sample_formulary.csv`, all key frozen regression NDCs, and prioritized antibiotic SETIDs):
 ```json
 {
-  "generic_name": "ciprofloxacin",
-  "class": "Fluoroquinolone",
-  "pnec_env_ng_l": 450,
-  "pnec_mic_ng_l": 60,
-  "lowest_pnec_ng_l": 60,
-  "source_url": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf",
-  "who_pnec_res_ng_l": 23,
-  "who_pnec_eco_ng_l": 450,
-  "who_lowest_ng_l": 23,
-  "who_governing_endpoint": "resistance",
-  "who_source_url": "https://www.who.int/publications/i/item/9789240097254",
-  "frameworks_diverge": true,
-  "divergence_note": "WHO 2024 PNEC_res (23 ng/L) is stricter than AMRIA Feb 2026 PNEC-MIC (60 ng/L)."
+  "50090-1648": {
+    "ndc": "50090-1648",
+    "set_ids": ["c12b316f-811c-48b6-a320-d314991aa74f"],
+    "spl_version": 8,
+    "effective_date": "2025-10-14",
+    "retrieved_at": "2026-12-25",
+    "source_url": "https://dailymed.nlm.nih.gov/dailymed/services/v2/spls/c12b316f-811c-48b6-a320-d314991aa74f.xml",
+    "direct_declarations": [
+      {
+        "fei": "1450743",
+        "duns": "830016429",
+        "firm_name": "A-S Medication Solutions",
+        "operations": ["REPACK", "RELABEL"],
+        "operation_codes": ["C73606", "C73607"],
+        "referenced_product_code": "50090-1648"
+      }
+    ],
+    "source_ndc": "16571-412",
+    "source_traversal_status": "form_discrepancy",
+    "source_discrepancy_note": "Label dosage form TABLET differs from source 16571-412 TABLET, FILM COATED (same ANDA076639, 500 mg).",
+    "source_declarations": [
+      {
+        "fei": "3003053502",
+        "duns": "...",
+        "firm_name": "Unique Pharmaceutical Laboratories",
+        "operations": ["MANUFACTURE", "ANALYSIS"],
+        "operation_codes": ["C43360", "C25391"],
+        "referenced_product_code": "16571-412"
+      }
+    ],
+    "lot_genealogy_note": "Label declarations list establishments registered for this product; they do not identify which factory made a specific bottle or lot."
+  }
 }
 ```
 
-### 2. `search_index.json` (Stage Separation + Multi-Site Evidence Preservation + Dual PNEC)
-Each drug entry keeps all v1 fields AND adds:
-- `who_pnec_res_ng_l: number | null` (lowest WHO `PNEC_res` across active ingredients)
-- `who_pnec_eco_ng_l: number | null` (lowest WHO `PNEC_eco` across active ingredients)
-- `ingredient_pnecs: Array<{ ingredient: string; who_pnec_res_ng_l: number | null; who_pnec_eco_ng_l: number | null; amria_pnec_mic_ng_l: number | null; amria_pnec_env_ng_l: number | null }>`
-- `api_site_declared: boolean` (`true` ONLY if at least one linked factory has ProPublica `api_mfr === true`; NEVER inferred from DECRS `OPERATIONS`!)
-- `evidence_summary`:
+### 3. `factories.json` Additions (EPA DMR Breakdowns + BSI Certificate Lifecycle)
+- On `epa_echo` (for all 25 EPA-flagged facilities, fetched from `dfr_rest_services.get_dfr` + `eff_rest_services.get_effluent_chart`):
   ```json
-  {
-    "api_identity": "documented" | "unresolved",
-    "fdf_identity": "documented" | "partially_documented" | "unresolved",
-    "certificate_scope": "documented" | "partially_documented" | "unresolved",
-    "company_reporting": "documented" | "partially_documented" | "unresolved",
-    "regulatory_record": "compliance_flag" | "documented" | "unresolved",
-    "has_conflicting_evidence": false,
-    "sole_source_or_no_documented_option": false
+  "dmr_summary": {
+    "permits_checked": ["NY0258636"],
+    "dmr_rows_reviewed": 3896,
+    "numeric_exceedances": 2,
+    "overdue_report_violations": 2,
+    "action_level_results": 2,
+    "antibiotic_parameters_monitored": 0,
+    "antibiotic_monitoring_note": "Reviewed EPA NPDES parameters did not include antibiotic concentrations. Antibiotic effluent compliance remains unknown.",
+    "top_numeric_exceedances": [
+      {
+        "permit_id": "NY0258636",
+        "outfall": "001",
+        "parameter": "Solids, total suspended",
+        "monitoring_date": "2024-06-30",
+        "measured_value": 32.8,
+        "limit_value": 10.0,
+        "unit": "mg/L",
+        "exceedance_pct": 228.0,
+        "npdes_violation_id": "3677031171",
+        "violation_code": "E90"
+      }
+    ],
+    "retrieved_at": "2026-12-25"
   }
   ```
-- Each factory link inside `drug.factories[]` keeps v1 fields AND adds:
-  - `product_role_declaration: "api_only_declared" | "unspecified"` (strictly from ProPublica `api_mfr`)
-  - `site_registered_operations: string[]` (strictly from FDA DECRS col 5, e.g. `["API MANUFACTURE", "MANUFACTURE"]` — displayed strictly as site capability, NOT product role!)
-  - `bsi_scope_detail: string | null` (e.g. `"KM 797867 (AMRIA 2.1): Amoxicillin/clavulanate — AMRIA certification, not WHO Good/Stringent"`)
+- On `bsi_amr`: add `effective_date`, `valid_until`, `dosage_form_scope`, and `certificates[]` array when a site has multiple verified certificates (`KM 787696`, `KM 797867`, `KM 788566`, `KM 828850`, plus any newly verified certificates that pass strict address + stage + salt + dosage-form verification!).
 
-### 3. `factories.json`
-Each factory keeps v1 fields AND adds:
-- `registered_operations: string[]` (from FDA DECRS col 5; empty array if missing from DECRS)
-- `bsi_amr` (when present) includes: `license`, `standard_version`, `certified_stage` (`"api"` | `"fdf"` | `"api_and_fdf"`), `certified_products_note`, `not_who_certified: true`, `address_ambiguity_note: string | null` (e.g. Graz/Werndorf dual-address registration!).
+### 4. `meta.json` Additions
+- Add `spl_coverage`: `{ "set_ids_fetched": N, "ndcs_covered": N, "direct_manufacture_ndcs": N, "source_linked_ndcs": N, "repack_only_ndcs": N, "source_url": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm", "retrieved_at": "2026-12-25" }`
+- Add `data_licensing`: explicit separation noting FDA/EPA/WHO public domain sources vs. ProPublica `rx-inspector-data` (`CC BY-NC 4.0`).
 
-### 4. `companies.json` & `meta.json`
-- `meta.json` adds `benchmark_2026_context`:
-  ```json
-  {
-    "source_url": "https://accesstomedicinefoundation.org/medialibrary/2026_antimicrobial_resistance_benchmark_report.pdf#page=33",
-    "assessed_companies": 17,
-    "report_inhouse_details": 10,
-    "report_100pct_inhouse": 7,
-    "report_supplier_details": 8,
-    "report_100pct_own_and_supplier": 3,
-    "report_who_stringent_prerelease": 0,
-    "receiving_water_note": "All 8 companies reporting supplier compliance in the 2026 Benchmark assess compliance in receiving waters (after dilution); 0 report WHO Stringent pre-release compliance across own and supplier sites."
-  }
-  ```
-- `meta.json` `counts` adds exact stage denominators: `explicit_api_links` (1,065), `explicit_api_ndcs` (891), `explicit_api_antibiotic_ndcs` (33).
-- Each company in `companies.json` adds `reporting_channel: "public" | "benchmark_only" | "partial_public" | "historical_only" | "none_found"` and `public_disclosure_note: string`.
-
-### 5. `hotspots.json`
-Each study inside `hotspot.studies[]` adds structured empirical context (no single-factory attribution, no six-digit headline rankings):
-```json
-{
-  "citation": "...",
-  "sampling_year": "2007",
-  "matrix": "Shared CETP effluent (PETL)",
-  "location": "Patancheru, Telangana",
-  "measured_api": "Ciprofloxacin",
-  "measured_ng_l": 31000000,
-  "who_pnec_res_ng_l": 23,
-  "amria_pnec_mic_ng_l": 60,
-  "finding": "...",
-  "url": "..."
-}
-```
+### 5. Web App (`web/src/`) v3 Requirements
+- **DrugDrawer & Evidence Matrix:** Load `spl_evidence.json` (gracefully optional if missing); render `Declared on FDA label (DailyMed SPL)` strictly separated from historical ProPublica links and DECRS site capabilities, including the mandatory lot-genealogy disclaimer and dosage-form discrepancy warnings. Fix `evidence.ts` so it reflects real SPL FDF/API declarations rather than hardcoding unresolved FDF!
+- **EPA DMR Display (`EpaRecord.tsx`):** Render numeric `E90` exceedances vs. overdue reporting violations vs. `ALR` action levels (never a green zero!) plus the mandatory `antibiotic_monitoring_note`.
+- **Descriptive Overlap Warning (`DrugDrawer.tsx`, `Auditor.tsx`):** Show `N labeled options across X ANDA(s) and Y linked establishment(s)` with a calm warning when all options share one ANDA or one establishment.
+- **Contract-Aware Letters (`letter.ts`, `LetterPanel.tsx`):** Generate letters for **ALL suppliers with open evidence gaps** (`undisclosed`, `company_disclosed`, `partially_documented` certs, `epa_flagged`) with 4 accurate opening modes AND 3 recipient modes (`Confirmed contract supplier`, `Repackager/relabeler forwarding request`, `Unconfirmed editable recipient`).
+- **Portable Supplier Follow-Up Register (`register.ts`, `LetterPanel.tsx`):** Exportable CSV + local JSON save/re-import + copyable/printable follow-up text tracking per-supplier response status (`evidenced`, `claimed_not_evidenced`, `not_answered`), evidence ref, document date, deficiency, and next action across the 5 concrete evidence domains (Sites, Certificate, PNEC, Result/LOQ, Regulatory) — zero composite score, zero server upload!

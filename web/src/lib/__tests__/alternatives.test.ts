@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildEquivalenceIndex, DOCUMENTATION_NOTE, findAlternatives, noAlternativeReason, normaliseStrength, OPTIONS_LABEL, PRESERVE_SUPPLY, supplyReason, supplyStatus } from "../alternatives";
+import { buildEquivalenceIndex, DOCUMENTATION_NOTE, findAlternatives, noAlternativeReason, normaliseStrength, OPTIONS_LABEL, optionsOverlap, OVERLAP_NOTICE, overlapSummary, PRESERVE_SUPPLY, supplyReason, supplyStatus } from "../alternatives";
 import { outsideBsiScope } from "../tiers";
 import type { Drug, Factory } from "../types";
 import { drug, site } from "./fixtures";
@@ -140,4 +140,55 @@ it("flags products a site's BSI certificate does not name", () => {
   expect(outsideBsiScope(bsi, factories)).toBe(false);
   expect(outsideBsiScope({ ...bsi, generic_name: "ceftriaxone sodium" }, factories)).toBe(true);
   expect(outsideBsiScope({ ...bsi, generic_name: "ceftriaxone sodium" }, null)).toBe(false);
+});
+
+describe("route and salt controls", () => {
+  const pair = (a: Partial<Drug>, b: Partial<Drug>) => alts({ ...own, ...a }, { ...bsi, ...b }).length;
+
+  it("matches only the same route, however it is spaced or cased", () => {
+    expect(pair({ route: "ORAL" }, { route: "ORAL" })).toBe(1);
+    expect(pair({ route: "Oral " }, { route: "ORAL" })).toBe(1);
+    expect(pair({ route: "INTRAVENOUS" }, { route: "INTRAMUSCULAR, INTRAVENOUS" })).toBe(0);
+    expect(pair({ route: "OPHTHALMIC" }, { route: "AURICULAR (OTIC)" })).toBe(0);
+  });
+
+  it("falls back for older data that never recorded a route, but not for a route FDA leaves out", () => {
+    expect(pair({}, {})).toBe(1);
+    expect(pair({ route: "ORAL" }, {})).toBe(0);
+    expect(pair({ route: null }, { route: null })).toBe(0);
+    expect(noAlternativeReason({ ...own, route: null })).toMatch(/route of administration is missing/);
+  });
+
+  it("never treats a different salt or ester as equivalent", () => {
+    for (const [a, b] of [
+      ["cefuroxime axetil", "cefuroxime sodium"], ["metoprolol tartrate", "metoprolol succinate"], ["doxycycline hyclate", "doxycycline monohydrate"],
+      ["penicillin v potassium", "penicillin g potassium"], ["erythromycin ethylsuccinate", "erythromycin stearate"],
+    ] as const) {
+      expect(pair({ generic_name: a, route: "ORAL" }, { generic_name: b, route: "ORAL" }), `${a} / ${b}`).toBe(0);
+      expect(pair({ generic_name: a, route: "ORAL" }, { generic_name: a, route: "ORAL" }), a).toBe(1);
+    }
+  });
+});
+
+describe("options overlap", () => {
+  const kundl = [site({ fei: "3002806523", tier: "company_disclosed" })];
+  const option = (ndc: string, anda: string | null, factories = kundl) => ({ drug: drug({ ndc, best_tier: "company_disclosed", anda, factories }), allSites: true });
+  const elsewhere = [site({ fei: "2", tier: "company_disclosed" })];
+
+  it("warns when every option rests on one application or one site, as with the two cefdinir labels", () => {
+    const o = optionsOverlap([option("0781-2176", "ANDA-065330"), option("63187-989", "ANDA065330")]);
+    expect(o).toEqual({ options: 2, andas: 1, withoutAnda: 0, sites: 1, concentrated: true });
+    expect(overlapSummary(o)).toBe("2 labeled options across 1 ANDA and 1 linked establishment");
+    expect(OVERLAP_NOTICE).toMatch(/Confirm independent manufacturing capacity/);
+    expect(optionsOverlap([option("1", "A1"), option("2", "A1", elsewhere)]).concentrated).toBe(true);
+    expect(optionsOverlap([option("1", "A1"), option("2", "A2")]).concentrated).toBe(true);
+  });
+
+  it("stays quiet when both differ, for a single option, and when a number is unknown", () => {
+    expect(optionsOverlap([option("1", "A1"), option("2", "A2", elsewhere)]).concentrated).toBe(false);
+    expect(optionsOverlap([option("1", "A1")]).concentrated).toBe(false);
+    const unknown = optionsOverlap([option("1", "A1"), option("2", null, elsewhere)]);
+    expect(unknown.concentrated).toBe(false);
+    expect(overlapSummary(unknown)).toContain("1 option has no application number on record");
+  });
 });

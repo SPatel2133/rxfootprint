@@ -1,0 +1,163 @@
+<?xml version='1.0' encoding='utf-8'?>
+<document xmlns="urn:hl7-org:v3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:hl7-org:v3 https://www.accessdata.fda.gov/spl/schema/spl.xsd">
+  <effectiveTime value="20250716" />
+  <setId root="bf1d3433-9e3f-40a0-8bff-c8ceaa8bab7c" />
+  <versionNumber value="10" />
+  <author>
+    <time />
+    <assignedEntity>
+      <representedOrganization>
+        <id root="1.3.6.1.4.1.519.1" extension="968961354" />
+        <name>Eugia US LLC</name>
+        <assignedEntity>
+          <assignedOrganization>
+            <assignedEntity>
+              <assignedOrganization>
+                <id extension="864425497" root="1.3.6.1.4.1.519.1" />
+                <name>EUGIA PHARMA SPECIALITIES LIMITED</name>
+              </assignedOrganization>
+              <performance>
+                <actDefinition>
+                  <code code="C25391" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="ANALYSIS" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="55150-207" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C25391" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="ANALYSIS" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="55150-208" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C82401" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="API MANUFACTURE" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="55150-207" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C82401" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="API MANUFACTURE" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="55150-208" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C43360" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="MANUFACTURE" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="55150-207" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C43360" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="MANUFACTURE" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="55150-208" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C84731" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="PACK" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="55150-207" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C84731" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="PACK" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="55150-208" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+            </assignedEntity>
+          </assignedOrganization>
+        </assignedEntity>
+      </representedOrganization>
+    </assignedEntity>
+  </author>
+  <subject>
+    <manufacturedProduct>
+      <manufacturedProduct>
+        <code code="55150-208" codeSystem="2.16.840.1.113883.6.69" />
+        <formCode code="C42974" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="INJECTION, POWDER, FOR SOLUTION" />
+        <ingredient classCode="ACTIB">
+          <quantity>
+            <numerator value="1" unit="g" />
+            <denominator value="1" unit="1" />
+          </quantity>
+          <ingredientSubstance>
+            <code code="FV9J3JU8B1" codeSystem="2.16.840.1.113883.4.9" />
+            <name>MEROPENEM</name>
+            <activeMoiety>
+              <activeMoiety>
+                <code code="YOP6PX0BAO" codeSystem="2.16.840.1.113883.4.9" />
+                <name>MEROPENEM ANHYDROUS</name>
+              </activeMoiety>
+            </activeMoiety>
+          </ingredientSubstance>
+        </ingredient>
+      </manufacturedProduct>
+      <subjectOf>
+        <approval>
+          <id extension="ANDA205835" root="2.16.840.1.113883.3.150" />
+          <code code="C73584" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="ANDA" />
+          <author>
+            <territorialAuthority>
+              <territory>
+                <code code="USA" codeSystem="2.16.840.1.113883.5.28" />
+              </territory>
+            </territorialAuthority>
+          </author>
+        </approval>
+      </subjectOf>
+      <consumedIn>
+        <substanceAdministration>
+          <routeCode code="C38276" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="INTRAVENOUS" />
+        </substanceAdministration>
+      </consumedIn>
+    </manufacturedProduct>
+  </subject>
+</document>

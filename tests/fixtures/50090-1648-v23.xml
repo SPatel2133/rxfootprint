@@ -1,0 +1,96 @@
+<?xml version='1.0' encoding='utf-8'?>
+<document xmlns="urn:hl7-org:v3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:hl7-org:v3 https://www.accessdata.fda.gov/spl/schema/spl.xsd">
+  <effectiveTime value="20250404" />
+  <setId root="c12b316f-811c-48b6-a320-d314991aa74f" />
+  <versionNumber value="23" />
+  <author>
+    <assignedEntity>
+      <representedOrganization>
+        <id extension="830016429" root="1.3.6.1.4.1.519.1" />
+        <name>A-S Medication Solutions</name>
+        <assignedEntity>
+          <assignedOrganization>
+            <assignedEntity>
+              <assignedOrganization>
+                <id extension="830016429" root="1.3.6.1.4.1.519.1" />
+                <name>A-S Medication Solutions</name>
+              </assignedOrganization>
+              <performance>
+                <actDefinition>
+                  <code code="C73607" displayName="RELABEL" codeSystem="2.16.840.1.113883.3.26.1.1" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="50090-1648" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+              <performance>
+                <actDefinition>
+                  <code code="C73606" displayName="REPACK" codeSystem="2.16.840.1.113883.3.26.1.1" />
+                  <product>
+                    <manufacturedProduct classCode="MANU">
+                      <manufacturedMaterialKind>
+                        <code code="50090-1648" codeSystem="2.16.840.1.113883.6.69" />
+                      </manufacturedMaterialKind>
+                    </manufacturedProduct>
+                  </product>
+                </actDefinition>
+              </performance>
+            </assignedEntity>
+          </assignedOrganization>
+        </assignedEntity>
+      </representedOrganization>
+    </assignedEntity>
+  </author>
+  <subject>
+    <manufacturedProduct>
+      <manufacturedProduct>
+        <code code="50090-1648" codeSystem="2.16.840.1.113883.6.69" />
+        <formCode code="C42998" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="TABLET" />
+        <asEquivalentEntity classCode="EQUIV">
+          <code code="C64637" codeSystem="2.16.840.1.113883.3.26.1.1" />
+          <definingMaterialKind>
+            <code code="16571-412" codeSystem="2.16.840.1.113883.6.69" />
+          </definingMaterialKind>
+        </asEquivalentEntity>
+        <ingredient classCode="ACTIM">
+          <quantity>
+            <numerator value="500" unit="mg" />
+            <denominator value="1" unit="1" />
+          </quantity>
+          <ingredientSubstance>
+            <code code="4BA73M5E37" codeSystem="2.16.840.1.113883.4.9" />
+            <name>CIPROFLOXACIN HYDROCHLORIDE</name>
+            <activeMoiety>
+              <activeMoiety>
+                <code code="5E8K9I0O4U" codeSystem="2.16.840.1.113883.4.9" />
+                <name>CIPROFLOXACIN</name>
+              </activeMoiety>
+            </activeMoiety>
+          </ingredientSubstance>
+        </ingredient>
+      </manufacturedProduct>
+      <subjectOf>
+        <approval>
+          <id extension="ANDA076639" root="2.16.840.1.113883.3.150" />
+          <code code="C73584" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="ANDA" />
+          <author>
+            <territorialAuthority>
+              <territory>
+                <code code="USA" codeSystem="2.16.840.1.113883.5.28" />
+              </territory>
+            </territorialAuthority>
+          </author>
+        </approval>
+      </subjectOf>
+      <consumedIn>
+        <substanceAdministration>
+          <routeCode code="C38288" codeSystem="2.16.840.1.113883.3.26.1.1" displayName="ORAL" />
+        </substanceAdministration>
+      </consumedIn>
+    </manufacturedProduct>
+  </subject>
+</document>

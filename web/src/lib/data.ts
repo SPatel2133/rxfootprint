@@ -29,6 +29,8 @@ async function load<K extends DatasetName>(name: K): Promise<Loaded<Datasets[K]>
     }
     return { value: validateDataset(name, payload), fallback: false };
   }
+  // Label declarations came with a later build. Without them the other pages still work.
+  if (res.status === 404 && name === "spl_evidence") return { value: {} as Datasets[K], fallback: false };
   if (res.status === 404 && !(await pipelineHasRun())) {
     const { FALLBACK } = await import("./fallbackData");
     return { value: FALLBACK[name], fallback: true };

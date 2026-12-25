@@ -5,13 +5,15 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DOCUMENTATION_NOTE, findAlternatives, OPTIONS_LABEL, supplyStatus, type Alternative } from "@/lib/alternatives";
 import { dataOf, useDataset } from "@/lib/data";
-import { declaresApi, isFlagged } from "@/lib/evidence";
+import { declaresApi, isFlagged, operationsOf } from "@/lib/evidence";
 import { date, number, place, plural, siteName, titleCase } from "@/lib/format";
 import { indexesFor } from "@/lib/indexes";
+import { splFor } from "@/lib/spl";
 import { outsideBsiScope, TIER_INFO } from "@/lib/tiers";
 import type { Drug, Factory, FactoryLink, FactoryMap, Source as DataSource } from "@/lib/types";
-import { CertificateScope, EvidenceMatrix, MixedNotice, PnecTargets, SupplySafeguard } from "./Evidence";
+import { CertificateScope, EvidenceMatrix, MixedNotice, OverlapNote, PnecTargets, SupplySafeguard } from "./Evidence";
 import { EpaRecord } from "./EpaRecord";
+import { LabelDeclarations, LotNote } from "./LabelDeclarations";
 import { CLINICAL_NOTE, Fact, LevelTag, LoadError, ScopeNote, Skeleton, Source, TierBadge } from "./ui";
 
 const LINKAGE: Record<string, string> = {
@@ -43,7 +45,7 @@ function SitePanel({
   // The EPA entry gets its own block below, split by program.
   const epaEvidence = echo && factory.evidence.find((e) => e.source_url === echo.source_url);
   const evidence = factory?.evidence.filter((e) => e !== epaEvidence) ?? [];
-  const operations = link.site_registered_operations ?? factory?.registered_operations;
+  const operations = operationsOf(link, factory);
   return (
     <li className="card">
       <div className="p-4">
@@ -66,16 +68,18 @@ function SitePanel({
           </Fact>
           <Fact term="Role for this NDC">
             {declaresApi(link) ? (
-              <span className="font-medium">Declared as an active ingredient (API) maker</span>
+              <>
+                <span className="font-medium">Active ingredient (API) maker,</span> as declared in historical FDA label data.
+              </>
             ) : (
               <>
-                <span className="font-medium">Not specified.</span> The record links this site to the product but not to an operation.
+                <span className="font-medium">Not specified.</span> This record links the site to the product but not to an operation.
                 {!apiDeclared && " The site that made the active ingredient is unresolved."}
               </>
             )}
           </Fact>
           {operations && (
-            <Fact term="Registered operations">
+            <Fact term="Site registration (DECRS)">
               {operations.length > 0 ? operations.map((o) => titleCase(o).replace(/\bApi\b/g, "API")).join(", ") : "None listed in FDA’s current registration file"}
               <span className="mt-0.5 block text-[13px] text-ink-2">
                 Site capabilities registered with FDA — does not establish which operations this site performed for this
@@ -200,6 +204,8 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
   const factories = useDataset("factories", drug !== null);
   const pnec = dataOf(useDataset("pnec_table", drug?.is_antibiotic === true).state);
   const meta = dataOf(useDataset("meta").state);
+  const spl = useDataset("spl_evidence", drug !== null);
+  const label = drug && splFor(dataOf(spl.state), drug.ndc);
   const linkSource = meta?.sources.find((s) => s.id === "propublica_rx_inspector");
   const { alternatives, supply } = useMemo(() => {
     const { equivalents } = indexesFor(drugs);
@@ -263,6 +269,7 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                 <Fact term="NDC">
                   <span className="font-mono text-[13px]">{drug.ndc}</span>
                 </Fact>
+                {drug.route && <Fact term="Route">{titleCase(drug.route)}</Fact>}
                 {drug.brand_or_product_name && <Fact term="Product name">{drug.brand_or_product_name}</Fact>}
                 {drug.anda && <Fact term="FDA application">{drug.anda}</Fact>}
                 <Fact term="Orange Book code">{drug.te_code ?? (drug.orange_book_discontinued ? "None. Listed as discontinued" : "None found")}</Fact>
@@ -274,7 +281,25 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
 
             <section>
               <h3 className="mb-3 text-lg font-semibold">Evidence audit matrix</h3>
-              <EvidenceMatrix drug={drug} factories={dataOf(factories.state)} />
+              <EvidenceMatrix drug={drug} factories={dataOf(factories.state)} spl={dataOf(spl.state)} />
+            </section>
+
+            <section>
+              <h3 className="text-lg font-semibold">Label declarations</h3>
+              <p className="mt-1 mb-3 text-sm text-ink-2">
+                Operations that the FDA label on DailyMed declares for this product. They are separate from the linked sites below.
+              </p>
+              {spl.state.status === "error" ? (
+                <LoadError what="the label declarations" message={spl.state.message} onRetry={spl.retry} />
+              ) : spl.state.status === "loading" ? (
+                <div role="status">
+                  <span className="sr-only">Loading label declarations</span>
+                  <Skeleton className="h-24 w-full" />
+                </div>
+              ) : (
+                <LabelDeclarations drug={drug} evidence={label} />
+              )}
+              <LotNote />
             </section>
 
             {drug.is_antibiotic && (
@@ -286,8 +311,12 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
 
             <section>
               <h3 className="text-lg font-semibold">
-                {drug.factories.length === 1 ? "Factory and provenance" : `Factories and provenance (${drug.factories.length})`}
+                {drug.factories.length === 1 ? "Linked factory" : `Linked factories (${drug.factories.length})`}
               </h3>
+              <p className="mt-1 text-sm text-ink-2">
+                Historical links between this product and FDA-registered sites, compiled by ProPublica. Certificates, company
+                reporting and EPA records attach to these sites.
+              </p>
               {factories.state.status === "error" && (
                 <div className="mt-3">
                   <LoadError what="the factory evidence" message={factories.state.message} onRetry={factories.retry} />
@@ -318,9 +347,10 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
               {alternatives.length > 0 ? (
                 <>
                   <p className="mb-3 text-sm text-ink-2">
-                    Same drug, form, strength and FDA equivalence code, linked only to more fully documented sites. A
+                    Same drug, form, strength, route and FDA equivalence code, linked only to more fully documented sites. A
                     certificate may not cover every product from a site.
                   </p>
+                  <OverlapNote items={alternatives} />
                   <AlternativeList key={drug.ndc} items={alternatives} factories={dataOf(factories.state)} onSelect={onSelect} />
                 </>
               ) : (

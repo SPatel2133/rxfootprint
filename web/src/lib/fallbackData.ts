@@ -130,4 +130,4 @@ const hotspots: Hotspot[] = [
 
 const pnec_table: Pnec[] = [];
 
-export const FALLBACK = { meta, search_index, factories, companies, hotspots, pnec_table };
+export const FALLBACK = { meta, search_index, factories, companies, hotspots, pnec_table, spl_evidence: {} };

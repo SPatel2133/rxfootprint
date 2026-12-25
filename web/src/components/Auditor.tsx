@@ -14,12 +14,12 @@ import {
   type AuditRow, type AuditSummary, type FormularyLine, type RowTier,
 } from "@/lib/formulary";
 import { indexesFor } from "@/lib/indexes";
-import { undisclosedSuppliers } from "@/lib/letter";
+import { openQuestionSuppliers } from "@/lib/letter";
 import { outsideBsiScope } from "@/lib/tiers";
-import type { Drug, FactoryMap } from "@/lib/types";
+import type { Drug, FactoryMap, SplMap } from "@/lib/types";
 import { AlternativeList, DrugDrawer } from "./DrugDrawer";
 import { EpaRecord } from "./EpaRecord";
-import { EvidenceMatrix, MixedNotice, MixedTag, SupplySafeguard } from "./Evidence";
+import { EvidenceMatrix, MixedNotice, MixedTag, OverlapNote, SupplySafeguard } from "./Evidence";
 import { LetterPanel } from "./LetterPanel";
 import { CLINICAL_NOTE, LoadError, ScopeNote, TierBadge, TierBar } from "./ui";
 
@@ -41,7 +41,7 @@ function Metrics({ s }: { s: AuditSummary }) {
     ["Company Disclosed", s.counts.company_disclosed, "parent company reports"],
     ["Undisclosed", undisclosed, "nothing public found"],
     ["Hotspot-linked", s.hotspot, `a linked site is in a hotspot region${s.hotspotPossible > 0 ? `. Possible for ${number(s.hotspotPossible)} more matched by name` : ""}`],
-    ["More-documented AB-rated option", s.withAlternative, "same drug, form, strength and code"],
+    ["More-documented AB-rated option", s.withAlternative, "same drug, form, strength, route and code"],
   ];
   return (
     <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-line bg-line md:grid-cols-5">
@@ -58,7 +58,7 @@ function Metrics({ s }: { s: AuditSummary }) {
   );
 }
 
-function AuditLine({ row, factories, onOpen }: { row: AuditRow; factories: FactoryMap | null; onOpen: (d: Drug) => void }) {
+function AuditLine({ row, factories, spl, onOpen }: { row: AuditRow; factories: FactoryMap | null; spl: SplMap | null; onOpen: (d: Drug) => void }) {
   const [open, setOpen] = useState(false);
   const d = row.drug;
   const site = d?.factories[0];
@@ -128,7 +128,7 @@ function AuditLine({ row, factories, onOpen }: { row: AuditRow; factories: Facto
               <MixedNotice drug={d} />
               <div>
                 <h4 className="mb-2 text-sm font-semibold">Evidence audit matrix</h4>
-                <EvidenceMatrix drug={d} factories={factories} />
+                <EvidenceMatrix drug={d} factories={factories} spl={spl} />
               </div>
               {epaSites.map(({ site: s, record, echo }) => (
                 <div key={s.fei} className="card p-4">
@@ -144,8 +144,9 @@ function AuditLine({ row, factories, onOpen }: { row: AuditRow; factories: Facto
                 <div>
                   <h4 className="text-sm font-semibold">{OPTIONS_LABEL}</h4>
                   <p className="mt-1 mb-2 text-sm text-ink-2">
-                    Same drug, form, strength and equivalence code, linked only to more fully documented sites. {DOCUMENTATION_NOTE}
+                    Same drug, form, strength, route and equivalence code, linked only to more fully documented sites. {DOCUMENTATION_NOTE}
                   </p>
+                  <OverlapNote items={row.alternatives} />
                   <AlternativeList items={row.alternatives} factories={factories} onSelect={onOpen} />
                   <p className="mt-3 text-sm text-ink-2">{CLINICAL_NOTE}</p>
                 </div>
@@ -232,7 +233,16 @@ export function Auditor() {
 
   const rows = useMemo(() => (input && drugs ? auditFormulary(input.lines, indexesFor(drugs)) : null), [input, drugs]);
   const summary = useMemo(() => (rows ? summarise(rows) : null), [rows]);
-  const suppliers = useMemo(() => (rows ? undisclosedSuppliers(rows, factoryMap) : []), [rows, factoryMap]);
+  const labels = useDataset("spl_evidence", rows !== null);
+  const spl = dataOf(labels.state);
+  const companyData = useDataset("companies", rows !== null);
+  const companies = dataOf(companyData.state);
+  // A letter states what we found, so it waits for the records that say so. Labels and company notes only add detail, so an error there does not block it.
+  const lettersReady = factoryMap !== null && labels.state.status !== "loading" && companyData.state.status !== "loading";
+  const suppliers = useMemo(
+    () => (rows && lettersReady ? openQuestionSuppliers(rows, { factories: factoryMap, spl, companies }, isoDay()) : []),
+    [rows, lettersReady, factoryMap, spl, companies],
+  );
   const pnecTable = dataOf(useDataset("pnec_table", rows !== null).state);
   const brief = useMemo(
     () =>
@@ -394,11 +404,11 @@ export function Auditor() {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={factories.state.status === "loading"}
+                  disabled={factories.state.status === "loading" || labels.state.status === "loading"}
                   onClick={() =>
                     download(
                       `rxfootprint-audit-${isoDay()}.csv`,
-                      `\uFEFF${auditReportCsv(rows, factoryMap, meta?.generated_at ?? "")}`,
+                      `\uFEFF${auditReportCsv(rows, factoryMap, meta?.generated_at ?? "", spl)}`,
                       "text/csv",
                     )
                   }
@@ -412,7 +422,7 @@ export function Auditor() {
             {factories.state.status === "error" && (
               <div className="mt-5">
                 <LoadError
-                  what="the factory records, so BSI certificate scope is not checked and suppliers are grouped by name only"
+                  what="the factory records, so BSI certificate scope is not checked and no supplier letters can be written"
                   message={factories.state.message}
                   onRetry={factories.retry}
                 />
@@ -481,7 +491,7 @@ export function Auditor() {
             </div>
             <ul className="card mt-3 divide-y divide-line overflow-hidden">
               {shown.slice(0, limit).map((r) => (
-                <AuditLine key={r.line} row={r} factories={factoryMap} onOpen={setOpen} />
+                <AuditLine key={r.line} row={r} factories={factoryMap} spl={spl} onOpen={setOpen} />
               ))}
             </ul>
             {shown.length > limit && (
@@ -491,7 +501,20 @@ export function Auditor() {
             )}
           </section>
 
-          <LetterPanel suppliers={suppliers} />
+          {labels.state.status === "error" && (
+            <div className="mt-8">
+              <LoadError what="the FDA label declarations, so the evidence matrix, report and letters leave them out" message={labels.state.message} onRetry={labels.retry} />
+            </div>
+          )}
+          {lettersReady ? (
+            <LetterPanel suppliers={suppliers} />
+          ) : (
+            factories.state.status !== "error" && (
+              <p role="status" className="mt-14 text-ink-2">
+                Preparing supplier letters…
+              </p>
+            )
+          )}
         </>
       )}
 

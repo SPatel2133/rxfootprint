@@ -1,0 +1,762 @@
+{
+  "CWPCity": "ROCKY MOUNT",
+  "CWPCurrentSNCStatus": null,
+  "CWPMajorMinorStatusFlag": "N",
+  "CWPName": "HOSPIRA, INC. - ROCKY MOUNT",
+  "CWPPermitStatusDesc": "Admin Continued",
+  "CWPPermitTypeDesc": "NPDES Individual Permit",
+  "CWPState": "NC",
+  "CWPStreet": "4285 N WESLEYAN BLVD",
+  "CWPZip": "278048612",
+  "EPASystem": "ICP",
+  "EndDate": "12/18/2026",
+  "Message": "Success",
+  "PermFeatures": [
+    {
+      "Parameters": [
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3632195485",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "04",
+              "LimitUnitDesc": "deg C",
+              "LimitValueId": "3615710544",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-APR-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3683344617",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "0"
+            }
+          ],
+          "MonitoringLocationCode": "5",
+          "MonitoringLocationDesc": "Upstream Monitoring",
+          "ParameterCode": "00010",
+          "ParameterDesc": "Temperature, water deg. centigrade",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3632195485",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "04",
+              "LimitUnitDesc": "deg C",
+              "LimitValueId": "3615710533",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-APR-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3683344663",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "0"
+            }
+          ],
+          "MonitoringLocationCode": "6",
+          "MonitoringLocationDesc": "Downstream Monitoring",
+          "ParameterCode": "00010",
+          "ParameterDesc": "Temperature, water deg. centigrade",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3620294594",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "11",
+              "LimitUnitDesc": "umho/cm",
+              "LimitValueId": "3610373812",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-SEP-24",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3680011753",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "3"
+            }
+          ],
+          "MonitoringLocationCode": "1",
+          "MonitoringLocationDesc": "Effluent Gross",
+          "ParameterCode": "00094",
+          "ParameterDesc": "Conductivity",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3632195485",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "11",
+              "LimitUnitDesc": "umho/cm",
+              "LimitValueId": "3615710542",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-APR-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3683344682",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "0"
+            }
+          ],
+          "MonitoringLocationCode": "5",
+          "MonitoringLocationDesc": "Upstream Monitoring",
+          "ParameterCode": "00094",
+          "ParameterDesc": "Conductivity",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3632195485",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "11",
+              "LimitUnitDesc": "umho/cm",
+              "LimitValueId": "3615710537",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-APR-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3683344676",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "0"
+            }
+          ],
+          "MonitoringLocationCode": "6",
+          "MonitoringLocationDesc": "Downstream Monitoring",
+          "ParameterCode": "00094",
+          "ParameterDesc": "Conductivity",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3632195485",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "19",
+              "LimitUnitDesc": "mg/L",
+              "LimitValueId": "3615710540",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-APR-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3683344580",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "0"
+            }
+          ],
+          "MonitoringLocationCode": "5",
+          "MonitoringLocationDesc": "Upstream Monitoring",
+          "ParameterCode": "00300",
+          "ParameterDesc": "Oxygen, dissolved [DO]",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3632195485",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "19",
+              "LimitUnitDesc": "mg/L",
+              "LimitValueId": "3615710548",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-APR-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3683344668",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "0"
+            }
+          ],
+          "MonitoringLocationCode": "6",
+          "MonitoringLocationDesc": "Downstream Monitoring",
+          "ParameterCode": "00300",
+          "ParameterDesc": "Oxygen, dissolved [DO]",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3632195485",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "12",
+              "LimitUnitDesc": "SU",
+              "LimitValueId": "3615710535",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-APR-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3683344638",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "0"
+            }
+          ],
+          "MonitoringLocationCode": "5",
+          "MonitoringLocationDesc": "Upstream Monitoring",
+          "ParameterCode": "00400",
+          "ParameterDesc": "pH",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3632195485",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "12",
+              "LimitUnitDesc": "SU",
+              "LimitValueId": "3615710547",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-APR-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3683344592",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "0"
+            }
+          ],
+          "MonitoringLocationCode": "6",
+          "MonitoringLocationDesc": "Downstream Monitoring",
+          "ParameterCode": "00400",
+          "ParameterDesc": "pH",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3632195485",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "22",
+              "LimitUnitDesc": "ppt",
+              "LimitValueId": "3615710534",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-APR-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3683344632",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "0"
+            }
+          ],
+          "MonitoringLocationCode": "5",
+          "MonitoringLocationDesc": "Upstream Monitoring",
+          "ParameterCode": "00480",
+          "ParameterDesc": "Salinity",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3632195485",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "22",
+              "LimitUnitDesc": "ppt",
+              "LimitValueId": "3615710546",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-APR-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3683344645",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "0"
+            }
+          ],
+          "MonitoringLocationCode": "6",
+          "MonitoringLocationDesc": "Downstream Monitoring",
+          "ParameterCode": "00480",
+          "ParameterDesc": "Salinity",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3620294594",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "19",
+              "LimitUnitDesc": "mg/L",
+              "LimitValueId": "3610373808",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-SEP-24",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3680011727",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "3"
+            }
+          ],
+          "MonitoringLocationCode": "1",
+          "MonitoringLocationDesc": "Effluent Gross",
+          "ParameterCode": "00610",
+          "ParameterDesc": "Nitrogen, ammonia total [as N]",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3620294594",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "28",
+              "LimitUnitDesc": "ug/L",
+              "LimitValueId": "3610373806",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-SEP-24",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3680011734",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "3"
+            }
+          ],
+          "MonitoringLocationCode": "1",
+          "MonitoringLocationDesc": "Effluent Gross",
+          "ParameterCode": "01002",
+          "ParameterDesc": "Arsenic, total [as As]",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3620294594",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "28",
+              "LimitUnitDesc": "ug/L",
+              "LimitValueId": "3610373785",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-SEP-24",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3680011760",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "3"
+            }
+          ],
+          "MonitoringLocationCode": "1",
+          "MonitoringLocationDesc": "Effluent Gross",
+          "ParameterCode": "01042",
+          "ParameterDesc": "Copper, total [as Cu]",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3620294594",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "19",
+              "LimitUnitDesc": "mg/L",
+              "LimitValueId": "3610373804",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-SEP-24",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3680011746",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "3"
+            }
+          ],
+          "MonitoringLocationCode": "1",
+          "MonitoringLocationDesc": "Effluent Gross",
+          "ParameterCode": "01045",
+          "ParameterDesc": "Iron, total [as Fe]",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3620294594",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "28",
+              "LimitUnitDesc": "ug/L",
+              "LimitValueId": "3610373783",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-SEP-24",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3680011740",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "3"
+            }
+          ],
+          "MonitoringLocationCode": "1",
+          "MonitoringLocationDesc": "Effluent Gross",
+          "ParameterCode": "01092",
+          "ParameterDesc": "Zinc, total [as Zn]",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3632195485",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "03",
+              "LimitUnitDesc": "MGD",
+              "LimitValueId": "3615709652",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "30-APR-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3683344604",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "0"
+            },
+            {
+              "DMREventId": "3620294607",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "03",
+              "LimitUnitDesc": "MGD",
+              "LimitValueId": "3610373801",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "31-JAN-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3682674572",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "3"
+            },
+            {
+              "DMREventId": "3620294612",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "03",
+              "LimitUnitDesc": "MGD",
+              "LimitValueId": "3610373801",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "28-FEB-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3682674571",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "3"
+            },
+            {
+              "DMREventId": "3620294614",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "03",
+              "LimitUnitDesc": "MGD",
+              "LimitValueId": "3610373801",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "31-MAR-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3683152059",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "3"
+            }
+          ],
+          "MonitoringLocationCode": "1",
+          "MonitoringLocationDesc": "Effluent Gross",
+          "ParameterCode": "50050",
+          "ParameterDesc": "Flow, in conduit or thru treatment plant",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        }
+      ],
+      "PermFeatureNmbr": "001",
+      "PermFeatureTypeCode": "EXO",
+      "PermFeatureTypeDesc": "External Outfall"
+    },
+    {
+      "Parameters": [
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3620294639",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "04",
+              "LimitUnitDesc": "deg C",
+              "LimitValueId": "3610373781",
+              "LimitValueNmbr": "32",
+              "MonitoringPeriodEndDate": "31-MAR-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3683152017",
+                  "ViolationCode": "D90",
+                  "ViolationDesc": "DMR, Limited - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "3"
+            }
+          ],
+          "MonitoringLocationCode": "1",
+          "MonitoringLocationDesc": "Effluent Gross",
+          "ParameterCode": "00010",
+          "ParameterDesc": "Temperature, water deg. centigrade",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3620294639",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "12",
+              "LimitUnitDesc": "SU",
+              "LimitValueId": "3610373775",
+              "LimitValueNmbr": "9",
+              "MonitoringPeriodEndDate": "31-MAR-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3683152039",
+                  "ViolationCode": "D90",
+                  "ViolationDesc": "DMR, Limited - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "3"
+            },
+            {
+              "DMREventId": "3620294639",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "12",
+              "LimitUnitDesc": "SU",
+              "LimitValueId": "3610373777",
+              "LimitValueNmbr": "6",
+              "MonitoringPeriodEndDate": "31-MAR-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3683152072",
+                  "ViolationCode": "D90",
+                  "ViolationDesc": "DMR, Limited - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MN",
+              "VersionNmbr": "3"
+            }
+          ],
+          "MonitoringLocationCode": "1",
+          "MonitoringLocationDesc": "Effluent Gross",
+          "ParameterCode": "00400",
+          "ParameterDesc": "pH",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        },
+        {
+          "DischargeMonitoringReports": [
+            {
+              "DMREventId": "3620294639",
+              "DMRUnitCode": null,
+              "DMRValueNmbr": null,
+              "ExceedencePct": null,
+              "LimitTypeCode": "ENF",
+              "LimitUnitCode": "03",
+              "LimitUnitDesc": "MGD",
+              "LimitValueId": "3610373787",
+              "LimitValueNmbr": null,
+              "MonitoringPeriodEndDate": "31-MAR-25",
+              "NPDESViolations": [
+                {
+                  "NPDESViolationId": "3683152088",
+                  "ViolationCode": "D80",
+                  "ViolationDesc": "DMR, Monitor Only - Overdue"
+                }
+              ],
+              "NmbrOfSubmission": "1",
+              "StatisticalBaseDesc": "DAILY MX",
+              "VersionNmbr": "3"
+            }
+          ],
+          "MonitoringLocationCode": "1",
+          "MonitoringLocationDesc": "Effluent Gross",
+          "ParameterCode": "50050",
+          "ParameterDesc": "Flow, in conduit or thru treatment plant",
+          "StayTypeCode": null,
+          "StayTypeDesc": null
+        }
+      ],
+      "PermFeatureNmbr": "002",
+      "PermFeatureTypeCode": "EXO",
+      "PermFeatureTypeDesc": "External Outfall"
+    }
+  ],
+  "RegistryId": "110007376473",
+  "SourceId": "NC0001589",
+  "StartDate": "10/01/2023",
+  "Statute": "CWA"
+}

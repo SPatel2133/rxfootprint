@@ -1,6 +1,7 @@
 import { plural, siteName } from "./format";
+import { apiDeclarations, declaredNames, declaredOnLabel, fdfDeclarations, isRepackLabel, labelCited, splFor } from "./spl";
 import { bsiScope, isDocumented } from "./tiers";
-import type { BsiCertificate, CertifiedStage, Drug, EvidenceKey, EvidenceStatus, Factory, FactoryLink, FactoryMap } from "./types";
+import type { BsiCertificate, CertifiedStage, Drug, EvidenceKey, EvidenceStatus, Factory, FactoryLink, FactoryMap, SplMap } from "./types";
 
 export const STATUS_LABEL: Record<EvidenceStatus, string> = {
   documented: "Documented",
@@ -28,6 +29,10 @@ export interface EvidenceRow {
 export const declaresApi = (f: FactoryLink): boolean =>
   f.product_role_declaration ? f.product_role_declaration === "api_only_declared" : f.api_mfr;
 
+/** What FDA registers a site to do, wherever this build keeps it. Null when unknown, empty when FDA lists nothing. */
+export const operationsOf = (link: FactoryLink, factory: Factory | null | undefined): string[] | null =>
+  link.site_registered_operations ?? factory?.registered_operations ?? null;
+
 export const STAGE_LABEL: Record<CertifiedStage, string> = {
   api: "Active ingredient (API)",
   fdf: "Finished dose (FDF)",
@@ -50,17 +55,36 @@ export function certificatesOf(factory: Factory | null | undefined): BsiCertific
       certified_stage: only?.certified_stage ?? b.certified_stage,
       certified_products_note: only?.certified_products_note ?? b.certified_products_note,
       address_ambiguity_note: only?.address_ambiguity_note ?? b.address_ambiguity_note,
+      stage_note: only?.stage_note,
+      standard_edition: only?.standard_edition ?? b.standard_edition,
+      effective_date: only?.effective_date ?? b.effective_date,
+      valid_until: only?.valid_until ?? b.valid_until,
+      dosage_form_scope: only?.dosage_form_scope ?? b.dosage_form_scope,
     },
   ];
 }
 
+export const certificateEdition = (c: BsiCertificate): string | null => c.standard_version?.trim() || c.standard_edition?.trim() || null;
+
+export const certificateForms = (c: BsiCertificate): string | null => [c.dosage_form_scope ?? []].flat().join(", ") || null;
+
+export type CertificateGap = "stage" | "expiry_unknown" | "expired";
+
+/** What a certificate leaves for the supplier to answer. `today` is an ISO date. */
+export function certificateGaps(c: BsiCertificate, today: string): CertificateGap[] {
+  const gaps: CertificateGap[] = c.certified_stage === "api_and_fdf" ? [] : ["stage"];
+  if (!c.valid_until) gaps.push("expiry_unknown");
+  else if (c.valid_until.slice(0, 10) < today) gaps.push("expired");
+  return gaps;
+}
+
 /** Certificates were issued against different editions, so the edition comes from the record and is never assumed. */
 export const certificateStandard = (c: BsiCertificate): string =>
-  `${c.standard_version?.trim() || "AMR Industry Alliance standard (edition not recorded)"} certification — not WHO Good or WHO Stringent certification (WHO 2024 Box 5)`;
+  `${certificateEdition(c) ?? "AMR Industry Alliance standard (edition not recorded)"} certification — not WHO Good or WHO Stringent certification (WHO 2024 Box 5)`;
 
-/** An EPA flag replaces the tier, so a flagged site needs its evidence list read too. */
+/** An EPA flag replaces the tier, so a flagged site needs its evidence list read too. A site certificate is not company reporting. */
 const reportsPublicly = (f: FactoryLink, factories: FactoryMap | null) =>
-  isDocumented(f.tier) || Boolean(factories?.[f.fei]?.evidence.some((e) => e.level === "company_disclosed"));
+  f.tier === "company_disclosed" || Boolean(factories?.[f.fei]?.evidence.some((e) => e.level === "company_disclosed"));
 export const isFlagged = (f: FactoryLink) => f.epa_violation_flag || f.tier === "epa_flagged";
 
 const of = (n: number, total: number) => (total === 1 ? "The linked site" : `${n} of ${total} linked sites`);
@@ -68,13 +92,25 @@ const names = (sites: FactoryLink[]) => [...new Set(sites.map(siteName))].join("
 /** Ends a sentence with the names, without doubling the period in "Inc." */
 const namesEnd = (sites: FactoryLink[]) => names(sites).replace(/\.?$/, ".");
 
+const STRENGTH: EvidenceStatus[] = ["unresolved", "partially_documented", "documented"];
+const stronger = (a: EvidenceStatus, b: EvidenceStatus) => (STRENGTH.indexOf(b) > STRENGTH.indexOf(a) ? b : a);
+const oneLine = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
+
+export interface MatrixOptions {
+  /** Narrows the certificate, reporting and regulatory rows to one linked site. */
+  site?: FactoryLink;
+  /** Label declarations. Null or absent means they have not loaded. */
+  spl?: SplMap | null;
+}
+
 /**
  * The five questions the app can answer from public records, adapted from the
  * example audit checklist in WHO 2024, Annex 6, Table A6.1. The pipeline's own
- * status wins where it exists. `site` narrows everything except API identity,
- * which belongs to the product, to one linked site.
+ * status wins where it exists. The two identity rows belong to the product, not a
+ * site. A declaration on the current label can raise them above that status. A
+ * historical link cannot, and counts only where the pipeline gives no status.
  */
-export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, site?: FactoryLink): EvidenceRow[] {
+export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site, spl }: MatrixOptions = {}): EvidenceRow[] {
   const sites = site ? [site] : drug.factories;
   const total = sites.length;
   const given = site ? undefined : drug.evidence_summary;
@@ -85,6 +121,23 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, site?: 
 
   const api = drug.factories.filter(declaresApi);
   const unstated = sites.filter((f) => !declaresApi(f));
+  const label = splFor(spl, drug.ndc);
+  const labelApi = label ? apiDeclarations(label) : [];
+  const labelFdf = label ? fdfDeclarations(label) : [];
+  const sourceFdf = label ? fdfDeclarations(label, "source") : [];
+  const sourceApi = label ? apiDeclarations(label, "source") : [];
+  /** `direct` is on this product's own label, `viaSource` on the label of the product it was repacked from. */
+  const identity = (key: "api_identity" | "fdf_identity", direct: boolean, viaSource: boolean, detail: (s: EvidenceStatus) => string): EvidenceRow => {
+    const fromLabel = direct || (viaSource && label?.source_traversal_status === "verified") ? "documented" : viaSource ? "partially_documented" : "unresolved";
+    const fromLink = key === "api_identity" && api.length > 0 ? "documented" : "unresolved";
+    const status = stronger(drug.evidence_summary?.[key] ?? fromLink, fromLabel);
+    return { key, label: EVIDENCE_LABEL[key], status, detail: detail(status) };
+  };
+  const viaSource = (found: typeof sourceFdf, role: string) =>
+    oneLine(
+      `The label of source product ${label!.source_ndc} declares ${declaredNames(found)} as ${role}. This product’s own label does not.`,
+      label!.source_discrepancy_note,
+    );
   const scope = bsiScope(site ? { ...drug, factories: sites, best_tier: site.tier } : drug, factories);
   const certified = sites.filter((f) => f.tier === "bsi_certified");
   const isPublic = sites.some((f) => reportsPublicly(f, factories)) || (!site && drug.evidence_flags?.has_company_disclosed === true);
@@ -92,23 +145,42 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, site?: 
   const epaMatched = sites.filter((f) => factories?.[f.fei]?.epa_echo).length;
 
   return [
-    row("api_identity", api.length > 0 ? "documented" : "unresolved", () =>
-      api.length > 0
-        ? `The product record declares ${names(api)} as an API maker for this NDC.`
-        : "No record names the site that made the active ingredient for this NDC.",
-    ),
-    // A link without a stated role is not evidence of finished-dose manufacture.
-    row("fdf_identity", "unresolved", () =>
-      unstated.length > 0
+    identity("api_identity", labelApi.length > 0, sourceApi.length > 0, (status) => {
+      const current = labelApi.length > 0 && `${labelCited(label!, labelApi)} ${declaredNames(labelApi)} for API manufacture.`;
+      const historical = api.length > 0 && `Historical FDA label data (ProPublica) declares ${names(api)} as an API maker for this NDC.`;
+      if (current || historical) {
+        return oneLine(current, historical, !current && label !== null && declaredOnLabel(label) && "The current label does not list an API maker.",
+          !current && label === null && status === "unresolved" && "We have not confirmed that against the current label.");
+      }
+      if (sourceApi.length > 0) return viaSource(sourceApi, "API maker");
+      if (status !== "unresolved") return "Our data records an API declaration for this product, but its detail has not loaded.";
+      return "No record names the site that made the active ingredient for this NDC.";
+    }),
+    // A link without a stated role is not evidence of finished-dose manufacture. Only the label's own declaration is.
+    identity("fdf_identity", labelFdf.length > 0, sourceFdf.length > 0, (status) => {
+      if (labelFdf.length > 0) return `${labelCited(label!, labelFdf)} ${declaredNames(labelFdf)} for manufacture. It does not say which site made a given lot.`;
+      if (sourceFdf.length > 0) return viaSource(sourceFdf, "manufacturer");
+      if (status !== "unresolved") return "Our data records a manufacturing declaration on the FDA label, but its detail has not loaded.";
+      if (label && isRepackLabel(label)) return "The FDA label declares repacking or relabeling, and names no manufacturing site.";
+      return unstated.length > 0
         ? `FDA data links ${plural(unstated.length, "site")} to this NDC but does not say what ${unstated.length === 1 ? "it" : "each"} did.`
-        : "No linked site is identified as the finished-dose maker.",
-    ),
+        : "No linked site is identified as the finished-dose maker.";
+    }),
     row("certificate_scope", scope === "in_scope" ? (certified.length === total ? "documented" : "partially_documented") : scope === "unconfirmed" ? "partially_documented" : "unresolved", () => {
       if (scope === "in_scope") {
         const cited = certified.map((f) => f.bsi_scope_detail).filter(Boolean).join(" ");
         return cited || `A BSI certificate at ${of(certified.length, total).toLowerCase()} names this drug. It covers only the stage and products it lists.`;
       }
-      if (scope === "unconfirmed") return "A BSI certificate names this drug, but the record does not confirm that it covers this product at this address.";
+      if (scope === "unconfirmed") {
+        const cited = sites.map((f) => f.bsi_scope_detail).filter(Boolean).join(" ");
+        const stages = new Set(sites.flatMap((f) => certificatesOf(factories?.[f.fei]).map((c) => c.certified_stage)));
+        return oneLine(
+          cited || "A BSI certificate at a linked site names this drug.",
+          stages.size === 1 && stages.has("api")
+            ? "It covers the active ingredient stage only, and no record confirms that this site made the ingredient in this product."
+            : "The record does not confirm that a certificate covers this product and stage at this address.",
+        );
+      }
       if (scope === "out_of_scope") return "A linked site holds a BSI certificate for other products. It does not cover this one.";
       if (scope === "not_checked") return "Certificate scope is not checked until the factory records load.";
       return "We found no public certificate for this product and stage.";
