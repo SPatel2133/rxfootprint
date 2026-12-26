@@ -4,7 +4,9 @@ import csv
 import hashlib
 import json
 import re
+import time
 import unittest
+import zipfile
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
@@ -15,6 +17,7 @@ from urllib.parse import urlparse
 from pipeline import build_data as etl
 from pipeline import reference_data as ref
 from pipeline import sources as src
+from pipeline import spl
 
 
 def read(name):
@@ -85,7 +88,94 @@ class EchoTests(unittest.TestCase):
         for args, refresh in [([], False), (["--refresh"], True)]:
             with patch.object(etl, "build") as build:
                 etl.main(args)
-                build.assert_called_once_with(refresh=refresh)
+                build.assert_called_once_with(refresh=refresh, fda_only=False, out=etl.OUT, spl_seconds=240)
+
+    def test_fda_only_cli_is_independent(self):
+        fixtures = Path(__file__).parent / "fixtures"
+        raw = (fixtures / "67184-1007-v4.xml").read_bytes()
+        info = dict(spl.header(raw), retrieved_at="2026-12-25")
+        sid = info["set_id"]
+        row = {
+            "product_ndc": "67184-1007",
+            "application_number": "ANDA203702",
+            "finished": True,
+            "generic_name": "Ceftriaxone Sodium",
+            "labeler_name": "Qilu Pharmaceutical Co., Ltd.",
+            "dosage_form": "INJECTION, POWDER, FOR SOLUTION",
+            "route": ["INTRAMUSCULAR", "INTRAVENOUS"],
+            "active_ingredients": [{"name": "CEFTRIAXONE SODIUM", "strength": "1 g/1"}],
+            "marketing_category": "ANDA",
+            "pharm_class": ["Cephalosporin Antibacterial [EPC]"],
+            "openfda": {"spl_set_id": [sid]},
+        }
+        with TemporaryDirectory() as temp, patch.object(src, "CACHE", Path(temp)):
+            cache = src.CACHE
+            folder = cache / "spl"
+            folder.mkdir()
+            (folder / (sid + ".xml")).write_bytes(raw)
+            (folder / "manifest.json").write_text(json.dumps({sid: info}))
+            with zipfile.ZipFile(cache / "ndc.zip", "w") as archive:
+                archive.writestr("ndc.json", json.dumps({"results": [row]}, indent=2))
+            with zipfile.ZipFile(cache / "orange.zip", "w") as archive:
+                archive.writestr(
+                    "products.txt",
+                    "Appl_Type~Appl_No~Strength~TE_Code~Type~DF;Route\nA~203702~1 g~AP~RX~INJECTION",
+                )
+            with zipfile.ZipFile(cache / "decrs.zip", "w") as archive:
+                header = [
+                    "FEI_NUMBER",
+                    "DUNS_NUMBER",
+                    "NAME",
+                    "ADDRESS",
+                    "",
+                    "OPERATIONS",
+                ] + [""] * 8
+                reg = (
+                    [
+                        "3009831352",
+                        "527271779",
+                        "Qilu Antibiotics Pharmaceutical Co., Ltd.",
+                        "No.849 Dongjia Town, Licheng District, Jinan, Shandong 250105, China (CHN)",
+                        "",
+                        "MANUFACTURE",
+                    ]
+                    + [""] * 7
+                    + ["N"]
+                )
+                archive.writestr("drls_reg.txt", "\t".join(header) + "\n" + "\t".join(reg))
+            (cache / "echo.json").write_text(json.dumps([self.api, self.dose]))
+            out = cache / "independent"
+            with (
+                patch.object(src, "urlopen", side_effect=AssertionError("unexpected network")),
+                patch.object(
+                    src,
+                    "csv_rows",
+                    side_effect=AssertionError("unexpected non-government source"),
+                ),
+                patch("builtins.print"),
+            ):
+                etl.main(["--fda-only", "--out", str(out)])
+            meta = json.loads((out / "meta.json").read_bytes())
+            self.assertEqual(
+                {s["id"] for s in meta["sources"]},
+                {"openfda_ndc", "fda_decrs", "orange_book", "epa_echo", "dailymed_spl"},
+            )
+            self.assertEqual(set(meta["data_licensing"]), {"fda_epa"})
+            self.assertEqual(meta["counts"]["unique_ndc_fei_pairs"], 1)
+            self.assertEqual(meta["counts"]["total_factories"], 1)
+            self.assertEqual(meta["counts"]["indexed_bsi_links"], 0)
+            (drug,) = json.loads((out / "search_index.json").read_bytes())
+            (site,) = drug["factories"]
+            self.assertEqual((site["fei"], site["source_id"]), ("3009831352", "dailymed_spl"))
+            self.assertEqual(drug["evidence_summary"]["fdf_identity"], "documented")
+            self.assertEqual(drug["te_code"], "AP")
+            self.assertIsNone(drug["pnec_ng_l"])
+            self.assertEqual(len(list(out.iterdir())), 8)
+            for file in out.iterdir():
+                self.assertNotRegex(
+                    file.read_text().lower(),
+                    r"propublica|rx.inspector|ndc_fei\.csv|cc by-nc",
+                )
 
 
 class PipelineTests(unittest.TestCase):
@@ -438,14 +528,26 @@ class PipelineTests(unittest.TestCase):
                 "KM 787696": {"amoxicillin", "penicillin v"},
                 "KM 797867": {"amoxicillin", "clavulanate"},
             },
-            "3008316970": {"KM 788566": {"ciprofloxacin hydrochloride"}},
+            "3008316970": {
+                "KM 788566": {"ciprofloxacin hydrochloride"},
+                "KM 814095": {"pretomanid"},
+            },
+            "3009831352": {
+                "KM 844306": {"ceftriaxone sodium"},
+                "KM 844304": {"cefazolin sodium"},
+                "KM 844307": {"cefepime hydrochloride"},
+                "KM 844308": {"ceftazidime"},
+                "KM 810318": {"meropenem"},
+                "KM 810319": {"cefoperazone sodium"},
+            },
             "3003708554": {"KM 828850": {"amikacin sulfate"}},
         }
         actual = {k: f["bsi_amr"] for k, f in self.sites.items() if f["bsi_amr"]}
         self.assertEqual(set(actual), set(expected))
         for fei, certs in expected.items():
             self.assertEqual(
-                {c["number"]: set(c["certified_ingredients"]) for c in actual[fei]["certificates"]}, certs
+                {c["number"]: set(c["certified_ingredients"]) for c in actual[fei]["certificates"]},
+                certs,
             )
             self.assertEqual(set(actual[fei]["certified_ingredients"]), set.union(*certs.values()))
             f = self.sites[fei]
@@ -475,11 +577,17 @@ class PipelineTests(unittest.TestCase):
             certified,
             {
                 ("3002806523", "amoxicillin and clavulanate potassium"): 24,
+                ("3009831352", "ceftriaxone sodium"): 13,
+                ("3009831352", "cefazolin"): 8,
+                ("3009831352", "cefazolin sodium"): 1,
+                ("3009831352", "cefepime"): 6,
+                ("3009831352", "meropenem"): 4,
             },
         )
         self.assertEqual(sum(certified.values()), self.counts["indexed_bsi_links"])
 
-    def test_scope_requires_complete_product(self):
+    @patch.object(etl, "utc_today", return_value=date(2026, 12, 25))
+    def test_scope_requires_complete_product(self, _today):
         # No current penicillin V NDC has a Kundl link. Exercise the FDA active
         # ingredient path without inventing a real NDC-to-site relationship.
         def matches(fei, *names, form="TABLET"):
@@ -765,6 +873,26 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(src.normalized_strength("0.1MG"), src.normalized_strength("100 ug/1"))
         self.assertNotEqual(src.normalized_strength("5MG/10ML"), src.normalized_strength("5MG"))
 
+    def test_grouped_strengths(self):
+        key = src.normalized_strength
+        for unit in ("mg", "g", "gm", "ug", "mcg"):
+            with self.subTest(unit=unit):
+                self.assertEqual(key(f"1,000{unit}"), key(f"1,000 {unit}"))
+                self.assertEqual(key(f"1,000{unit}"), key(f"1000{unit}"))
+        self.assertEqual(key("1,000,000mcg/5mL"), "1000mg/5ml")
+        self.assertEqual(key("1,000mg;0.5g"), "1000mg+500mg")
+        for amount in ("1,5", "0,125", "12,34,567", "1234,567"):
+            self.assertEqual(key(f"{amount} mg"), f"{amount}mg")
+
+    def test_strength_digit_runs_and_decimals(self):
+        # Linear matching takes milliseconds. Trying every split of the run takes seconds.
+        digits = "9" * 32768
+        started = time.perf_counter()
+        self.assertEqual(src.normalized_strength(digits), digits)
+        self.assertEqual(src.normalized_strength(f"1g+{digits}x"), f"1000mg+{digits}x")
+        self.assertLess(time.perf_counter() - started, 1)
+        self.assertEqual(src.normalized_strength(".5g+1.25mg"), "500mg+1.25mg")
+
     def test_multisite_and_discontinued_candidates(self):
         target = self.drugs["10135-823"]
         candidate = self.drugs["59651-548"]
@@ -851,20 +979,122 @@ class PipelineTests(unittest.TestCase):
             },
         )
 
+    def test_qilu_certificate_is_bound_to_declared_site_and_stage(self):
+        qilu = "3009831352"
+        sites = {s["fei"]: s for s in self.drugs["67184-1007"]["factories"]}
+        self.assertEqual(sites[qilu]["source_id"], "dailymed_spl")
+        self.assertIn("KM 844306", sites[qilu]["bsi_scope_detail"])
+        self.assertEqual(sites[qilu]["tier"], "bsi_certified")
+        self.assertFalse(sites["3003802432"]["bsi_certified"])
+        self.assertEqual(
+            self.drugs["67184-1007"]["evidence_summary"]["certificate_scope"],
+            "partially_documented",
+        )
+        (api,) = self.drugs["0409-7333"]["factories"]
+        self.assertEqual(api["fei"], qilu)
+        self.assertTrue(api["api_mfr"])
+        self.assertFalse(api["bsi_certified"])
+        self.assertNotIn("bsi_scope_detail", api)
+        drug = dict(
+            self.drugs["67184-1007"],
+            _finished=True,
+            _ingredients=["ceftriaxone sodium"],
+        )
+        for change in (
+            {"_ingredients": ["ceftriaxone"]},
+            {"dosage_form": "CAPSULE"},
+            {"route": "ORAL"},
+        ):
+            self.assertFalse(etl.bsi_match(dict(drug, **change), self.sites[qilu], declared=spl.FDF))
+        self.assertFalse(etl.bsi_match(drug, self.sites[qilu], declared=spl.API))
+        self.assertFalse(etl.bsi_match(drug, self.sites[qilu]))
+
+    def test_certificate_expiry_boundaries_and_rejection(self):
+        fei = "3008316970"
+        site = self.sites[fei]
+        for day, status, days in [
+            ("2026-12-09", "active", 31),
+            ("2026-12-10", "expiring_soon", 30),
+            ("2026-12-25", "expiring_soon", 15),
+            ("2027-01-09", "expiring_soon", 0),
+            ("2027-01-10", "expired", -1),
+        ]:
+            bsi = etl.bsi_record(
+                fei,
+                site["country"],
+                site["name"],
+                site["registered_address"],
+                date.fromisoformat(day),
+            )
+            cert = next(c for c in bsi["certificates"] if c["number"] == "KM 788566")
+            for item in (bsi, cert):
+                self.assertEqual(
+                    (item["lifecycle_status"], item["days_until_expiry"]),
+                    (status, days),
+                )
+            self.assertEqual(bsi["certified"], days >= 0)
+            self.assertEqual(
+                etl.cert_applies({"_finished": True}, cert, False, spl.FDF, day),
+                days >= 0,
+            )
+        self.assertFalse(etl.cert_applies({"_finished": True}, cert, False, spl.FDF, "2026-12-25"))
+        # Exercise the final tier assignment, with otherwise matching FDA product and site evidence.
+        ndc = "fixture"
+        product = etl.drug_info(
+            {
+                "product_ndc": ndc,
+                "generic_name": "ciprofloxacin",
+                "labeler_name": "fixture",
+                "route": ["ORAL"],
+                "finished": True,
+                "marketing_category": "ANDA",
+                "dosage_form": "TABLET",
+                "active_ingredients": [{"name": "ciprofloxacin hydrochloride"}],
+            },
+            {},
+            {},
+        )
+        links = {ndc: {fei: {"api_mfr": "FALSE", "linkage_method": "SPL_DUNS_FEI"}}}
+        records, _, _ = etl.search(
+            {ndc: dict(product, _sets=set())},
+            links,
+            {fei: dict(site, bsi_amr=bsi)},
+            {},
+            date(2027, 1, 10),
+        )
+        self.assertNotEqual(records[0]["best_tier"], "bsi_certified")
+        self.assertFalse(records[0]["factories"][0]["bsi_certified"])
+
     def test_certificate_lifecycle_and_stage_controls(self):
         for site in self.sites.values():
             if not site["bsi_amr"]:
                 continue
-            for c in site["bsi_amr"]["certificates"]:
+            bsi = site["bsi_amr"]
+            for item in [bsi, *bsi["certificates"]]:
+                expected = etl.lifecycle(
+                    item["valid_until"],
+                    date.fromisoformat(self.meta["generated_at"][:10]),
+                )
+                self.assertEqual({key: item[key] for key in expected}, expected)
+            for c in bsi["certificates"]:
                 self.assertTrue(c["effective_date"] <= ref.REVIEWED <= c["valid_until"])
                 self.assertEqual(c["stage_scope"], c["certified_stage"])
                 self.assertTrue(c["dosage_form_scope"] and c["standard_edition"])
                 self.assertFalse(
-                    etl.cert_applies({"_finished": True}, c, False, {"C43360", "C82401"}, "2030-01-01")
+                    etl.cert_applies(
+                        {"_finished": True},
+                        c,
+                        False,
+                        {"C43360", "C82401"},
+                        "2030-01-01",
+                    )
                 )
 
-        # Negative controls use isolated candidate scopes. Neither is a positive site match.
-        dates = {"KM 797870": ("2026-10-15", "2029-10-11"), "KM 844306": ("2026-09-22", "2029-09-21")}
+        # Isolate the salt, dosage form and stage guards from site matching.
+        dates = {
+            "KM 797870": ("2026-10-15", "2029-10-11"),
+            "KM 844306": ("2026-09-22", "2029-09-21"),
+        }
 
         def candidate(number, ingredient, forms, stage):
             return {
@@ -893,7 +1123,11 @@ class PipelineTests(unittest.TestCase):
         sterile = candidate("KM 797870", "amoxicillin sodium", ["INJECTION"], "api")
         self.assertFalse(etl.bsi_match(oral, sterile, declared={"C82401"}))
         self.assertFalse(
-            etl.bsi_match(dict(oral, _ingredients=["amoxicillin sodium"]), sterile, declared={"C82401"})
+            etl.bsi_match(
+                dict(oral, _ingredients=["amoxicillin sodium"]),
+                sterile,
+                declared={"C82401"},
+            )
         )
         d = self.drugs["0409-7333"]
         drug = dict(d, _ingredients=["ceftriaxone sodium"], _finished=True)
@@ -926,12 +1160,17 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue(set(ref.HOTSPOTS) <= {s["hotspot_id"] for s in sites})
 
     @unittest.skipUnless(
-        all((src.CACHE / k).exists() for k in src.FILES), "Run build_data.py for raw data verification"
+        all((src.CACHE / k).exists() for k in src.FILES),
+        "Run build_data.py for raw data verification",
     )
     def test_reconcile_bulk_sources(self):
         for file, (key, _, _) in src.FILES.items():
             digest = hashlib.sha256((src.CACHE / file).read_bytes()).hexdigest()
-            self.assertEqual(digest, next(x["sha256"] for x in self.meta["sources"] if x["id"] == key))
+            self.assertEqual(
+                digest,
+                next(x["sha256"] for x in self.meta["sources"] if x["id"] == key),
+            )
+        labels = read("spl_evidence")
         pairs = defaultdict(set)
         for row in src.csv_rows("ndc.csv"):
             pairs[row["ndc"]].add((row["fei"], row["api_mfr"] == "TRUE", row["linkage_method"]))
@@ -952,7 +1191,8 @@ class PipelineTests(unittest.TestCase):
         for fei, f in self.sites.items():
             if f["registered_address"]:
                 self.assertEqual(
-                    (f["name"], f["registered_address"], f["registered_operations"]), direct[fei]
+                    (f["name"], f["registered_address"], f["registered_operations"]),
+                    direct[fei],
                 )
             if f["epa_echo"]:
                 e = f["epa_echo"]
@@ -964,7 +1204,8 @@ class PipelineTests(unittest.TestCase):
                 self.assertEqual(state_zip, (r["FacState"], r["FacZip"][:5]), fei)
                 self.assertIs(index[src.epa_key(name, street, city, *state_zip)], r, fei)
                 self.assertEqual(
-                    e["naics_codes"], sorted({"325411", "325412"} & set(r["FacNAICSCodes"].split()))
+                    e["naics_codes"],
+                    sorted({"325411", "325412"} & set(r["FacNAICSCodes"].split())),
                 )
                 expected = []
                 for program in ("CAA", "CWA", "RCRA", "SDWA"):
@@ -977,9 +1218,15 @@ class PipelineTests(unittest.TestCase):
                         expected.append(program)
                 self.assertEqual(e["programs_flagged"], expected, fei)
                 self.assertEqual(e["fac_name"], r["FacName"])
-                self.assertEqual(e["significant_noncompliance"], {"Y": True, "N": False}.get(r["FacSNCFlg"]))
+                self.assertEqual(
+                    e["significant_noncompliance"],
+                    {"Y": True, "N": False}.get(r["FacSNCFlg"]),
+                )
                 self.assertEqual(f["city"].lower(), r["FacCity"].lower())
-                self.assertIn("(" + r["FacState"] + ") " + r["FacZip"][:5], f["registered_address"])
+                self.assertIn(
+                    "(" + r["FacState"] + ") " + r["FacZip"][:5],
+                    f["registered_address"],
+                )
                 for field, raw in (
                     ("cwa_qtrs_in_nc", "CWAQtrsWithNC"),
                     ("rcra_qtrs_in_nc", "RCRAQtrsWithNC"),
@@ -1021,10 +1268,18 @@ class PipelineTests(unittest.TestCase):
             key = (app, src.normalized_strength(d["strength"]))
             self.assertEqual(d["te_code"], codes.get(key))
             self.assertEqual(
-                bool(d.get("orange_book_discontinued")), key in retired or (app, None) in retired
+                bool(d.get("orange_book_discontinued")),
+                key in retired or (app, None) in retired,
             )
             for f in d["factories"]:
-                self.assertIn((f["fei"], f["api_mfr"], f["linkage_method"]), pairs[d["ndc"]])
+                pair = (f["fei"], f["api_mfr"], f["linkage_method"])
+                if f.get("source_id") == "dailymed_spl":
+                    self.assertNotIn(pair, pairs[d["ndc"]])
+                    self.assertTrue(
+                        spl.operations(labels[d["ndc"]]["direct_declarations"], f["fei"]) & spl.FDF
+                    )
+                else:
+                    self.assertIn(pair, pairs[d["ndc"]])
 
 
 if __name__ == "__main__":

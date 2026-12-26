@@ -96,18 +96,18 @@ export const hasEpaFlag = (d: Drug): boolean =>
 export const hasBsiSite = (d: Drug): boolean =>
   d.factories.some((f) => f.bsi_certified || f.tier === "bsi_certified");
 
-/** Whether any certificate text on record for the site names the drug's lead ingredient. */
-function certificateNames(d: Drug, site: Factory | undefined): boolean {
+/** Whether a text names the drug's lead ingredient. */
+export function namesDrug(d: Drug, text: string): boolean {
   const ingredient = d.generic_name.toLowerCase().split(/[^a-z]+/)[0];
-  if (!ingredient) return true; // nothing to compare, so claim no mismatch
-  return [
+  return !ingredient || text.toLowerCase().includes(ingredient); // nothing to compare, so claim no mismatch
+}
+
+/** Whether any certificate text on record for the site names the drug's lead ingredient. */
+const certificateNames = (d: Drug, site: Factory | undefined): boolean =>
+  namesDrug(d, [
     site?.bsi_amr?.scope,
     ...(site?.evidence ?? []).filter((e) => e.level === "facility_verified").map((e) => e.summary),
-  ]
-    .join(" ")
-    .toLowerCase()
-    .includes(ingredient);
-}
+  ].join(" "));
 
 /**
  * A BSI certificate covers named antibiotics at a site, not everything made there.

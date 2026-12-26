@@ -1,4 +1,4 @@
-"""Build RxFootprint's static data with python3 pipeline/build_data.py [--refresh]."""
+"""Build RxFootprint static data from cached or refreshed public sources."""
 
 import argparse
 import csv
@@ -7,6 +7,7 @@ import json
 import re
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 if __package__:
@@ -113,7 +114,7 @@ def ingredient_targets(ingredients, generic):
     return result
 
 
-def drug_info(row, codes, limits, discontinued=frozenset()):
+def drug_info(row, codes, limits, discontinued=frozenset(), *, fda_only=False):
     name = " ".join(row.get("generic_name", "").lower().split())
     active = row.get("active_ingredients", [])
     ingredients = [x["name"].lower() for x in active]
@@ -123,13 +124,17 @@ def drug_info(row, codes, limits, discontinued=frozenset()):
         else None
     )
     classes = row.get("pharm_class", [])
-    matches = {ref.ALIASES.get(m, m) for m in ANTIBIOTIC.findall(" ".join(ingredients) or name)}
+    matches = (
+        set()
+        if fda_only
+        else {ref.ALIASES.get(m, m) for m in ANTIBIOTIC.findall(" ".join(ingredients) or name)}
+    )
     ab = bool(
         matches
         or any(re.search("antibacterial|antimycobacterial|antimicrobial", c, re.IGNORECASE) for c in classes)
     )
     # Component-level target only, never combine concentrations across compounds.
-    targets = ingredient_targets(ingredients, name) if ab else []
+    targets = ingredient_targets(ingredients, name) if ab and not fda_only else []
     hits = sorted({t["ingredient"] for t in targets} & limits.keys(), key=lambda n: (limits[n], n))
     app = re.fullmatch(r"(ANDA|NDA|BLA)(\d+)", row.get("application_number", ""))
     app = app[1] + "-" + app[2] if app else None
@@ -152,8 +157,11 @@ def drug_info(row, codes, limits, discontinued=frozenset()):
         who_pnec_eco_ng_l=minimum(*(t["who_pnec_eco_ng_l"] for t in targets)),
         pnec_ng_l=limits[hits[0]] if hits else None,
         **({"pnec_ingredient": hits[0]} if hits and (len(active) > 1 or hits[0] not in name) else {}),
-        _volume=next(
-            (v for v in ref.COMMON if any(i == v or i.startswith(v + " ") for i in ingredients)), None
+        _volume=None
+        if fda_only
+        else next(
+            (v for v in ref.COMMON if any(i == v or i.startswith(v + " ") for i in ingredients)),
+            None,
         ),
         _ingredients=ingredients,
         _finished=row.get("finished", False),
@@ -166,28 +174,39 @@ def drug_info(row, codes, limits, discontinued=frozenset()):
     )
 
 
-def directory(links):
+def directory(links=None):
+    fda_only = links is None
     orange = src.orange_rows()
     codes = src.te_codes(orange)
     discontinued = src.discontinued_keys(orange)
-    limits = {
-        row["generic_name"]: row["lowest_pnec_ng_l"] for row in pnecs() if row["lowest_pnec_ng_l"] is not None
-    }
+    limits = (
+        {}
+        if fda_only
+        else {
+            row["generic_name"]: row["lowest_pnec_ng_l"]
+            for row in pnecs()
+            if row["lowest_pnec_ng_l"] is not None
+        }
+    )
     exact, products, priorities = set(), {}, {}
     sets = defaultdict(set)
     for r in src.ndc_directory():
         ndc = r["product_ndc"]
-        if ndc not in links:
+        app = r.get("application_number", "")
+        if fda_only:
+            if not r.get("finished") or not re.fullmatch(r"(?:ANDA|NDA)\d+", app):
+                continue
+        elif ndc not in links:
             continue
         exact.add(ndc)
-        app = r.get("application_number", "")
         if not r.get("generic_name") or not r.get("labeler_name"):
             continue
-        if app.startswith(("ANDA", "NDA", "BLA")) and links[ndc] and app not in links[ndc]:
+        applications = () if fda_only else links[ndc]
+        if app.startswith(("ANDA", "NDA", "BLA")) and applications and app not in applications:
             continue  # potential NDC reuse
         sets[ndc].update(r.get("openfda", {}).get("spl_set_id", []))
         priority = (
-            app in links[ndc],
+            app in applications,
             r.get("finished", False),
             not r.get("marketing_end_date"),
             r.get("listing_expiration_date", ""),
@@ -196,8 +215,10 @@ def directory(links):
         )
         if ndc not in products or priorities[ndc] < priority:
             priorities[ndc] = priority
-            products[ndc] = drug_info(r, codes, limits, discontinued)
-    if len(products) < 5000:
+            products[ndc] = drug_info(r, codes, limits, discontinued, fda_only=fda_only)
+    if fda_only:
+        products = {n: d for n, d in products.items() if d["is_antibiotic"]}
+    elif len(products) < 5000:
         raise ValueError("Unexpected NDC directory layout or insufficient overlap")
     for n, d in products.items():
         d["_sets"] = sets[n]
@@ -213,7 +234,20 @@ def epa_flag(epa):
     )
 
 
-def bsi_record(fei, country, name, raw):
+def utc_today():
+    return datetime.now(timezone.utc).date()  # noqa: UP017 (Python 3.9)
+
+
+def lifecycle(valid_until, build_date):
+    days = (date.fromisoformat(valid_until) - build_date).days if valid_until else None
+    status = "active"
+    if days is not None:
+        status = "expired" if days < 0 else "expiring_soon" if days <= 30 else "active"
+    return {"lifecycle_status": status, "days_until_expiry": days}
+
+
+def bsi_record(fei, country, name, raw, build_date=None):
+    build_date = build_date or utc_today()
     site = ref.BSI_SITES.get(fei)
     if not site or site[:3] != (country, name, raw):
         return None
@@ -225,7 +259,7 @@ def bsi_record(fei, country, name, raw):
                 entry,
                 license=entry["number"],
                 standard_version=entry["standard_edition"],
-                certificate_url=ref.BSI_DIRECTORY
+                certificate_url=ref.BSI_UK
                 + "client-directory-certificate/"
                 + entry["number"].replace(" ", "%20")
                 + "/",
@@ -233,15 +267,25 @@ def bsi_record(fei, country, name, raw):
                 who_note=ref.BSI_NOTICE,
                 address_ambiguity_note=entry.get("address_ambiguity_note"),
                 certified_ingredients=ingredients,
+                **lifecycle(entry["valid_until"], build_date),
                 **reviewed("BSI", entry["url"], "BSI_SITE_ADDRESS"),
             )
         )
+    # The site reports the next renewal among current scopes, or its last lapse.
+    current = [c for c in certificates if c["effective_date"] <= build_date.isoformat() <= c["valid_until"]]
+    upcoming = [c for c in certificates if c["valid_until"] >= build_date.isoformat()]
+    renewal = (
+        min(current or upcoming, key=lambda c: c["valid_until"])
+        if upcoming
+        else max(certificates, key=lambda c: c["valid_until"])
+    )
     return dict(
-        certified=True,
-        effective_date=max(c["effective_date"] for c in certificates),
-        valid_until=min(c["valid_until"] for c in certificates),
+        certified=bool(current),
+        effective_date=renewal["effective_date"],
+        valid_until=renewal["valid_until"],
+        **lifecycle(renewal["valid_until"], build_date),
         standard_edition=certificates[0]["standard_edition"],
-        dosage_form_scope=" ".join(c["dosage_form_scope"] for c in certificates),
+        dosage_form_scope=" ".join(dict.fromkeys(c["dosage_form_scope"] for c in certificates)),
         stage_scope=sorted({c["stage_scope"] for c in certificates}),
         license=", ".join(c["license"] for c in certificates),
         standard_version=certificates[0]["standard_version"],
@@ -270,6 +314,8 @@ def matching_certificate(drug, site, api_only=False):
             continue
         if c.get("route") and c["route"] != drug.get("route"):
             continue
+        if "routes" in c and drug.get("route") not in c["routes"]:
+            continue
         if "dosage_forms" in c and drug["dosage_form"] not in c["dosage_forms"]:
             continue
         if any(ingredients == set(product) for product in c["products"]):
@@ -278,9 +324,9 @@ def matching_certificate(drug, site, api_only=False):
 
 
 def cert_applies(drug, cert, api_only, declared, as_of=None):
-    if not cert or cert["address_ambiguity_note"]:
+    if not cert or cert["address_ambiguity_note"] or cert.get("lifecycle_status") == "expired":
         return False
-    if not cert["effective_date"] <= (as_of or ref.REVIEWED) <= cert["valid_until"]:
+    if not cert["effective_date"] <= (as_of or utc_today().isoformat()) <= cert["valid_until"]:
         return False
     if cert["stage_scope"] == "api":
         return bool(declared & spl.API)
@@ -289,7 +335,7 @@ def cert_applies(drug, cert, api_only, declared, as_of=None):
         cert["stage_scope"] == "fdf"
         and drug["_finished"]
         and not api_only
-        and (not declared or bool(declared & spl.FDF))
+        and (bool(declared & spl.FDF) or (not declared and not cert.get("requires_declaration")))
     )
 
 
@@ -314,12 +360,12 @@ def scope_detail(cert):
     )
 
 
-def factory(row, registration, echo):
+def factory(row, registration, echo, build_date=None, fda_only=False):
     fei, country = row["fei"], row["country"]
     name, raw, operations = registration or (row["registrant"], None, [])
     street, city, region, state_zip = src.address_parts(raw)
-    slug = ref.company(name)
-    hot = ref.hotspot(country, raw)
+    slug = None if fda_only else ref.company(name)
+    hot = None if fda_only else ref.hotspot(country, raw)
     epa = src.echo_match(echo, name, street, city, state_zip) if country == "US" else None
     evidence, flagged = [], False
     tier = "hotspot_undisclosed" if hot else "undisclosed"
@@ -363,10 +409,18 @@ def factory(row, registration, echo):
                 level="facility_verified",
                 title="EPA ECHO facility record",
                 summary=", ".join(metrics) + ". These program records do not measure antibiotic discharge.",
-                **{k: epa[k] for k in ("source_name", "source_url", "retrieved_at", "linkage_method")},
+                **{
+                    k: epa[k]
+                    for k in (
+                        "source_name",
+                        "source_url",
+                        "retrieved_at",
+                        "linkage_method",
+                    )
+                },
             )
         )
-    bsi = bsi_record(fei, country, name, raw)
+    bsi = None if fda_only else bsi_record(fei, country, name, raw, build_date)
     if bsi:
         for c in bsi["certificates"]:
             evidence.append(
@@ -377,7 +431,7 @@ def factory(row, registration, echo):
                     **reviewed("BSI", c["url"], "BSI_SITE_ADDRESS"),
                 )
             )
-    parent = ref.subsidiary(name)
+    parent = None if fda_only else ref.subsidiary(name)
     return dict(
         fei=fei,
         name=name,
@@ -527,16 +581,21 @@ def compact(x):
     return json.dumps(x, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
 
 
-def search(products, links, factories, labels):
+def search(products, links, factories, labels, build_date=None, fda_only=False):
     # Freeze the 21 complete v2 high-volume groups. A smaller serialization
     # should neither alter the procurement universe nor split reference groups.
-    with Path(__file__).with_name("volume_groups.csv").open() as file:
-        volume_groups = {tuple(row.values()) for row in csv.DictReader(file)}
-    as_of = max(src.date_of("ndc.zip"), ref.REVIEWED)
+    if not fda_only:
+        with Path(__file__).with_name("volume_groups.csv").open() as file:
+            volume_groups = {tuple(row.values()) for row in csv.DictReader(file)}
+    as_of = (build_date or utc_today()).isoformat()
     by_class, priority, classes = defaultdict(list), {}, {}
     for ndc, d in sorted(products.items()):
         name = d["generic_name"]
-        drug = d["_volume"] or next((n for n in ref.COMMON if re.search(r"\b" + n + r"\b", name)), None)
+        drug = (
+            None
+            if fda_only
+            else d["_volume"] or next((n for n in ref.COMMON if re.search(r"\b" + n + r"\b", name)), None)
+        )
         if not d["is_antibiotic"] and (not drug or volume_group(d) not in volume_groups):
             continue
         sites = []
@@ -565,7 +624,12 @@ def search(products, links, factories, labels):
                         )
                     },
                     api_mfr=api,
-                    **({"product_role_declaration": "api_only_declared"} if api else {}),
+                    **(
+                        {"product_role_declaration": "api_only_declared"}
+                        if api and not declared & spl.FDF
+                        else {}
+                    ),
+                    **({"source_id": "dailymed_spl"} if row.get("source_id") == "dailymed_spl" else {}),
                     **({"bsi_scope_detail": scope_detail(cert)} if cert else {}),
                     linkage_method=row["linkage_method"],
                     tier="bsi_certified" if certified else f["tier"],
@@ -596,8 +660,59 @@ def search(products, links, factories, labels):
     return records, priority, list(classes)
 
 
-def assemble(refresh=False):
-    rows = src.csv_rows("ndc.csv")
+# DECRS ends each address with an ISO alpha-3 code. Keep unknowns unresolved.
+COUNTRY_CODES = (
+    "USA:US CHN:CN IND:IN DEU:DE CAN:CA FRA:FR ITA:IT KOR:KR GBR:GB JPN:JP ESP:ES CHE:CH "
+    "MEX:MX IRL:IE TWN:TW NLD:NL BEL:BE ISR:IL AUS:AU DNK:DK SGP:SG TUR:TR AUT:AT SWE:SE "
+    "BRA:BR CZE:CZ HKG:HK POL:PL PRT:PT FIN:FI ARG:AR MYS:MY SVN:SI NZL:NZ THA:TH HUN:HU "
+    "BGD:BD GRC:GR ZAF:ZA COL:CO NOR:NO DOM:DO MLT:MT PAK:PK VNM:VN ROU:RO ARE:AE SVK:SK "
+    "BGR:BG IDN:ID PHL:PH JOR:JO EGY:EG CRI:CR LTU:LT ISL:IS LVA:LV MAC:MO HRV:HR EST:EE "
+)
+COUNTRIES = dict(pair.split(":") for pair in COUNTRY_CODES.split())
+
+
+def add_label_links(products, labels, links, factories, supplied, registrations, epa, build_date, fda_only):
+    """Supplement the historical graph only at reviewed certificate sites.
+    In government-only mode derive the whole graph from product-specific SPL operations.
+    """
+    added = []
+    for n, product in sorted(products.items()):
+        if n not in labels:
+            continue
+        declarations = spl.established(labels[n]) if fda_only else labels[n]["direct_declarations"]
+        for fei in sorted({d["fei"] for d in declarations if d["fei"]}):
+            if fei in links.get(n, {}) or fei not in registrations:
+                continue
+            ops = spl.operations(declarations, fei)
+            if not fda_only:
+                if fei not in factories or not ops & spl.FDF:
+                    continue
+                cert = matching_certificate(product, factories[fei])
+                # The label remains evidence of the site even after a certificate lapses.
+                # search() determines whether the current scope qualifies for the tier.
+                if not cert or cert["stage_scope"] != "fdf" or cert["address_ambiguity_note"]:
+                    continue
+            registration = registrations[fei]
+            code = re.search(r"\(([A-Z]{3})\)$", registration[1])
+            row = {
+                "ndc": n,
+                "fei": fei,
+                "country": COUNTRIES.get(code[1]) if code else None,
+                "api_mfr": "TRUE" if ops & spl.API else "FALSE",
+                "linkage_method": "SPL_DUNS_FEI",
+                "source_id": "dailymed_spl",
+            }
+            if fei not in factories:
+                factories[fei] = factory(row, registration, epa, build_date, fda_only)
+            supplied[fei].add(n)
+            links[n][fei] = row
+            added.append(row)
+    return added
+
+
+def assemble(refresh=False, *, fda_only=False, build_date=None, spl_seconds=240):
+    build_date = build_date or utc_today()
+    rows = [] if fda_only else src.csv_rows("ndc.csv")
     registrations = src.registrations()
     echo = json.loads((src.CACHE / "echo.json").read_bytes())
     epa = src.echo_index(echo)
@@ -606,18 +721,29 @@ def assemble(refresh=False):
     for r in rows:
         ndc, fei = r["ndc"], r["fei"]
         if fei not in factories:
-            factories[fei] = factory(r, registrations.get(fei), epa)
+            factories[fei] = factory(r, registrations.get(fei), epa, build_date)
         applications[ndc].update(r[k].replace("-", "") for k in ("anda", "nda", "bla") if r[k])
         supplied[fei].add(ndc)
         # A blank role is unspecified. Keep positive declarations, then prefer
         # direct identifiers within a role.
         old = links[ndc].get(fei)
-        if not old or (r["api_mfr"] != "TRUE", r["linkage_method"] != "SPL_DUNS_FEI") < (
+        if not old or (
+            r["api_mfr"] != "TRUE",
+            r["linkage_method"] != "SPL_DUNS_FEI",
+        ) < (
             old["api_mfr"] != "TRUE",
             old["linkage_method"] != "SPL_DUNS_FEI",
         ):
             links[ndc][fei] = r
-    products, exact = directory(applications)
+    products, exact = directory(None if fda_only else applications)
+    sample = None if fda_only else dict(SAMPLE)
+    labels, spl_coverage = spl.collect(products, links, factories, sample, refresh, spl_seconds)
+    rows.extend(
+        add_label_links(products, labels, links, factories, supplied, registrations, epa, build_date, fda_only)
+    )
+    if fda_only:
+        products = {n: products[n] for n in links}
+
     antibiotics = {n for n, d in products.items() if d["is_antibiotic"]}
     for fei, f in factories.items():
         f.update(
@@ -629,8 +755,7 @@ def assemble(refresh=False):
     cache = src.dmr_cache({e["registry_id"] for e in flagged}, refresh)
     for e in flagged:
         e["dmr_summary"] = src.dmr_summary(cache, e["registry_id"])
-    labels, spl_coverage = spl.collect(products, links, factories, [n for n, _ in SAMPLE], refresh)
-    index, groups, classes = search(products, links, factories, labels)
+    index, groups, classes = search(products, links, factories, labels, build_date, fda_only)
     print(len(index), len(compact(index)), groups, flush=True)
     return (
         rows,
@@ -657,7 +782,7 @@ def companies(factories, supplied, ab, index, who):
     for slug, (name, hq, _, member, channel, url, note) in ref.COMPANIES.items():
         sites = [f for f in factories.values() if f["company_slug"] == slug]
         ndcs = set().union(*(supplied[s["fei"]] for s in sites))
-        certified = sum(bool(s["bsi_amr"]) for s in sites)
+        certified = sum(bool(s["bsi_amr"] and s["bsi_amr"]["certified"]) for s in sites)
         antibiotic_links = [(n, site) for site in sites for n in supplied[site["fei"]] & ab]
         covered = sum((n, site["fei"]) in matches for n, site in antibiotic_links)
         names = Counter(products[n]["generic_name"] for n in sorted(ab & ndcs))
@@ -688,14 +813,21 @@ def companies(factories, supplied, ab, index, who):
                 antibiotic_factory_links=len(antibiotic_links),
                 bsi_certified_antibiotic_links=covered,
                 disclosure_gap_pct=(
-                    round(100 * (len(antibiotic_links) - covered) / len(antibiotic_links), 1)
+                    round(
+                        100 * (len(antibiotic_links) - covered) / len(antibiotic_links),
+                        1,
+                    )
                     if antibiotic_links
                     else None
                 ),
                 sample_antibiotics=[v for v, _ in names.most_common(5)],
                 who_source=src.provenance("who.csv", "WHO_PQP_APPLICANT"),
                 amria_source=(
-                    reviewed("Viatris sustainability FAQ", ref.VIATRIS_AMRIA, "COMPANY_STATEMENT")
+                    reviewed(
+                        "Viatris sustainability FAQ",
+                        ref.VIATRIS_AMRIA,
+                        "COMPANY_STATEMENT",
+                    )
                     if slug == "viatris"
                     else reviewed("AMR Industry Alliance", ref.MEMBERS, "MEMBER_DIRECTORY")
                 ),
@@ -791,81 +923,7 @@ SAMPLE = [
 ]
 
 
-def build(refresh=False):
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        list(pool.map(lambda name: src.acquire(name, refresh), src.FILES))
-    (
-        rows,
-        links,
-        factories,
-        supplied,
-        drugs,
-        exact,
-        ab,
-        index,
-        groups,
-        epa_size,
-        classes,
-        labels,
-        spl_coverage,
-    ) = assemble(refresh)
-    who = src.csv_rows("who.csv")
-    if not who or not who[0].get("WHO Reference Number"):
-        raise ValueError("Invalid WHO FPP export")
-    co = companies(factories, supplied, ab, index, who)
-    hot = hotspots(factories, supplied, ab)
-    pn = pnecs()
-    fs = list(factories.values())
-    api_rows = [r for r in rows if r["api_mfr"] == "TRUE"]
-    api_ndcs = {r["ndc"] for r in api_rows}
-    counts = {
-        "explicit_api_links": len(api_rows),
-        "explicit_api_ndcs": len(api_ndcs),
-        "explicit_api_antibiotic_ndcs": len(api_ndcs & ab),
-        "total_drugs": len(links),
-        "total_ndc_factory_links": len(rows),
-        "total_factories": len(fs),
-        "total_antibiotic_drugs": len(ab),
-        "bsi_certified_factories": sum(bool(f["bsi_amr"]) for f in fs),
-        "epa_matched_us_factories": sum(bool(f["epa_echo"]) for f in fs),
-        "epa_flagged_factories": sum(f["epa_violation_flag"] for f in fs),
-        "hotspot_linked_factories": sum(bool(f["hotspot_id"]) for f in fs),
-        "who_pqp_entries": len(who),
-        "unique_ndc_fei_pairs": sum(map(len, links.values())),
-        "decrs_matched_factories": sum(bool(f["registered_address"]) for f in fs),
-        "ndc_directory_hits": exact,
-        "matched_drugs": len(drugs),
-        "indexed_drugs": len(index),
-        "orange_book_codes": sum(bool(d["te_code"]) for d in drugs.values()),
-        "indexed_discontinued": sum(bool(d.get("orange_book_discontinued")) for d in index),
-        "indexed_bsi_links": sum(s["bsi_certified"] for d in index for s in d["factories"]),
-        "indexed_te_codes": sum(bool(d["te_code"]) for d in index),
-        "indexed_with_alternative": sum(d["has_cleaner_alternative"] for d in index),
-    }
-    coverage = {
-        "ndc.csv": f"{len(rows):,} source rows across {len(links):,} NDCs. Duplicate FEI pairs consolidated.",
-        "ndc.zip": f"{exact:,} NDC hits, {len(drugs):,} retained after identity and application checks. {len(index):,} searchable.",
-        "decrs.zip": f"{counts['decrs_matched_factories']} current registrations matched by FEI. Missing addresses remain unknown.",
-        "orange.zip": f"{counts['orange_book_codes']:,} products with one unambiguous marketed code at the same application and strength.",
-        "who.csv": f"{len(who)} finished-product entries including alternative listings. Applicant counts only. No site IDs in this export.",
-        "echo.json": (
-            f"{epa_size:,} unique EPA registry IDs across NAICS {' and '.join(src.ECHO_NAICS)} screened "
-            "by exact normalized firm, street, city, state and ZIP. Facility flags require formal action, "
-            "current SNC or at least three noncompliant quarters in CWA or RCRA. Program lists include "
-            "any noncompliant quarter, current SNC/HPV or formal action specific to that program."
-        ),
-    }
-    sources = [
-        {
-            "id": key,
-            "name": title,
-            "url": url,
-            "retrieved_at": src.date_of(file),
-            "coverage": coverage[file],
-            "sha256": hashlib.sha256((src.CACHE / file).read_bytes()).hexdigest(),
-        }
-        for file, (key, title, url) in src.FILES.items()
-    ]
+def reviewed_sources(hot):
     for key, name, url, description in [
         (
             "amria_pnec",
@@ -880,7 +938,12 @@ def build(refresh=False):
             f"{len(ref.WHO_PNEC)} entries. Resistance and ecology targets in ng/L. Missing endpoints remain unknown.",
         ),
         *(
-            ("bsi_" + c["number"].split()[1], "BSI product directory", c["url"], c["scope"])
+            (
+                "bsi_" + c["number"].split()[1],
+                "BSI product directory",
+                c["url"],
+                c["scope"],
+            )
             for site in ref.BSI_SITES.values()
             for c in site[3]
         ),
@@ -904,40 +967,141 @@ def build(refresh=False):
         ),
         *((x["id"], x["name"], x["source_url"], REGIONAL) for x in hot),
     ]:
+        yield {"id": key, "name": name, "url": url, "coverage": description, "retrieved_at": ref.REVIEWED}
+
+
+def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
+    build_date = utc_today()
+    files = ("ndc.zip", "decrs.zip", "orange.zip", "echo.json") if fda_only else tuple(src.FILES)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(lambda name: src.acquire(name, refresh), files))
+    (
+        rows,
+        links,
+        factories,
+        supplied,
+        drugs,
+        exact,
+        ab,
+        index,
+        groups,
+        epa_size,
+        classes,
+        labels,
+        spl_coverage,
+    ) = assemble(refresh, fda_only=fda_only, build_date=build_date, spl_seconds=spl_seconds)
+    if fda_only:
+        who, co, hot, pn = [], [], [], []
+    else:
+        who = src.csv_rows("who.csv")
+        if not who or not who[0].get("WHO Reference Number"):
+            raise ValueError("Invalid WHO FPP export")
+        co = companies(factories, supplied, ab, index, who)
+        hot = hotspots(factories, supplied, ab)
+        pn = pnecs()
+    fs = list(factories.values())
+    api_rows = [r for r in rows if r["api_mfr"] == "TRUE"]
+    api_ndcs = {r["ndc"] for r in api_rows}
+    label_links = sum(r.get("source_id") == "dailymed_spl" for r in rows)
+    counts = {
+        "dailymed_links": label_links,
+        "explicit_api_links": len(api_rows),
+        "explicit_api_ndcs": len(api_ndcs),
+        "explicit_api_antibiotic_ndcs": len(api_ndcs & ab),
+        "total_drugs": len(links),
+        "total_ndc_factory_links": len(rows),
+        "total_factories": len(fs),
+        "total_antibiotic_drugs": len(ab),
+        "bsi_certified_factories": sum(bool(f["bsi_amr"] and f["bsi_amr"]["certified"]) for f in fs),
+        "epa_matched_us_factories": sum(bool(f["epa_echo"]) for f in fs),
+        "epa_flagged_factories": sum(f["epa_violation_flag"] for f in fs),
+        "hotspot_linked_factories": sum(bool(f["hotspot_id"]) for f in fs),
+        "who_pqp_entries": len(who),
+        "unique_ndc_fei_pairs": sum(map(len, links.values())),
+        "decrs_matched_factories": sum(bool(f["registered_address"]) for f in fs),
+        "ndc_directory_hits": exact,
+        "matched_drugs": len(drugs),
+        "indexed_drugs": len(index),
+        "orange_book_codes": sum(bool(d["te_code"]) for d in drugs.values()),
+        "indexed_discontinued": sum(bool(d.get("orange_book_discontinued")) for d in index),
+        "indexed_bsi_links": sum(s["bsi_certified"] for d in index for s in d["factories"]),
+        "indexed_te_codes": sum(bool(d["te_code"]) for d in index),
+        "indexed_with_alternative": sum(d["has_cleaner_alternative"] for d in index),
+    }
+    coverage = {
+        "ndc.csv": f"{len(rows) - label_links:,} source rows across {len(links):,} NDCs. Duplicate FEI pairs consolidated.",
+        "ndc.zip": f"{exact:,} NDC hits, {len(drugs):,} retained after identity and application checks. {len(index):,} searchable.",
+        "decrs.zip": f"{counts['decrs_matched_factories']} current registrations matched by FEI. Missing addresses remain unknown.",
+        "orange.zip": f"{counts['orange_book_codes']:,} products with one unambiguous marketed code at the same application and strength.",
+        "who.csv": f"{len(who)} finished-product entries including alternative listings. Applicant counts only. No site IDs in this export.",
+        "echo.json": (
+            f"{epa_size:,} unique EPA registry IDs across NAICS {' and '.join(src.ECHO_NAICS)} screened "
+            "by exact normalized firm, street, city, state and ZIP. Facility flags require formal action, "
+            "current SNC or at least three noncompliant quarters in CWA or RCRA. Program lists include "
+            "any noncompliant quarter, current SNC/HPV or formal action specific to that program."
+        ),
+    }
+    sources = [
+        {
+            "id": key,
+            "name": title,
+            "url": url,
+            "retrieved_at": src.date_of(file),
+            "coverage": coverage[file],
+            "sha256": hashlib.sha256((src.CACHE / file).read_bytes()).hexdigest(),
+        }
+        for file in files
+        for key, title, url in [src.FILES[file]]
+    ]
+    if spl_coverage["retrieved_at"]:
         sources.append(
-            {"id": key, "name": name, "url": url, "coverage": description, "retrieved_at": ref.REVIEWED}
+            {
+                "id": "dailymed_spl",
+                "name": "DailyMed SPL XML",
+                "url": spl_coverage["source_url"],
+                "retrieved_at": spl_coverage["retrieved_at"],
+                "coverage": f"{spl_coverage['set_ids_fetched']:,} SETIDs. {label_links:,} additional NDC–FEI links from product operations and unique DECRS DUNS.",
+            }
         )
+    if not fda_only:
+        sources.extend(reviewed_sources(hot))
     meta = {
-        "generated_at": max(
-            [s["retrieved_at"] for s in sources]
-            + [spl_coverage["retrieved_at"]]
-            + [f["epa_echo"]["dmr_summary"]["retrieved_at"] for f in fs if f["epa_violation_flag"]]
-        )
-        + "T00:00:00Z",
+        "generated_at": build_date.isoformat() + "T00:00:00Z",
+        "build_mode": "fda_only" if fda_only else "full",
         "spl_coverage": spl_coverage,
         "search_index_source": src.provenance("ndc.zip", "PRODUCT_NDC"),
         "data_licensing": {
             "fda_epa": "US government data generally in the public domain. Third-party label content may have separate rights.",
-            "who": "Publicly available WHO publications and data. Respect each source's licence and attribution terms.",
-            "propublica": "ProPublica rx-inspector-data, CC BY-NC 4.0. Noncommercial use with attribution to ProPublica and https://projects.propublica.org/rx-inspector/",
         },
         "counts": counts,
-        "benchmark_2026_context": ref.BENCHMARK_CONTEXT,
-        "supply_note": "An empty list of more-documented options does not establish sole sourcing. Verify availability, shortages and continuity of supply before procurement changes (WHO §6).",
-        "bsi_coverage": "Only verified public certificates matched to FDA FEIs are included. "
-        "This is not an exhaustive global audit of pharmaceutical plants. "
-        "A drug link requires a matching ingredient scope and location. " + ref.BSI_NOTICE,
-        "disclosure_gap_basis": "Percentage of antibiotic NDC–FEI links without a verified BSI scope match. "
-        "Null when there are no antibiotic links.",
         "sources": sources,
         "index_groups": groups,
         "pharm_classes": classes,
         "clinical_notice": "Consult a clinician or pharmacist before switching or stopping medication. Check route, release and FDA equivalence.",
         "sample_note": "Annual units are illustrative. NDCs and product names are from the index.",
     }
+    if fda_only:
+        meta["supply_note"] = (
+            "Finished NDA/ANDA products with an FDA antibacterial, antimicrobial or antimycobacterial "
+            "class and a resolved DailyMed establishment. Coverage depends on available label snapshots."
+        )
+    else:
+        meta["data_licensing"].update({
+            "who": "Publicly available WHO publications and data. Respect each source's licence and attribution terms.",
+            "propublica": "ProPublica rx-inspector-data, CC BY-NC 4.0. Noncommercial use with attribution to ProPublica and https://projects.propublica.org/rx-inspector/",
+        })
+        meta.update({
+            "benchmark_2026_context": ref.BENCHMARK_CONTEXT,
+            "supply_note": "An empty list of more-documented options does not establish sole sourcing. Verify availability, shortages and continuity of supply before procurement changes (WHO §6).",
+            "bsi_coverage": "Only verified public certificates matched to FDA FEIs are included. "
+            "This is not an exhaustive global audit of pharmaceutical plants. "
+            "A drug link requires a matching ingredient scope and location. " + ref.BSI_NOTICE,
+            "disclosure_gap_basis": "Percentage of antibiotic NDC–FEI links without a verified BSI scope match. "
+            "Null when there are no antibiotic links.",
+        })
     results = {
         "meta": meta,
-        "spl_evidence": labels,
+        "spl_evidence": spl.browser_records(labels),
         "factories": factories,
         "companies": co,
         "hotspots": hot,
@@ -945,26 +1109,45 @@ def build(refresh=False):
         "pnec_table": pn,
     }
     by_ndc = {d["ndc"]: d for d in index}
-    if not ab.issubset(by_ndc) or len(compact(index)) > BUDGET or not all(n in by_ndc for n, _ in SAMPLE):
+    sample = [(d["ndc"], 100) for d in index if d["strength"]][:25] if fda_only else SAMPLE
+    if not ab.issubset(by_ndc) or len(compact(index)) > BUDGET or not all(n in by_ndc for n, _ in sample):
         raise ValueError("Review browser budget or sample NDCs before publishing")
-    OUT.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     for key, value in results.items():
-        (OUT / (key + ".json")).write_bytes(compact(value))
-    with (OUT / "sample_formulary.csv").open("w", newline="", encoding="utf-8") as out:
-        writer = csv.writer(out)
+        (out / (key + ".json")).write_bytes(compact(value))
+    with (out / "sample_formulary.csv").open("w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
         writer.writerow(("ndc", "drug_name", "annual_units"))
-        for ndc, units in SAMPLE:
+        for ndc, units in sample:
             d = by_ndc[ndc]
             writer.writerow((ndc, d["generic_name"] + " " + d["strength"], units))
-    print(json.dumps(counts, indent=2))
+    print(json.dumps({"counts": counts, "spl_coverage": spl_coverage}, indent=2))
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--refresh", action="store_true", help="Download fresh bulk inputs instead of using local snapshots"
+        "--refresh",
+        action="store_true",
+        help="Download fresh bulk inputs instead of using local snapshots",
     )
-    build(refresh=parser.parse_args(argv).refresh)
+    parser.add_argument("--fda-only", action="store_true", help="Use only FDA, DailyMed and EPA inputs")
+    parser.add_argument("--out", type=Path, default=OUT, help="Destination for the generated dataset")
+    parser.add_argument(
+        "--spl-seconds",
+        type=int,
+        default=240,
+        help="DailyMed time budget (0 for cache only)",
+    )
+    args = parser.parse_args(argv)
+    if args.spl_seconds < 0:
+        parser.error("--spl-seconds must be nonnegative")
+    build(
+        refresh=args.refresh,
+        fda_only=args.fda_only,
+        out=args.out,
+        spl_seconds=args.spl_seconds,
+    )
 
 
 if __name__ == "__main__":

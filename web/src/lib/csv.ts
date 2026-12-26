@@ -18,7 +18,7 @@ export function detectDelimiter(text: string): "," | "\t" | ";" {
   for (const c of text) {
     if (c === '"') quoted = !quoted;
     else if (quoted) continue;
-    else if (c === "\n") break;
+    else if (c === "\n" || c === "\r") break;
     else if (c === "," || c === "\t" || c === ";") n[c]++;
   }
   if (n["\t"] > 0) return "\t";
@@ -51,6 +51,8 @@ export function parseCsv(input: string, delimiter = detectDelimiter(input)): str
 
   for (let i = 0; i < text.length; i++) {
     const c = text[i]!;
+    // CRLF is one line break: its CR is skipped here and its LF ends the line. A CR alone is a line break too.
+    const lineBreak = c === "\n" || (c === "\r" && text[i + 1] !== "\n");
     if (state === "quoted") {
       if (c !== '"') cell += c;
       else if (text[i + 1] === '"') {
@@ -58,7 +60,7 @@ export function parseCsv(input: string, delimiter = detectDelimiter(input)): str
         i++;
       } else state = "closed";
     } else if (c === delimiter) endCell();
-    else if (c === "\n") endRow();
+    else if (lineBreak) endRow();
     else if (c === '"') {
       if (state === "closed" || cell.trim() !== "") {
         throw new CsvError(line, 'a double quote (") appears inside a value. Wrap the whole value in quotes and double the inner one ("").');
@@ -69,7 +71,7 @@ export function parseCsv(input: string, delimiter = detectDelimiter(input)): str
     } else if (state === "closed") {
       if (c.trim() !== "") throw new CsvError(line, "there is text after a closing quote. Put a separator after the quote, or remove it.");
     } else if (c !== "\r") cell += c;
-    if (c === "\n") line++;
+    if (lineBreak) line++;
   }
   if (state === "quoted") throw new CsvError(openedAt, 'a double quote (") opens here and never closes. Close it or remove it.');
   if (cell !== "" || row.length > 0) endRow();

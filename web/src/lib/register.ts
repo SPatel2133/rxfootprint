@@ -1,5 +1,6 @@
 import { toCsv } from "./csv";
-import { date, isoDay } from "./format";
+import { identifiesDocument, stripInvisible } from "./documentReference";
+import { date, isoDay, oneLine } from "./format";
 
 /**
  * Supplier follow-up register. Records what a supplier sent for five evidence
@@ -102,13 +103,13 @@ export const blankRecord = (key: string, name: string): SupplierRecord => ({ key
 const isIsoDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().startsWith(s);
 
 /**
- * What an entry still lacks before it can count as evidenced: a document on file,
- * its date, and every point confirmed. A general assurance has none of these,
- * however it is worded.
+ * What an entry still lacks before it can count as evidenced: a reference to one
+ * document, its date, and every point confirmed. A general assurance names no
+ * document, so it stays a claim even when the rest is filled in.
  */
 export function missingEvidence(domain: DomainInfo, e: RegisterEntry, today = isoDay()): string[] {
   return [
-    !e.reference.trim() && "an evidence reference",
+    !identifiesDocument(e.reference) && "an evidence reference that names one document (file name, document number or link)",
     (!isIsoDate(e.documentDate) || e.documentDate > today) && "the document date, no later than today",
     ...domain.points.map((p) => !e.confirmed.includes(p.key) && p.label),
   ].filter((m): m is string => typeof m === "string");
@@ -163,7 +164,11 @@ export function parseRegister(content: string, today = isoDay()): SupplierRecord
   if (!isObject(file) || file.format !== FORMAT || !Array.isArray(file.suppliers)) {
     throw new RegisterError("That file is not a supplier register saved from this page.");
   }
-  if (file.version !== VERSION) throw new RegisterError(`That register uses version ${String(file.version)}. This page reads version ${VERSION}.`);
+  if (file.version !== VERSION) {
+    // Only a number is quoted back. Formatting anything else could throw or show whatever the file holds.
+    const found = typeof file.version === "number" ? `version ${file.version}` : "an unknown version";
+    throw new RegisterError(`That register uses ${found}. This page reads version ${VERSION}.`);
+  }
 
   return file.suppliers.map((s: unknown, i) => {
     const where = `Supplier ${i + 1}`;
@@ -222,29 +227,35 @@ export interface FollowUpOptions {
 export function followUpRequest(record: SupplierRecord, o: FollowUpOptions, today = isoDay()): string | null {
   const open = DOMAINS.map((d) => ({ d, e: record.entries[d.key] })).filter(({ e }) => e.status !== "evidenced");
   if (open.length === 0) return null;
-  const organization = o.organization.trim() || "[Organization name]";
+  const organization = oneLine(o.organization) || "[Organization name]";
   const unanswered = open.filter(({ e }) => e.status === "not_answered");
   const claimed = open.filter(({ e }) => e.status === "claimed_not_evidenced");
   let n = 0;
   return [
     `Subject: Follow-up: ${open.length === 1 ? "1 evidence item" : `${open.length} evidence items`} still open`,
-    `To: ${o.recipient?.trim() || record.name}`,
+    `To: ${oneLine(o.recipient ?? "") || oneLine(record.name) || "[Recipient name]"}`,
     `Thank you for your work on our manufacturing evidence request. ${open.length === 1 ? "One item is" : `${open.length} items are`} still open.`,
     unanswered.length > 0 && `Not yet answered:\n\n${unanswered.map(({ d }) => `${++n}. ${d.label}. ${d.ask}`).join("\n")}`,
     claimed.length > 0 &&
       `Answered, but we still need the evidence:\n\n${claimed
         .map(({ d, e }) => {
           const missing = missingEvidence(d, e, today);
-          const reference = e.reference.trim();
+          const reference = oneLine(stripInvisible(e.reference));
           const cited = reference ? ` You referred us to: ${reference}${isIsoDate(e.documentDate) ? `, dated ${date(e.documentDate)}` : ""}.` : "";
           const facts = d.points.filter((p) => missing.includes(p.label)).map((p) => p.label);
           return `${++n}. ${d.label}.${cited} Please send ${reference ? "a document" : "the dated document"} that states ${(facts.length > 0 ? facts : d.points.map((p) => p.label)).join("; ")}.`;
         })
         .join("\n")}`,
     `Please reply by ${date(o.replyBy)}. If you cannot supply an item, tell us when you can. This request does not change any current order.`,
-    `${o.contact.trim() || "[Name, title, email]"}\n${organization}`,
+    `${oneLine(o.contact) || "[Name, title, email]"}\n${organization}`,
   ].filter((s) => typeof s === "string").join("\n\n") + "\n";
 }
+
+/** How many of the five items are evidenced, over every supplier given. */
+export const registerProgress = (records: SupplierRecord[]): { evidenced: number; total: number } => ({
+  evidenced: records.reduce((n, r) => n + DOMAINS.filter((d) => r.entries[d.key].status === "evidenced").length, 0),
+  total: records.length * DOMAINS.length,
+});
 
 export const recordFor = (register: Register, key: string, name: string): SupplierRecord =>
   Object.hasOwn(register, key) ? register[key]! : blankRecord(key, name);

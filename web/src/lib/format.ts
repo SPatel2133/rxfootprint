@@ -15,12 +15,16 @@ export function titleCase(s: string): string {
     .replace(/\b(Usa|Llc|Lp|Ii|Iii|Iv|Uk|Pvt)\b/g, (w) => (w === "Pvt" ? w : w.toUpperCase()));
 }
 
+/** Joins a value onto one line, so a name with a line break cannot start a line of its own in a letter. */
+export const oneLine = (s: string): string =>
+  s.split(/[\n\v\f\r\u0085\u2028\u2029]+/).map((part) => part.trim()).filter(Boolean).join(" ");
+
 /** Some FDA registrations carry no firm name. Fall back to the facility ID rather than a blank. */
 export const siteName = (f: { name: string | null; fei: string }): string =>
-  f.name?.trim() ? titleCase(f.name.trim()) : `Unnamed registrant (FEI ${f.fei})`;
+  titleCase(oneLine(f.name ?? "")) || `Unnamed registrant (FEI ${f.fei})`;
 
 export function place(f: { city: string | null; region?: string | null; country: string }): string {
-  return [f.city && titleCase(f.city), countryName(f.country)].filter(Boolean).join(", ");
+  return oneLine([f.city && titleCase(f.city), countryName(f.country)].filter(Boolean).join(", "));
 }
 
 export const number = (n: number): string => n.toLocaleString("en-US");

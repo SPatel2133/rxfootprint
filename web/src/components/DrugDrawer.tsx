@@ -5,13 +5,13 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DOCUMENTATION_NOTE, findAlternatives, OPTIONS_LABEL, supplyStatus, type Alternative } from "@/lib/alternatives";
 import { dataOf, useDataset } from "@/lib/data";
-import { declaresApi, isFlagged, operationsOf } from "@/lib/evidence";
+import { declaresApi, expiryAsOf, isFlagged, operationsOf } from "@/lib/evidence";
 import { date, number, place, plural, siteName, titleCase } from "@/lib/format";
 import { indexesFor } from "@/lib/indexes";
 import { splFor } from "@/lib/spl";
 import { outsideBsiScope, TIER_INFO } from "@/lib/tiers";
 import type { Drug, Factory, FactoryLink, FactoryMap, Source as DataSource } from "@/lib/types";
-import { CertificateScope, EvidenceMatrix, MixedNotice, OverlapNote, PnecTargets, SupplySafeguard } from "./Evidence";
+import { CertificateScope, EvidenceMatrix, ExpiryNotice, MixedNotice, OverlapNote, PnecTargets, SupplySafeguard } from "./Evidence";
 import { EpaRecord } from "./EpaRecord";
 import { LabelDeclarations, LotNote } from "./LabelDeclarations";
 import { CLINICAL_NOTE, Fact, LevelTag, LoadError, ScopeNote, Skeleton, Source, TierBadge } from "./ui";
@@ -32,7 +32,10 @@ function SitePanel({
   source,
   outsideScope,
   apiDeclared,
+  asOf,
 }: {
+  /** ISO date that certificate expiry is judged on. */
+  asOf: string;
   /** Some linked site, not necessarily this one, is declared as the API maker. */
   apiDeclared: boolean;
   outsideScope: boolean;
@@ -103,7 +106,7 @@ function SitePanel({
             )}
           </Fact>
         </dl>
-        <CertificateScope link={link} factory={factory} />
+        <CertificateScope link={link} factory={factory} asOf={asOf} />
       </div>
 
       <div className="border-t border-line p-4">
@@ -206,6 +209,7 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
   const meta = dataOf(useDataset("meta").state);
   const spl = useDataset("spl_evidence", drug !== null);
   const label = drug && splFor(dataOf(spl.state), drug.ndc);
+  const asOf = expiryAsOf(meta?.generated_at);
   const linkSource = meta?.sources.find((s) => s.id === "propublica_rx_inspector");
   const { alternatives, supply } = useMemo(() => {
     const { equivalents } = indexesFor(drugs);
@@ -274,7 +278,8 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                 {drug.anda && <Fact term="FDA application">{drug.anda}</Fact>}
                 <Fact term="Orange Book code">{drug.te_code ?? (drug.orange_book_discontinued ? "None. Listed as discontinued" : "None found")}</Fact>
               </dl>
-              <div className="mt-4 empty:hidden">
+              <div className="mt-4 space-y-4 empty:hidden">
+                <ExpiryNotice drug={drug} factories={dataOf(factories.state)} asOf={asOf} />
                 <MixedNotice drug={drug} />
               </div>
             </section>
@@ -333,6 +338,7 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                       factory={dataOf(factories.state)?.[f.fei] ?? null}
                       loading={factories.state.status === "loading"}
                       source={linkSource}
+                      asOf={asOf}
                       apiDeclared={drug.factories.some(declaresApi)}
                       outsideScope={outsideBsiScope(drug, dataOf(factories.state))}
                     />

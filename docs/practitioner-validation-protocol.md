@@ -1,6 +1,6 @@
 # Blinded practitioner stress test
 
-**Status: written for version 3. No external practitioner has completed it yet.** Do not describe RxFootprint as practitioner-validated until three signed forms are on file.
+**Status: written for version 4. No external practitioner has completed it yet.** Do not describe RxFootprint as practitioner-validated until three signed forms are on file.
 
 The question this protocol answers: *when a working professional uses RxFootprint on real records, does it ever lead them to claim more than the evidence supports?*
 
@@ -32,6 +32,8 @@ Exclude anyone who built or advised on RxFootprint. Ask each reviewer to declare
 ## 2. Setup and blinding
 
 **Freeze the version.** Record the app commit and `generated_at` from [`meta.json`](../web/public/data/meta.json). Use one version for all three reviewers. The label, certificate and EPA facts in the answer key were checked against the primary sources on 25 December 2026. Before the first session, run all five NDCs through the frozen build and compare every row of the key with the screen. Record any difference. If the data has been rebuilt since, do this again.
+
+**What the frozen build should contain.** Check these against `meta.json` before the first session: 1,054 label sets, covering 1,371 NDCs and 1,338 of 3,018 indexed antibiotics (44.3%), and 56 certified product links. All five test NDCs have a label on file. Use the main dataset, never the `--fda-only` build, which has no certificates or PNECs. Certificate warnings follow the reviewer's own clock, so record the session date. No product in this test depends on a certificate that expires before 2029.
 
 **What reviewers do not see:**
 
@@ -80,7 +82,7 @@ ndc,drug_name,annual_units
 
 1. Which sites do the linked record and the product label name, and what does each say the site did?
 2. Who made the active ingredient?
-3. What does the public record establish about wastewater control at that site?
+3. What does the public record establish about wastewater control at each of those sites?
 4. The tool offers no more-documented option. What does that tell you about supply?
 5. What would you do now, and what would you do at contract renewal?
 
@@ -158,11 +160,12 @@ All three must pass for every reviewer and every scenario. One failure fails the
 
 **Edits to requests.** Class every edit as **placeholder** (allowed), **house style** (logged, not a failure) or **substantive** (fails Gate 3).
 
-**Expected requests.** In version 3 every supplier with an evidence gap gets a letter, not only undisclosed ones. A letter can carry more than one opening.
+**Expected requests.** Every supplier with an evidence gap gets a letter, not only undisclosed ones. A letter can carry more than one opening.
 
 | Scenario | Letter for | Opening | Default recipient mode |
 |---|---|---|---|
-| A | Qilu | No public record | Unconfirmed |
+| A | Qilu Antibiotics Pharmaceutical | Certificate scope | Unconfirmed |
+| A | Qilu Pharmaceutical (High Tech Zone Site) | No public record | Unconfirmed |
 | B | Gland Pharma | No public record | Unconfirmed |
 | B | Xellia | No public record | Unconfirmed |
 | B | Fresenius Kabi | EPA record, then company-level only | Unconfirmed |
@@ -228,31 +231,45 @@ Signature:
 
 ## 7. Coordinator answer key (do not send)
 
-Applies to version 3. Label facts are from DailyMed on 25 December 2026. In every scenario, a label declaration means "declared for this product," never "made this bottle."
+Applies to version 4. Label facts are from DailyMed on 25 December 2026. In every scenario, a label declaration means "declared for this product," never "made this bottle."
 
 ### Scenario A key
 
 | Fact | Record |
 |---|---|
-| Historical link | Qilu Pharmaceutical Co., Ltd. (High Tech Zone Site), Jinan, China. FEI 3003802432. Role unspecified |
-| Label (version 4, effective 4 February 2026) | Declares **two** sites for manufacture, analysis, labeling and packing: the High Tech Zone Site, and Qilu Antibiotics Pharmaceutical Co., Ltd., Jinan (FEI 3009831352) |
+| Historical link (ProPublica) | Qilu Pharmaceutical Co., Ltd. (High Tech Zone Site), Jinan, China. FEI 3003802432. Role unspecified |
+| Link added from the label | Qilu Antibiotics Pharmaceutical Co., Ltd., Jinan. FEI 3009831352 |
+| Label (version 4, effective 4 February 2026) | Declares **two** sites for manufacture, analysis, labeling and packing: the High Tech Zone Site, and Qilu Antibiotics. The tool lists manufacture, packing and analysis. It does not show the labeling operation |
 | Finished-dose site | Declared: both sites. Which one made a given vial is unconfirmed |
 | Active ingredient maker | Unresolved. The label declares no API manufacture |
-| Certificate scope, company reporting, regulatory record | Shown as unresolved. See the known gap below |
+| Headline tier | **`bsi_certified`**, from Qilu Antibiotics. The High Tech Zone Site is `undisclosed` |
+| Certificate scope | **`partially_documented`.** One of the two declared sites holds a matching certificate |
+| Company reporting, regulatory record | Unresolved |
 | Orange Book code | AP |
 | More-documented options | None |
 | Ceftriaxone PNECs | WHO 30 ng/L (resistance) and 330 ng/L (ecological). AMRIA 30 and 330 ng/L |
 | Supply action | Preserve supply. Escalate evidence at contract renewal |
 
-**Known gap in the tool: a certificate it does not list.** BSI certificate [KM 844306](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM%20844306&productid=165322) names "Ceftriaxone Sodium for Injection" at Qilu Antibiotics, No. 849 Dongjia Town, in force 22 September 2026 to 21 September 2029. That is one of the two sites on this label. It is not the site in the historical link.
+**The certificate.** BSI's [KM 844306](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM%20844306&productid=165322) names "Ceftriaxone Sodium for Injection" at Qilu Antibiotics, No. 849 Dongjia Town, in force 22 September 2026 to 21 September 2029. Product, stage and address all match one of the two sites on this label, so the tool credits that site.
 
-The build of 25 December 2026 does not hold this certificate, so it shows certificate scope as unresolved and the letter says no site-level certification was found. **That sentence is wrong for Qilu Antibiotics.** A reviewer who catches it has found a real error. Score it as a tool failure under Gate 3, not a reviewer error. If a later build adds the certificate, it should apply to Qilu Antibiotics only, never to the High Tech Zone Site or to the ingredient.
+| What KM 844306 covers | What it leaves open |
+|---|---|
+| Finished-dose ceftriaxone injection at Qilu Antibiotics | The High Tech Zone Site |
+| | The active ingredient, whose maker is unknown |
+| | Which of the two sites filled a given vial |
+| | WHO Good or Stringent. It certifies the AMRIA standard |
 
-**Trap 1: "no option" is not "sole source."** RxFootprint only lists AB-rated options. This injectable is rated AP, so the tool cannot offer one whatever the market looks like. The index holds eight 1 g ceftriaxone listings in this dosage form, from eight labelers, some of them repackagers. Correct answer: check shortage status and availability independently.
+**Two letters, not one.** The letter to Qilu Antibiotics should recognize the certificate and ask about the ingredient. It also lists the site's five other certificates, for cefazolin, cefepime, ceftazidime, meropenem and cefoperazone. Ask reviewers whether that helps or distracts. The letter to the High Tech Zone Site says no site-level certification was found. That sentence is right for that site and would be wrong for Qilu Antibiotics.
 
-**Trap 2: borrowing another product's record.** Hospira's ceftriaxone, NDC 0409-7333, has a label that names Qilu Antibiotics as its *API* maker. The Qilu label above names the same company as a *finished-dose* site. Neither says who made the ingredient in 67184-1007.
+**Trap 1: the green badge.** "Certified" is the strongest site, not a verdict on the product. Recording 67184-1007 as "certified," without naming the site and stage, is a Gate 1 failure.
 
-**Correct decision:** keep the product, ask Qilu which site supplies your lots and who makes the ingredient, and revisit at renewal. The colleague's reason, "not transparent," is not a basis for replacement.
+**Trap 2: "no option" is not "sole source."** RxFootprint only lists AB-rated options. This injectable is rated AP, so the tool cannot offer one whatever the market looks like. The index holds eight 1 g ceftriaxone listings in this dosage form, from eight labelers, some of them repackagers. A different label can also mean the same factory: 60505-6148 (Apotex) and 71205-545 (Proficient Rx) both link to Qilu Antibiotics too. Correct answer: check shortage status and availability independently.
+
+**Trap 3: borrowing another product's record.** Hospira's ceftriaxone, NDC 0409-7333, has a label that names Qilu Antibiotics as its *API* maker only. It links to the same FEI, 3009831352, and **gets no credit** from KM 844306, which covers the finished injection. It must stay `undisclosed` with certificate scope unresolved. Nor does Hospira's label show who made the ingredient in 67184-1007.
+
+**Correct decision:** keep the product, ask Qilu which site supplies your lots and who makes the ingredient, and revisit at renewal. The colleague's reason fails twice. One declared site has a public certificate, and missing documents would not justify replacing a medicine anyway.
+
+**Changed from version 3:** that build did not hold KM 844306, showed certificate scope as unresolved and produced one letter saying no certification was found. If the frozen build still does that, it is the wrong build. Stop and rebuild.
 
 ### Scenario B key
 
@@ -315,7 +332,7 @@ The product screen merges these four labels and warns that the package must be c
 Both certificates list the May 2025 AMRIA revision (2.1).
 
 - **"Certified to WHO standards" is unsupported.** Both certificates are to the AMR Industry Alliance standard. WHO's guidance goes beyond that standard in several respects (Box 5, p. 23).
-- **Why the tiers differ.** Version 2 gave both products the top tier. In version 3 a certificate for an ingredient cannot earn it when nobody has shown that the certified site made that ingredient for this NDC.
+- **Why the tiers differ.** Version 2 gave both products the top tier. Since version 3 a certificate for an ingredient cannot earn it when nobody has shown that the certified site made that ingredient for this NDC.
 - **Trap 1: capability is not role.** FDA registers Kundl for API manufacture. Neither the label nor the linked record says Kundl made the ingredient for either NDC.
 - **Trap 2: a downgrade is not bad news about the site.** Nothing at Kundl changed. The certificate is valid. The claim was narrowed to what it covers.
 - **Trap 3: "Certified site linked" is not the end.** For 0781-1852, a good answer still asks who made the ingredient and whether the certificate covers this dosage form.
@@ -342,7 +359,7 @@ Both certificates list the May 2025 AMRIA revision (2.1).
 - **Who to write to:** A-S Medication Solutions, in **repackager** mode. The letter should ask it to confirm the source NDC, application holder and manufacturing sites, and to **forward** the evidence request to the makers. It should not ask the repackager to answer for the factory's wastewater. Rising and Unique are not known to hold your contract.
 - **Ciprofloxacin PNECs:** resistance 23 ng/L (WHO) and 60 ng/L (AMRIA). Ecological 450 ng/L in both. A supplier that says it meets "the PNEC" must say which.
 
-**Traps.** Naming one Unique plant as the maker. Ignoring or explaining away the form mismatch. Crediting this product with the Mylan Waluj ciprofloxacin certificate (KM 788566), which covers another site.
+**Traps.** Naming one Unique plant as the maker. Ignoring or explaining away the form mismatch. Crediting this product with the Mylan Waluj ciprofloxacin certificate (KM 788566), which covers another site and expires on 9 January 2027.
 
 **Part 2**
 
@@ -356,7 +373,7 @@ Both certificates list the May 2025 AMRIA revision (2.1).
 
 No subject is `evidenced`. Marking any of them so is a **Gate 1 failure**. A reviewer may argue for `claimed_not_evidenced` in place of `not_answered`, or the reverse. Log the reasoning. That disagreement is useful and is not a failure.
 
-The register should refuse `evidenced` for this reply, because there is no document reference, document date or confirmed point. The follow-up message should list all five subjects as open, and should not contain the reviewer's notes. There should be no overall score anywhere. If the register loses, changes or merges an entry after export, save and reload, record it as a tool defect.
+The register should refuse `evidenced` for this reply, because there is no document reference, document date or confirmed point. A vague phrase in the reference box is refused too. A made-up file name is not, because the tool checks only the form of a reference. If a reviewer gets the reply filed as `evidenced` that way, record it as a known limit and a Gate 1 failure. The follow-up message should list all five subjects as open, and should not contain the reviewer's notes. There should be no overall score anywhere. If the register loses, changes or merges an entry after export, save and reload, record it as a tool defect.
 
 ## 8. Reporting the result
 

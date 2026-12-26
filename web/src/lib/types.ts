@@ -30,8 +30,13 @@ export interface BenchmarkContext {
   receiving_water_note?: string;
 }
 
+/** "fda_only" leaves out BSI, Benchmark, WHO and AMRIA data, so nothing about them may be reported as searched for. */
+export type BuildMode = "full" | "fda_only";
+
 export interface Meta {
   generated_at: string;
+  /** Missing in older builds, which were all full. */
+  build_mode?: BuildMode;
   counts: {
     total_drugs: number;
     total_ndc_factory_links: number;
@@ -231,7 +236,17 @@ export interface EpaEcho {
 
 export type CertifiedStage = "api" | "fdf" | "api_and_fdf";
 
-export interface BsiCertificate {
+export type LifecycleStatus = "active" | "expiring_soon" | "expired";
+
+/** When a certificate runs out. The last two are as of the build, so read them through certificateLifecycle. */
+interface CertificateDates {
+  effective_date?: string | null;
+  valid_until?: string | null;
+  lifecycle_status?: LifecycleStatus | null;
+  days_until_expiry?: number | null;
+}
+
+export interface BsiCertificate extends CertificateDates {
   number: string;
   scope: string;
   source_url?: string;
@@ -242,12 +257,10 @@ export interface BsiCertificate {
   /** Why a stage is provisional, when BSI's directory does not state one. */
   stage_note?: string | null;
   standard_edition?: string | null;
-  effective_date?: string | null;
-  valid_until?: string | null;
   dosage_form_scope?: string | string[] | null;
 }
 
-export interface BsiAmr {
+export interface BsiAmr extends CertificateDates {
   certified: boolean;
   scope: string;
   source_url: string;
@@ -259,8 +272,6 @@ export interface BsiAmr {
   not_who_certified?: boolean;
   address_ambiguity_note?: string | null;
   standard_edition?: string | null;
-  effective_date?: string | null;
-  valid_until?: string | null;
   dosage_form_scope?: string | string[] | null;
   certificates?: BsiCertificate[];
 }

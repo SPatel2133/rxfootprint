@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import time
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -48,7 +49,7 @@ LOT_NOTE = (
 
 def prioritized(products, links, flagged, bsi, sample):
     required = REGRESSION | set(sample)
-    ids = {sid for n in required for sid in products[n]["_sets"]}
+    ids = dict.fromkeys(sorted({sid for n in required for sid in products[n]["_sets"]}))
     if missing := sorted(n for n in required if not products[n]["_sets"]):
         raise ValueError(f"Missing required DailyMed SETIDs for {missing}")
 
@@ -62,14 +63,9 @@ def prioritized(products, links, flagged, bsi, sample):
             ndc,
         )
 
-    budget = len(ids) + 120
     for n in sorted((n for n, d in products.items() if d["is_antibiotic"]), key=priority):
-        more = set(products[n]["_sets"]) - ids
-        if len(ids) + len(more) <= budget:
-            ids.update(more)
-        if len(ids) == budget:
-            break
-    return ids
+        ids.update(dict.fromkeys(sorted(products[n]["_sets"])))
+    return list(ids)
 
 
 def header(raw):
@@ -89,7 +85,7 @@ def header(raw):
     }
 
 
-def acquire(ids, refresh=False):
+def acquire(ids, refresh=False, deadline=None):
     folder = src.CACHE / "spl"
     folder.mkdir(exist_ok=True, parents=True)
     path = folder / "manifest.json"
@@ -107,6 +103,7 @@ def acquire(ids, refresh=False):
         temp = folder / (sid + ".part")
         temp.write_bytes(raw)
         temp.replace(folder / (sid + ".xml"))
+        available.add(sid)
         manifest[sid] = info
         src.checkpoint(path, manifest)
 
@@ -120,8 +117,11 @@ def acquire(ids, refresh=False):
 
     if not all(re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", s) for s in ids):
         raise ValueError("Invalid DailyMed SETID")
-    src.fetch_batch({s: URL.format(s) for s in sorted(ids) if refresh or not cached(s)}, parse, save)
-    return {s: manifest[s] for s in sorted(ids)}
+    available = {sid for sid in ids if cached(sid)}
+    urls = {s: URL.format(s) for s in ids if refresh or s not in available}
+    if urls and (deadline is None or time.monotonic() < deadline):
+        src.fetch_batch(urls, parse, save, workers=6, interval=0.1, deadline=deadline, partial=True)
+    return {s: manifest[s] for s in sorted(available)}
 
 
 def attr(node, path, name="code"):
@@ -342,21 +342,41 @@ def status(detail):
     return "direct_declared" if detail["direct_declarations"] else "no_operations"
 
 
-def collect(products, links, factories, sample, refresh=False):
-    ids = prioritized(
-        products,
-        links,
-        {k for k, f in factories.items() if f["epa_violation_flag"]},
-        {k for k, f in factories.items() if f["bsi_amr"]},
-        sample,
+def browser_records(records):
+    """Store single labels once unless their declarations differ from the product's."""
+    for detail in records.values():
+        detail.pop("lot_genealogy_note", None)  # Shared notice in metadata and browser.
+        for key in ("source_ndc", "source_discrepancy_note"):
+            if detail.get(key) is None:
+                detail.pop(key, None)
+        labels = detail["label_sets"]
+        if len(labels) == 1 and labels[0]["declarations"] == detail["direct_declarations"]:
+            detail.update({k: labels[0][k] for k in ("application", "sha256", "package_ndcs")})
+            del detail["label_sets"]
+    return records
+
+
+def collect(products, links, factories, sample, refresh=False, seconds=240):
+    # FDA-only builds have no historical links or curated sample to rank by.
+    ids = (
+        sorted({s for d in products.values() for s in d["_sets"]})
+        if sample is None
+        else prioritized(
+            products,
+            links,
+            {k for k, f in factories.items() if f["epa_violation_flag"]},
+            {k for k, f in factories.items() if f["bsi_amr"]},
+            sample,
+        )
     )
+    deadline = time.monotonic() + seconds
     duns_index = src.duns_index()
     labels = defaultdict(list)
     manifest = {}
     sets = {n: d["_sets"] for n, d in products.items()}
 
     def load(batch):
-        for sid, info in acquire(batch, refresh).items():
+        for sid, info in acquire(batch, refresh, deadline).items():
             manifest[sid] = info
             raw = (src.CACHE / "spl" / (sid + ".xml")).read_bytes()
             for n, label in parse_label(raw, duns_index, info):
@@ -364,8 +384,6 @@ def collect(products, links, factories, sample, refresh=False):
                     labels[n].append(label)
 
     load(ids)
-    if missing := (set(sample) | REGRESSION) - labels.keys():
-        raise ValueError(f"Required NDCs missing from SPL XML: {sorted(missing)}")
     sources = {
         s for group in labels.values() for label in group if repack_only(label) for s in label["sources"]
     }
@@ -373,14 +391,34 @@ def collect(products, links, factories, sample, refresh=False):
         for row in src.ndc_directory():
             if (n := row["product_ndc"]) in sources and n not in products:
                 sets.setdefault(n, set()).update(row.get("openfda", {}).get("spl_set_id", []))
-    load({sid for n in sources for sid in sets.get(n, ())} - ids)
+    extra = {sid for n in sources for sid in sets.get(n, ())} - set(ids)
+    if extra:
+        load(sorted(extra))
+    # Never treat an incomplete set of source labels as unambiguous.
+    complete = {n: group for n, group in labels.items() if sets[n] == {x["set_id"] for x in group}}
     records = {}
     for n, group in sorted(labels.items()):
         product = products.get(n, {})
         application = product.get("anda") or product.get("nda")
-        records[n] = evidence(n, group, labels, application.replace("-", "") if application else None)
+        records[n] = evidence(
+            n,
+            group,
+            complete if n in complete else {},
+            application.replace("-", "") if application else None,
+        )
+    antibiotics = {n for n, d in products.items() if d["is_antibiotic"]}
+    targets = {sid for n in antibiotics for sid in sets[n]}
+    covered = len(antibiotics & records.keys())
     return records, {
+        "set_ids_requested": len(ids) + len(extra),
         "set_ids_fetched": len(manifest),
+        "set_ids_matched": len({s for d in records.values() for s in d["set_ids"]}),
+        "antibiotic_set_ids": len(targets),
+        "antibiotic_set_ids_fetched": len(targets & manifest.keys()),
+        "antibiotic_ndcs": len(antibiotics),
+        "antibiotic_ndcs_covered": covered,
+        "antibiotic_coverage_pct": round(covered * 100 / len(antibiotics), 2) if antibiotics else None,
+        "lot_genealogy_note": LOT_NOTE,
         "ndcs_covered": len(records),
         "direct_manufacture_ndcs": sum(
             bool(operations(d["direct_declarations"]) & (API | FDF)) for d in records.values()
@@ -388,5 +426,5 @@ def collect(products, links, factories, sample, refresh=False):
         "source_linked_ndcs": sum(status(d) == "source_linked" for d in records.values()),
         "repack_only_ndcs": sum(status(d) == "repack_only" for d in records.values()),
         "source_url": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm",
-        "retrieved_at": max(i["retrieved_at"] for i in manifest.values()),
+        "retrieved_at": max((i["retrieved_at"] for i in manifest.values()), default=None),
     }

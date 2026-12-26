@@ -14,6 +14,8 @@ PROCESSES = {"formulation", "chemical_synthesis", "fermentation"}
 
 
 def _number(value, *, positive=False):
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+        raise TypeError("Expected an int, float or Decimal")
     number = Decimal(str(value))
     if not number.is_finite() or number < 0 or (positive and not number):
         raise ValueError("Expected a finite concentration, mass or volume in range")
@@ -76,6 +78,8 @@ def evaluate_effluent(
         sample_point == "before_wwtp" and treatment != "municipal"
     ):
         raise ValueError("Invalid sampling point for this treatment route")
+    if not isinstance(documented_efficiency, bool) or not isinstance(treatment_removal_credited, bool):
+        raise TypeError("Efficiency documentation and treatment removal flags must be boolean")
     ec = _number(concentration_ng_l)
     loq = None if loq_ng_l is None else _number(loq_ng_l, positive=True)
     efficiency = _fraction(reaction_efficiency)

@@ -100,4 +100,17 @@ describe("strengths in drug names", () => {
     expect(find("penicillin G")).toEqual(["pen-g"]);
     expect(find("penicillin V 500 mg")).toEqual(["pen-v"]);
   });
+
+  it("matches nothing when an amount is too large to hold, and never falls back to the name alone", () => {
+    const five = buildNameIndex([make("five", "5 mg", "TABLET"), make("susp", "5 mg/5mL", "SUSPENSION")]);
+    const at = (q: string) => matchName(`amoxicillin ${q}`, five);
+    const [huge, nearly] = ["9".repeat(309), "9".repeat(308)];
+    expect(at("5 mg").drugs.map((d) => d.ndc)).toEqual(["five", "susp"]);
+    // The number itself overflows, the unit conversion does, or only one half of a strength does.
+    for (const q of [`${huge} mg`, huge, `${huge}%`, `${nearly} kg`, `5 mg/${huge} mL`, `${nearly} mg/1 mL`, `5 mg ${huge} mg`, `5-${huge} mg`, `5 mg ${huge} mL`, `${nearly} L`]) {
+      expect(at(q), q.replace(/9{9,}/, "9…")).toEqual({ drugs: [], reason: "Drug found, but not at that strength." });
+    }
+    // Nor does a record whose own strength overflows.
+    expect(matchName("amoxicillin 5 mg", buildNameIndex([make("bad", `${huge} mg`, "TABLET")])).drugs).toEqual([]);
+  });
 });

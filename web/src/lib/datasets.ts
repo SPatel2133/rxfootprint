@@ -60,9 +60,10 @@ const DMR: Shape = {
   action_level_results: amount, antibiotic_monitoring_note: optional(text), top_numeric_exceedances: optional(listOf(shaped(EXCEEDANCE))), action_level_details: optional(listOf(shaped(EXCEEDANCE))),
   reporting_windows: optional((v) => isObject(v) && Object.values(v).every(listOf(text))),
 };
+const EXPIRY: Shape = { valid_until: optional(text), days_until_expiry: optional(amount) };
 const FACTORY: Shape = {
   fei: id, name: optional(text), tier, ndc_count: amount, antibiotic_ndc_count: amount, evidence: listOf(shaped(EVIDENCE)),
-  bsi_amr: optional(shaped({ certificates: optional(listOf(shaped({ number: text, scope: text }))) })), 
+  bsi_amr: optional(shaped({ ...EXPIRY, certificates: optional(listOf(shaped({ number: text, scope: text, ...EXPIRY }))) })),
   epa_echo: optional(shaped({ fac_name: text, naics_codes: optional(listOf(text)), programs_flagged: optional(listOf(text)), dmr_summary: optional(shaped(DMR)) })),
   registered_operations: optional(listOf(text)),
 };

@@ -1,7 +1,7 @@
-import { plural, siteName } from "./format";
+import { date, isoDay, plural, siteName } from "./format";
 import { apiDeclarations, declaredNames, declaredOnLabel, fdfDeclarations, isRepackLabel, labelCited, splFor } from "./spl";
-import { bsiScope, isDocumented } from "./tiers";
-import type { BsiCertificate, CertifiedStage, Drug, EvidenceKey, EvidenceStatus, Factory, FactoryLink, FactoryMap, SplMap } from "./types";
+import { bsiScope, isDocumented, namesDrug } from "./tiers";
+import type { BsiCertificate, CertifiedStage, Drug, EvidenceKey, EvidenceStatus, Factory, FactoryLink, FactoryMap, LifecycleStatus, SplMap } from "./types";
 
 export const STATUS_LABEL: Record<EvidenceStatus, string> = {
   documented: "Documented",
@@ -59,6 +59,8 @@ export function certificatesOf(factory: Factory | null | undefined): BsiCertific
       standard_edition: only?.standard_edition ?? b.standard_edition,
       effective_date: only?.effective_date ?? b.effective_date,
       valid_until: only?.valid_until ?? b.valid_until,
+      lifecycle_status: only?.lifecycle_status ?? b.lifecycle_status,
+      days_until_expiry: only?.days_until_expiry ?? b.days_until_expiry,
       dosage_form_scope: only?.dosage_form_scope ?? b.dosage_form_scope,
     },
   ];
@@ -68,13 +70,74 @@ export const certificateEdition = (c: BsiCertificate): string | null => c.standa
 
 export const certificateForms = (c: BsiCertificate): string | null => [c.dosage_form_scope ?? []].flat().join(", ") || null;
 
-export type CertificateGap = "stage" | "expiry_unknown" | "expired";
+/** The same window the pipeline uses for lifecycle_status, so the page and the data agree. */
+export const EXPIRING_SOON_DAYS = 30;
+
+const LIFECYCLE: LifecycleStatus[] = ["active", "expiring_soon", "expired"];
+
+/** The day to judge expiry on: today, or the data's own date if the reader's clock runs behind it. */
+export const expiryAsOf = (generatedAt?: string | null, today = isoDay()): string => {
+  const built = generatedAt?.slice(0, 10) ?? "";
+  return built > today ? built : today;
+};
+
+export interface Lifecycle {
+  status: LifecycleStatus;
+  /** Whole days left on `asOf`. Negative once expired, null when no date is on record. */
+  days: number | null;
+}
+
+/**
+ * Where a certificate stands on `asOf`, an ISO date. The pipeline's status is as
+ * old as the build, so the date is checked again and the more urgent answer wins.
+ * Null when the record gives neither.
+ */
+export function certificateLifecycle(c: Pick<BsiCertificate, "valid_until" | "lifecycle_status" | "days_until_expiry">, asOf: string): Lifecycle | null {
+  const left = (Date.parse(c.valid_until?.slice(0, 10) ?? "") - Date.parse(asOf.slice(0, 10))) / 86_400_000;
+  const days = Number.isNaN(left) ? null : left;
+  const dated = days === null ? -1 : days < 0 ? 2 : days <= EXPIRING_SOON_DAYS ? 1 : 0;
+  const status = LIFECYCLE[Math.max(dated, LIFECYCLE.indexOf(c.lifecycle_status!))];
+  return status ? { status, days: days ?? c.days_until_expiry ?? null } : null;
+}
+
+/** Badge text for a certificate that needs a renewal check. Null while it has time left. */
+export function expiryLabel(c: BsiCertificate, asOf: string): string | null {
+  const status = certificateLifecycle(c, asOf)?.status;
+  if (status === "expired") return "Expired — renewal unverified";
+  if (status !== "expiring_soon") return null;
+  return c.valid_until ? `Expires ${date(c.valid_until)} — verify renewal` : "Expires soon — verify renewal";
+}
+
+export interface ExpiryWarning {
+  certificate: BsiCertificate;
+  site: FactoryLink;
+  status: LifecycleStatus;
+  label: string;
+}
+
+/** Certificates at one site that have expired or soon will. */
+export const siteExpiryWarnings = (site: FactoryLink, factory: Factory | null | undefined, asOf: string): ExpiryWarning[] =>
+  certificatesOf(factory).flatMap((certificate) => {
+    const label = expiryLabel(certificate, asOf);
+    return label ? [{ certificate, site, label, status: certificateLifecycle(certificate, asOf)!.status }] : [];
+  });
+
+/** The same across every site linked to a product. `coversDrug` keeps a site's certificate from passing as the product's. */
+export const expiryWarnings = (drug: Drug, factories: FactoryMap | null, asOf: string): (ExpiryWarning & { coversDrug: boolean })[] =>
+  drug.factories.flatMap((site) =>
+    siteExpiryWarnings(site, factories?.[site.fei], asOf).map((w) => ({
+      ...w, coversDrug: namesDrug(drug, `${w.certificate.scope} ${w.certificate.certified_products_note ?? ""}`),
+    })),
+  );
+
+export type CertificateGap = "stage" | "expiry_unknown" | "expiring_soon" | "expired";
 
 /** What a certificate leaves for the supplier to answer. `today` is an ISO date. */
 export function certificateGaps(c: BsiCertificate, today: string): CertificateGap[] {
   const gaps: CertificateGap[] = c.certified_stage === "api_and_fdf" ? [] : ["stage"];
-  if (!c.valid_until) gaps.push("expiry_unknown");
-  else if (c.valid_until.slice(0, 10) < today) gaps.push("expired");
+  const status = certificateLifecycle(c, today)?.status;
+  if (!status) gaps.push("expiry_unknown");
+  else if (status !== "active") gaps.push(status);
   return gaps;
 }
 

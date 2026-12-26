@@ -12,7 +12,62 @@ CARDS = "https://accesstomedicinefoundation.org/medialibrary/companies/"
 OLD = "https://accesstomedicinefoundation.org/medialibrary/resources/5f292e3996b58_Antimicrobial-Resistance-Benchmark-2018.pdf#page="
 # Each ingredient list describes one complete product. Keep the FDA address verbatim to fail closed on registration drift.
 BSI_DIRECTORY = "https://www.bsigroup.com/en-CZ/products-and-services/assessment-and-certification/validation-and-verification/"
+BSI_UK = BSI_DIRECTORY.replace("en-CZ", "en-GB")
+
+
+def qilu_certificate(
+    number,
+    product_id,
+    ingredient,
+    effective="2026-09-22",
+    expiry="2029-09-21",
+    api=False,
+):
+    product = ingredient + (" API" if api else " for injection")
+    stage = "api" if api else "fdf"
+    entry = {
+        "number": "KM " + number,
+        "effective_date": effective,
+        "valid_until": expiry,
+        "standard_edition": "AMRIA 2.1 (May 2025)",
+        "dosage_form_scope": "Active ingredient only." if api else "For injection.",
+        "stage_scope": stage,
+        "certified_stage": stage,
+        "certified_products_note": product + ".",
+        "scope": f"KM {number} covers {product} at Qilu Antibiotics, No. 849 Dongjia Town, Jinan.",
+        "products": [[ingredient.lower()]],
+        "url": BSI_UK + f"product-directory-details/?license=KM%20{number}&productid={product_id}",
+        "requires_declaration": True,
+    }
+    if not api:
+        entry["dosage_forms"] = ["INJECTION, POWDER, FOR SOLUTION"]
+        if ingredient == "Meropenem":
+            entry["dosage_forms"].append("INJECTION")
+        entry["routes"] = ["INTRAVENOUS", "INTRAMUSCULAR", "INTRAMUSCULAR, INTRAVENOUS"]
+    return entry
+
+
 BSI_SITES = {
+    "3009831352": (
+        "CN",
+        "Qilu Antibiotics Pharmaceutical Co., Ltd.",
+        "No.849 Dongjia Town, Licheng District, Jinan, Shandong 250105, China (CHN)",
+        [
+            qilu_certificate("844306", "165322", "Ceftriaxone sodium"),
+            qilu_certificate("844304", "165321", "Cefazolin sodium"),
+            qilu_certificate("844307", "165323", "Cefepime hydrochloride"),
+            qilu_certificate("844308", "165324", "Ceftazidime"),
+            qilu_certificate("810318", "151963", "Meropenem", "2026-08-11", "2028-03-26"),
+            qilu_certificate(
+                "810319",
+                "161834",
+                "Cefoperazone sodium",
+                "2026-08-11",
+                "2028-03-26",
+                api=True,
+            ),
+        ],
+    ),
     "3002806523": (
         "AT",
         "Sandoz GmbH",
@@ -75,6 +130,22 @@ BSI_SITES = {
                 "dosage_forms": ["TABLET", "TABLET, FILM COATED"],
                 "route": "ORAL",
                 "url": BSI_DIRECTORY + "product-directory-details/?license=KM%2B788566&productid=140846",
+            },
+            {
+                "number": "KM 814095",
+                "effective_date": "2025-11-12",
+                "valid_until": "2027-01-09",
+                "standard_edition": "AMRIA 2.1 (May 2025)",
+                "dosage_form_scope": "Pretomanid tablets, all doses.",
+                "stage_scope": "fdf",
+                "certified_stage": "fdf",
+                "certified_products_note": "Pretomanid tablets, all doses.",
+                "scope": "KM 814095 covers pretomanid tablets at Mylan H-12 & H-13, Waluj.",
+                "products": [["pretomanid"]],
+                "dosage_forms": ["TABLET", "TABLET, FILM COATED"],
+                "route": "ORAL",
+                "requires_declaration": True,
+                "url": BSI_UK + "product-directory-details/?license=KM%20814095&productid=148396",
             },
         ],
     ),

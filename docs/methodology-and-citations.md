@@ -109,16 +109,20 @@ We compare the two products before using the source's declarations:
 
 The dosage forms differ, so the link is marked as a form discrepancy. The supplier has to explain it.
 
-**Coverage is small.** We read 160 label sets, covering 245 NDCs: the sample formulary, the test records and a prioritized set of antibiotics. Of the 3,018 indexed antibiotics, **2,806 have not been checked**. Among the 212 that have:
+**Coverage is partial.** We read 1,054 label sets, covering 1,371 NDCs. That includes **1,338 of the 3,018 indexed antibiotics (44.3%)**. The other **1,680 have not been checked**. Among the 1,338 that have:
 
 | `spl_status` | Antibiotic NDCs | Meaning |
 |---|---:|---|
-| `direct_declared` | 69 | The label declares operations for this product |
-| `source_linked` | 12 | A repackager's label leads to a source label that declares them |
-| `repack_only` | 56 | Only repacking or relabeling is declared, and no usable source declaration was found |
-| `no_operations` | 75 | We read the label. It declares nothing |
+| `direct_declared` | 542 | The label declares operations for this product |
+| `source_linked` | 194 | A repackager's label leads to a source label that declares them |
+| `repack_only` | 310 | Only repacking or relabeling is declared, and no usable source declaration was found |
+| `no_operations` | 292 | We read the label. It declares nothing |
 
 `not_fetched` means we have not looked. It does not mean the label is silent. Totals are under `spl_coverage` in `meta.json`.
+
+**The labels we read are not a random sample.** Each build has a four-minute download budget. Labels linked to a certified site, an EPA flag, a historical API link or many sites are fetched first. Do not project these percentages onto the labels we have not read. Running the build again resumes where it stopped.
+
+**Labels also added four links.** For 67184-1005, -1006, -1007 and -1008, the label declares finished-dose manufacture at Qilu Antibiotics, a site missing from ProPublica's links for those products. In the main dataset, a label adds a site only where a reviewed certificate matches the product. These links carry `source_id: dailymed_spl`.
 
 ### The historical ProPublica role field
 
@@ -172,7 +176,8 @@ A certificate counts for a product only when **all** of these agree:
 - the full set of active ingredients, including the salt or ester where the certificate names one
 - the manufacturing stage: ingredient or finished dose
 - dosage form and sterility, where the certificate states them (`dosage_form_scope`)
-- dates: in force on the review date, between `effective_date` and `valid_until`
+- dates: in force on the build date, between `effective_date` and `valid_until`
+- for the Qilu and pretomanid certificates, a label that declares finished-dose manufacture at that site, read directly or through a verified source label. An API certificate needs a declared API role there
 
 **The v3 re-audit.** Version 2 gave the top tier (`bsi_certified`) to 32 oral amoxicillin and penicillin V product links on the strength of KM 787696. That certificate covers the *ingredient*. No public record says Kundl supplied the ingredient for any of those products, so the credit went too far. Version 3 removes it:
 
@@ -189,7 +194,7 @@ The certificate stays visible as context about the site. The rule: an API-stage 
 | Certificate | What it names | Must not credit |
 |---|---|---|
 | [KM 797870](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM+797870&productid=138798), Kundl | Sterile products, including sterile amoxicillin *sodium* | Oral amoxicillin capsules, tablets or suspensions |
-| [KM 844306](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM%20844306&productid=165322), Qilu Antibiotics, Jinan | Ceftriaxone sodium for injection | 0409-7333, where Qilu Antibiotics is declared only as the API maker |
+| [KM 844306](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM%20844306&productid=165322), Qilu Antibiotics, Jinan | Ceftriaxone sodium for injection | 0409-7333, where Qilu Antibiotics is declared only as the API maker. It does credit 67184-1007, whose label declares finished-dose manufacture there |
 
 ### Certificates matched so far
 
@@ -197,15 +202,41 @@ The certificate stays visible as context about the site. The rule: an API-stage 
 |---|---|---|---|---|---|
 | KM 787696 | Sandoz, Kundl, Austria | Enzymatic amoxicillin and penicillin V | May 2025 (2.1) | 15 Oct 2026 to 11 Oct 2029 | None at the top tier. Partial context on 32 links |
 | KM 797867 | Sandoz, Kundl, Austria | Amoxicillin / clavulanic acid | May 2025 (2.1) | 15 Oct 2026 to 11 Oct 2029 | 24 links |
+| KM 844306 | Qilu Antibiotics, Jinan, China | Ceftriaxone sodium for injection | May 2025 (2.1) | 22 Sep 2026 to 21 Sep 2029 | 13 links |
+| KM 844304 | Qilu Antibiotics, Jinan, China | Cefazolin sodium for injection | May 2025 (2.1) | 22 Sep 2026 to 21 Sep 2029 | 9 links |
+| KM 844307 | Qilu Antibiotics, Jinan, China | Cefepime hydrochloride for injection | May 2025 (2.1) | 22 Sep 2026 to 21 Sep 2029 | 6 links |
+| KM 810318 | Qilu Antibiotics, Jinan, China | Meropenem for injection | May 2025 (2.1) | 11 Aug 2026 to 26 Mar 2028 | 4 links |
+| KM 844308 | Qilu Antibiotics, Jinan, China | Ceftazidime for injection | May 2025 (2.1) | 22 Sep 2026 to 21 Sep 2029 | None. No indexed product matched |
+| KM 810319 | Qilu Antibiotics, Jinan, China | Cefoperazone sodium, *ingredient only* | May 2025 (2.1) | 11 Aug 2026 to 26 Mar 2028 | None. No indexed product matched |
 | KM 788566 | Mylan H-12 & H-13, Waluj, India | Ciprofloxacin hydrochloride tablets, all doses | May 2025 (2.1) | 18 Jun 2025 to 9 Jan 2027 | None. No indexed product matched |
+| KM 814095 | Mylan H-12 & H-13, Waluj, India | Pretomanid tablets, all doses | May 2025 (2.1) | 12 Nov 2025 to 9 Jan 2027 | None. No indexed product matched |
 | KM 828850 | Fresenius Kabi, Graz, Austria | Amikacin sulfate | June 2022, amended September 2022 | 15 Jul 2025 to 14 Jul 2028 | None. Address unresolved |
 
-Dates are from BSI's certificate pages on 25 December 2026. **KM 788566 expires on 9 January 2027**, so check it before relying on this table. An expired certificate loses its credit and stays in the history.
+Dates are from BSI's certificate pages on 25 December 2026.
+
+**56 product links earn the top tier: 32 at Qilu Antibiotics and 24 at Sandoz.** That is eleven certificates at four sites, of which five credit any indexed product. Neither Mylan certificate credits one. A link means the certificate's product, stage and site match the record. It does not mean the site made a given vial.
+
+### When a certificate runs out
+
+Each certificate carries a `lifecycle_status` and `days_until_expiry`:
+
+| Status | Rule |
+|---|---|
+| `active` | More than 30 days left |
+| `expiring_soon` | 30 days or fewer left, including the last day |
+| `expired` | Past `valid_until` |
+
+The browser checks the date again on the day you look, so a warning does not wait for a new build. It appears in the drug view, the audit, the P&T brief and the supplier letter, which asks whether the certificate was renewed.
+
+- **KM 788566 and KM 814095 both expire on 9 January 2027.** They are `expiring_soon` in this build, with 15 days left.
+- The warning belongs to the *site*. All 11 indexed products linked to Waluj are atorvastatin or metoprolol, which neither certificate covers, so no product's tier depends on these two.
+- **A tier changes only when the data is rebuilt.** If a crediting certificate lapses between builds, the page shows the warning beside the old tier. The first crediting certificate to expire is KM 810318, on 26 March 2028.
+- `expired` means we have no newer date on file. It does not mean the certificate was withdrawn.
 
 - **KM 797867.** The directory does not state dosage form or strength. RxFootprint classifies the combination as finished dose. That is our classification. It does not show that Kundl made the API. One product, 0781-1943, lost the credit it had in version 2: its extended-release tablet also contains amoxicillin *sodium*, a salt the certificate does not name.
 - **KM 828850.** One FDA registration covers both Graz and Werndorf. BSI lists only Hafnerstrasse 36, Graz. The FEI cannot separate them, so no product is credited. The finished-dose stage is also provisional.
 
-**This is not a full list of certified sites.** The 2026 Benchmark says Fresenius Kabi has earned four BSI certifications. We matched one. BSI's directory holds more certificates at sites in our data than the four above. Each needs its own check of address, stage, salt and form, so new ones are added by hand and never automatically. The Benchmark also reports a certificate for bedaquiline at Johnson & Johnson's Geel site, which we do not hold.
+**This is not a full list of certified sites.** The 2026 Benchmark says Fresenius Kabi has earned four BSI certifications. We matched one. BSI's directory holds more certificates at sites in our data than the eleven above. Each needs its own check of address, stage, salt and form, so new ones are added by hand and never automatically. The Benchmark also reports a certificate for bedaquiline at Johnson & Johnson's Geel site, which we do not hold.
 
 ## 3. Two PNEC frameworks
 
@@ -313,7 +344,7 @@ The register tracks what came back. For each supplier it covers five subjects: s
 | `claimed_not_evidenced` | The supplier said so, but sent nothing that shows it |
 | `not_answered` | No reply on this subject |
 
-A person judges the reply. The tool never reads or grades its text, and there is no total score. It only checks that the entry is complete: without a reference, a document date and every point confirmed, `evidenced` falls back to `claimed_not_evidenced`. The register can also write a follow-up message listing what is still open, for you to copy. Your notes stay out of it. The register can be exported as CSV, or saved as a local JSON file and loaded again. Nothing is uploaded. One record covers a supplier, so where products or sites differ, say which in the note. Keep supplier documents in your organization's own system.
+A person judges the reply. The tool never reads or grades its text, and there is no total score. It only checks that the entry is complete: without a reference, a document date and every point confirmed, `evidenced` falls back to `claimed_not_evidenced`. The reference must look like one document: a file name, a document number or a link. "Trust us" is refused. **This checks form only.** A made-up file name such as `trust-us.pdf` passes, so the reviewer still has to open the document. The register can also write a follow-up message listing what is still open, for you to copy. Your notes stay out of it. The register can be exported as CSV, or saved as a local JSON file and loaded again. Nothing is uploaded. One record covers a supplier, so where products or sites differ, say which in the note. Keep supplier documents in your organization's own system.
 
 **Where the questions come from.** Sykehusinnkjøp, the Norwegian hospital purchasing body, [published results from its tenders](https://www.sykehusinnkjop.no/4a5924/siteassets/bilder/nyheter/2024/miljokrav-legemidler-rapport/environmental-criteria-results-2024.pdf) in September 2024, with reasons for marking answers down. We used those reasons to decide what to ask for:
 
@@ -372,7 +403,7 @@ EPA's ECHO flag says a facility had compliance trouble. It does not say what kin
 | **Overdue report** | `D80` or `D90` | A required report was not received. No conclusion about the water |
 | **Action level** | `LimitTypeCode` `ALR` | A value passed an alert level. EPA does not record it as a violation |
 
-Each violation is counted once, by its `NPDESViolationId`.
+Each violation is counted once, by its `NPDESViolationId`. If EPA returns two different rows of equal rank for one event, or a value that is not a finite number, the build stops rather than choose. The current data has neither.
 
 **Most flagged sites have nothing to review.** Only 6 of the 25 returned any discharge report rows. Thirteen had no NPDES permit in EPA's facility report, and six had a permit but no rows. For those 19, a count of zero means *no data*, not *no violations*.
 
@@ -455,6 +486,26 @@ The published dataset mixes sources with different terms:
 
 **The ProPublica limit covers more than its own columns.** Its file decides which products are in RxFootprint, and supplies the factory links. Adding DailyMed evidence to those products does not make the dataset independent of it. A commercial user, which may include a purchasing group, needs to settle rights with ProPublica and WHO first. Hospital or nonprofit status does not by itself answer the question. This is a description, not legal advice.
 
+### A build without ProPublica, WHO, AMRIA or BSI data
+
+`python3 pipeline/build_data.py --fda-only --out <DIR>` writes a separate dataset from FDA, DailyMed and EPA inputs only. It never opens the ProPublica file. Factory links come from label declarations instead.
+
+| | Main dataset | `--fda-only` |
+|---|---:|---:|
+| Searchable products | 3,782 | 847, all antibiotics |
+| Product–factory links | 47,709 | 1,229 |
+| Rows from ProPublica | 47,705 | 0 |
+| Sites | 962 | 138 |
+| Products with a certified link | 56 | 0 |
+| PNEC targets, company reporting, study regions | Yes | None |
+| Products with a more-documented option | 1,099 | 0 |
+
+This removes the noncommercial sources. **It is not legal clearance.** Text inside public label records may carry separate rights, so take your own advice before selling anything built on it. Three more limits:
+
+- **The count depends on the label cache.** The run above had 887 of 2,910 label sets, all fetched earlier by the main build, which uses ProPublica links to decide what to fetch first. No ProPublica row is in the output, but the choice of labels was shaped by it. For a fully independent run, start with an empty `pipeline/.cache/spl/`. The count will differ.
+- **It covers only products whose label names a site** that resolves to one FDA establishment.
+- **Do not send supplier letters generated from this dataset.** The web app does not yet recognize this mode. It would say that no certificate was found and that no WHO or AMRIA target exists, when neither source was loaded.
+
 To report an error, include the NDC or FEI, the exact words, and a link to a better source.
 
 ## 10. Primary sources
@@ -465,7 +516,7 @@ All were retrieved or reviewed on **25 December 2026**. "Edition" is the source'
 
 | Source | Edition | Used for |
 |---|---|---|
-| [ProPublica Rx Inspector, `ndc_fei.csv`](https://raw.githubusercontent.com/propublica/rx-inspector-data/main/ndc_fei.csv) ([README](https://github.com/propublica/rx-inspector-data)) | Last updated November 2025 | 47,705 NDC-to-factory links, `api_mfr` |
+| [ProPublica Rx Inspector, `ndc_fei.csv`](https://raw.githubusercontent.com/propublica/rx-inspector-data/main/ndc_fei.csv) ([README](https://github.com/propublica/rx-inspector-data)) | Last updated November 2025 | 47,705 source rows linking NDCs to factories, `api_mfr` |
 | [FDA NDC Directory via openFDA](https://download.open.fda.gov/drug/ndc/drug-ndc-0001-of-0001.json.zip) | Current file | Product names, forms, strengths |
 | [FDA DECRS](https://www.accessdata.fda.gov/cder/drls_reg.zip) | Current file | Addresses and registered operations, 912 sites |
 | [FDA Orange Book](https://www.fda.gov/media/76860/download) | Current file | Equivalence codes |
@@ -496,7 +547,9 @@ All were retrieved or reviewed on **25 December 2026**. "Edition" is the source'
 | BSI directory: [KM 797867](https://www.bsigroup.com/en-CZ/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM%2B797867&productid=138788) | Amoxicillin / clavulanic acid, Kundl |
 | BSI directory: [KM 788566](https://www.bsigroup.com/en-CZ/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM%2B788566&productid=140846) | Ciprofloxacin tablets, Waluj |
 | BSI directory: [KM 828850](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM+828850&productid=161124) | Amikacin sulfate, Graz |
-| BSI certificate pages: [KM 787696](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20787696), [KM 797867](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20797867), [KM 788566](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20788566), [KM 828850](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20828850) | Effective and expiry dates, edition |
+| BSI directory: [KM 844306](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM%20844306&productid=165322), [KM 844304](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM%20844304&productid=165321), [KM 844307](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM%20844307&productid=165323), [KM 844308](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM%20844308&productid=165324), [KM 810318](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM%20810318&productid=151963), [KM 810319](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM%20810319&productid=161834) | Six Qilu Antibiotics scopes, Jinan |
+| BSI directory: [KM 814095](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM%20814095&productid=148396) | Pretomanid tablets, Waluj |
+| BSI certificate pages: [KM 787696](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20787696), [KM 797867](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20797867), [KM 788566](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20788566), [KM 828850](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20828850), [KM 844306](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20844306), [KM 844304](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20844304), [KM 844307](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20844307), [KM 844308](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20844308), [KM 810318](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20810318), [KM 810319](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20810319), [KM 814095](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20814095) | Effective and expiry dates, edition |
 | Access to Medicine Foundation. [*2026 Antimicrobial Resistance Benchmark*](https://accesstomedicinefoundation.org/medialibrary/antimicrobial-resistance-benchmark-2026-1773667785.pdf#page=33) | Company evidence. Each report card is linked in [`companies.json`](../web/public/data/companies.json) |
 | AMR Industry Alliance. [Member directory](https://www.amrindustryalliance.org/about/member-directory/) | Membership only. It never earns a disclosure tier |
 

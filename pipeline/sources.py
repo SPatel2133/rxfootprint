@@ -3,11 +3,12 @@
 import csv
 import io
 import json
+import math
 import re
 import time
 import zipfile
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, DecimalException
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -311,7 +312,13 @@ def normalized_strength(value):
         return None
     # The Orange Book appends "**See ..." footnotes to some strengths.
     value = value.lower().split("**", 1)[0]
-    value = re.sub(r"(?<=\d),(?=\d{3}\b)", "", value)
+    # Match the whole grouped integer, never part of a decimal comma or malformed group.
+    mass_unit = r"(?:gm?|mg|mcg|ug)\b"
+    value = re.sub(
+        rf"(?<![\d.,])[1-9]\d{{0,2}}(?:,\d{{3}})+(?=\s|$|\.\d|{mass_unit})",
+        lambda match: match[0].replace(",", ""),
+        value,
+    )
     value = re.sub(r"\b(?:eq|base|tartrate)\b|/vial\b", "", value)
     value = re.sub(r"\s+", "", value).replace(";", "+")
     value = re.sub(r"/1(?![\d.a-z])", "", value)
@@ -321,7 +328,8 @@ def normalized_strength(value):
         amount = Decimal(match[1]) * Decimal(factor[match[2]])
         return format(amount.normalize(), "f") + "mg"
 
-    return re.sub(r"(?:^|(?<=\+))(\d*\.?\d+)(gm?|mg|mcg|ug)\b", milligrams, value)
+    # Require the decimal point between digit runs to avoid retrying every possible split.
+    return re.sub(rf"(?:^|(?<=\+))(\d+(?:\.\d+)?|\.\d+)({mass_unit})", milligrams, value)
 
 
 def orange_rows():
@@ -378,41 +386,60 @@ def ndc_directory():
                         record = []
 
 
-def fetch_batch(urls, parse, save):
+def fetch_batch(urls, parse, save, *, workers=4, interval=0.35, deadline=None, partial=False):
     """Bounded public API acquisition with per-response validation and checkpoints."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
+    from http.client import HTTPException
     from threading import Lock
+    from urllib.error import HTTPError
 
     lock = Lock()
-    deadline = time.monotonic() + 240
+    deadline = time.monotonic() + 240 if deadline is None else deadline
+    next_start = 0
 
     def fetch(key, url):
+        nonlocal next_start
         for attempt in range(3):
             with lock:
-                if time.monotonic() >= deadline:
+                if max(next_start, time.monotonic()) >= deadline:
                     raise TimeoutError("Batch time budget exhausted")
-                time.sleep(0.35)
+                time.sleep(max(0, next_start - time.monotonic()))
+                next_start = time.monotonic() + interval
             try:
                 request = Request(url, headers={"User-Agent": "RxFootprint/3 public data ETL"})
-                with urlopen(request, timeout=18) as response:
+                with urlopen(request, timeout=max(1, min(18, deadline - time.monotonic()))) as response:
                     return parse(key, response.read())
-            except (OSError, ValueError):
-                if attempt == 2:
+            except (OSError, ValueError, HTTPException) as error:
+                delay = 2 ** (attempt + 1)
+                if isinstance(error, HTTPError):
+                    if error.code in (429, 503):
+                        retry = (error.headers or {}).get("Retry-After", "")
+                        with lock:
+                            pause = int(retry) if retry.isdigit() else 30
+                            next_start = max(next_start, time.monotonic() + max(delay, pause))
+                    elif 400 <= error.code < 500:
+                        raise
+                if attempt == 2 or time.monotonic() + delay >= deadline:
                     raise
-                time.sleep(2 ** (attempt + 1))
+                time.sleep(delay)
 
     failures = {}
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=workers) as pool:
         jobs = {pool.submit(fetch, k, v): k for k, v in urls.items()}
         for job in as_completed(jobs):
             key = jobs[job]
             try:
                 value = job.result()
-            except (OSError, ValueError) as error:
+            except (OSError, ValueError, HTTPException) as error:
                 failures[key] = str(error)
                 continue
             save(key, value)
-    if failures:
+    if failures and partial:
+        print(
+            f"{len(failures)} requests incomplete. Rerun to resume. First error: {next(iter(failures.values()))}",
+            flush=True,
+        )
+    elif failures:
         raise RuntimeError(f"API results incomplete, rerun to resume: {failures}")
 
 
@@ -454,6 +481,13 @@ def dmr_cache(registry_ids, refresh=False):
     return data
 
 
+def _dmr_float(value):
+    """A finite Decimal can still overflow the JSON output's float representation."""
+    if not value.is_finite() or not math.isfinite(result := float(value)):
+        raise ValueError("Nonfinite EPA observation, limit or exceedance percentage")
+    return result
+
+
 def dmr_summary(cache, registry_id):
     """Separate DMR reporting failures, enforceable numeric events and action levels."""
     reviewed = set(
@@ -481,11 +515,24 @@ def dmr_summary(cache, registry_id):
                     # Each event can have several distinct limits, even for a single analyte.
                     key = permit, row["DMREventId"], row["LimitValueId"]
                     rank = (int(row["VersionNmbr"] or 0), int(row["NmbrOfSubmission"] or 0))
+                    observation = (
+                        feature["PermFeatureNmbr"],
+                        parameter["ParameterDesc"],
+                        parameter["MonitoringLocationDesc"],
+                        row,
+                    )
                     if key not in latest or rank > latest[key][0]:
-                        latest[key] = rank, feature["PermFeatureNmbr"], parameter, row
+                        latest[key] = rank, observation
+                    elif rank == latest[key][0] and observation != latest[key][1]:
+                        # A subsequent amendment can supersede a conflict at this rank.
+                        latest[key] = rank, None
 
     overdue, numeric, actions = set(), {}, []
-    for (permit, _, _), (_, outfall, parameter, row) in latest.items():
+    for key, (rank, observation) in sorted(latest.items()):
+        if observation is None:
+            raise ValueError(f"Conflicting EPA DMR rows for {key} at rank {rank}")
+        permit, _, _ = key
+        outfall, parameter, location, row = observation
         violations = row["NPDESViolations"]
         for event in violations:
             if event["ViolationCode"] in {"D80", "D90"}:
@@ -500,19 +547,23 @@ def dmr_summary(cache, registry_id):
             measured, limit, unit = row["DMRValueStdUnits"], row["LimitValueStdUnits"], row["StdUnitDesc"]
         if measured is None or limit is None:
             raise ValueError("Missing numeric EPA observation or limit")
-        measured, limit = Decimal(measured), Decimal(limit)
-        pct = round(float(abs(measured - limit) * 100 / abs(limit)), 1) if limit else None
+        try:
+            measured, limit = Decimal(measured), Decimal(limit)
+            measured_value, limit_value = _dmr_float(measured), _dmr_float(limit)
+            pct = round(_dmr_float(abs(measured - limit) * 100 / abs(limit)), 1) if limit else None
+        except DecimalException as exc:
+            raise ValueError("Invalid numeric EPA observation, limit or exceedance percentage") from exc
         detail = {
             "permit_id": permit,
             "outfall": outfall,
-            "parameter": parameter["ParameterDesc"],
-            "monitoring_location": parameter["MonitoringLocationDesc"],
+            "parameter": parameter,
+            "monitoring_location": location,
             "statistic": row["StatisticalBaseDesc"],
             "monitoring_date": datetime.strptime(row["MonitoringPeriodEndDate"], "%d-%b-%y")
             .date()
             .isoformat(),
-            "measured_value": float(measured),
-            "limit_value": float(limit),
+            "measured_value": measured_value,
+            "limit_value": limit_value,
             "unit": unit,
             "exceedance_pct": pct,
             "limit_type_code": row["LimitTypeCode"],

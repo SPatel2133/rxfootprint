@@ -1,11 +1,13 @@
-import { Check, CircleDashed, CircleHelp, Flag } from "lucide-react";
+import { CalendarClock, Check, CircleDashed, CircleHelp, Flag } from "lucide-react";
 import {
   CERTIFIED_SITE, optionsOverlap, OVERLAP_NOTICE, overlapSummary, PRESERVE_SUPPLY, supplyReason, type Alternative, type SupplyStatus,
 } from "@/lib/alternatives";
-import { certificateForms, certificatesOf, certificateStandard, evidenceMatrix, mixedEvidence, STAGE_LABEL, STATUS_LABEL } from "@/lib/evidence";
-import { date } from "@/lib/format";
+import {
+  certificateForms, certificateLifecycle, certificatesOf, certificateStandard, evidenceMatrix, expiryLabel, expiryWarnings, mixedEvidence, STAGE_LABEL, STATUS_LABEL,
+} from "@/lib/evidence";
+import { date, plural, siteName } from "@/lib/format";
 import { AMRIA_PNEC_URL, ingredientPnecs, ngl, pnecNotes, strictest, WHO_GUIDANCE_URL } from "@/lib/pnec";
-import type { Drug, EvidenceStatus, Factory, FactoryLink, FactoryMap, Pnec, SplMap } from "@/lib/types";
+import type { Drug, EvidenceStatus, Factory, FactoryLink, FactoryMap, LifecycleStatus, Pnec, SplMap } from "@/lib/types";
 import { Source } from "./ui";
 
 const STATUS_STYLE: Record<EvidenceStatus, { icon: typeof Check; style: string }> = {
@@ -127,8 +129,37 @@ export function PnecTargets({ drug, table }: { drug: Drug; table: Pnec[] | null 
   );
 }
 
+export function ExpiryBadge({ status, label }: { status: LifecycleStatus; label: string }) {
+  const style = status === "expired" ? "border-rose-300 bg-rose-50 text-rose-900" : "border-amber-300 bg-amber-50 text-amber-950";
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[13px] leading-5 font-medium ${style}`}>
+      <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
+      {label}
+    </span>
+  );
+}
+
+/** Certificates behind this product that have expired or soon will. `asOf` is an ISO date. */
+export function ExpiryNotice({ drug, factories, asOf }: { drug: Drug; factories: FactoryMap | null; asOf: string }) {
+  const warnings = expiryWarnings(drug, factories, asOf);
+  if (warnings.length === 0) return null;
+  return (
+    <ul aria-label="Certificates that need a renewal check" className="space-y-2.5 text-sm">
+      {warnings.map(({ certificate: c, site, status, label, coversDrug }) => (
+        <li key={`${c.number}-${site.fei}`}>
+          <ExpiryBadge status={status} label={label} />
+          <p className="mt-1 text-ink-2">
+            BSI certificate <span className="font-medium text-ink">{c.number}</span> at {siteName(site)}.
+            {!coversDrug && " It names other drugs, not this one."}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** What each BSI certificate at a site covers, and what it is not. */
-export function CertificateScope({ link, factory }: { link: FactoryLink; factory: Factory | null }) {
+export function CertificateScope({ link, factory, asOf }: { link: FactoryLink; factory: Factory | null; asOf: string }) {
   const certificates = certificatesOf(factory);
   if (certificates.length === 0) {
     return link.bsi_scope_detail ? <p className="mt-3 text-sm">{link.bsi_scope_detail}</p> : null;
@@ -137,25 +168,31 @@ export function CertificateScope({ link, factory }: { link: FactoryLink; factory
     <div className="mt-4 border-t border-line pt-3">
       <h5 className="text-sm font-semibold">{certificates.length === 1 ? "BSI certificate scope" : "BSI certificate scopes"}</h5>
       <ul className="mt-2 space-y-3 text-sm">
-        {certificates.map((c) => (
-          <li key={c.number}>
-            <p className="font-medium">
-              <Source href={c.source_url}>{c.number}</Source>
-            </p>
-            <p>{c.scope}</p>
-            {c.certified_products_note && <p className="text-ink-2">{c.certified_products_note}</p>}
-            <p className="text-ink-2">Stage covered: {c.certified_stage ? STAGE_LABEL[c.certified_stage] : "not recorded"}</p>
-            {c.stage_note && <p className="text-ink-2">{c.stage_note}</p>}
-            {certificateForms(c) && <p className="text-ink-2">Dosage form scope: {certificateForms(c)}</p>}
-            {(c.effective_date || c.valid_until) && (
-              <p className="text-ink-2">
-                {[c.effective_date && `Effective ${date(c.effective_date)}`, c.valid_until && `valid until ${date(c.valid_until)}`].filter(Boolean).join(", ")}
+        {certificates.map((c) => {
+          const label = expiryLabel(c, asOf);
+          const lifecycle = certificateLifecycle(c, asOf);
+          return (
+            <li key={c.number}>
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 font-medium">
+                <Source href={c.source_url}>{c.number}</Source>
+                {label && <ExpiryBadge status={lifecycle!.status} label={label} />}
               </p>
-            )}
-            {c.address_ambiguity_note && <p className="mt-1 font-medium text-amber-900">{c.address_ambiguity_note}</p>}
-            <p className="mt-1 font-medium">{certificateStandard(c)}.</p>
-          </li>
-        ))}
+              <p>{c.scope}</p>
+              {c.certified_products_note && <p className="text-ink-2">{c.certified_products_note}</p>}
+              <p className="text-ink-2">Stage covered: {c.certified_stage ? STAGE_LABEL[c.certified_stage] : "not recorded"}</p>
+              {c.stage_note && <p className="text-ink-2">{c.stage_note}</p>}
+              {certificateForms(c) && <p className="text-ink-2">Dosage form scope: {certificateForms(c)}</p>}
+              {(c.effective_date || c.valid_until) && (
+                <p className="text-ink-2">
+                  {[c.effective_date && `Effective ${date(c.effective_date)}`, c.valid_until && `valid until ${date(c.valid_until)}`].filter(Boolean).join(", ")}
+                  {lifecycle?.status === "expiring_soon" && lifecycle.days !== null && ` (${plural(lifecycle.days, "day")} left)`}
+                </p>
+              )}
+              {c.address_ambiguity_note && <p className="mt-1 font-medium text-amber-900">{c.address_ambiguity_note}</p>}
+              <p className="mt-1 font-medium">{certificateStandard(c)}.</p>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

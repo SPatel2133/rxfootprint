@@ -1,9 +1,9 @@
 import { optionsOverlap, OVERLAP_NOTICE } from "./alternatives";
 import { dmrCounts, dmrView, epaSummary } from "./epa";
-import { isFlagged } from "./evidence";
+import { expiryAsOf, expiryWarnings, isFlagged } from "./evidence";
 import { date, number, percent, place, plural, siteName } from "./format";
 import { needsEscalation, type AuditRow, type AuditSummary } from "./formulary";
-import { capital, undisclosedSuppliers } from "./letter";
+import { capital, RENEWAL_QUESTION, undisclosedSuppliers } from "./letter";
 import { AMRIA_PNEC_URL, ecoStricter, ingredientPnecs, ngl, WHO_GUIDANCE_URL } from "./pnec";
 import { hasEpaFlag, isDocumented, outsideBsiScope, productTierLabel } from "./tiers";
 import type { SupplyStatus } from "./alternatives";
@@ -42,7 +42,30 @@ const SUPPLY_BASIS: Partial<Record<SupplyStatus, string>> = {
   not_comparable: "Cannot be compared (no usable AB rating, form, strength or route)",
 };
 
-function summarySection({ rows, summary: s }: AuditResult, factories: FactoryMap | null): string {
+/** Certificates behind NDC-matched lines that have expired or soon will, and what to ask. Null when there are none. */
+function renewalNote(rows: AuditRow[], factories: FactoryMap | null, asOf: string): string | null {
+  const found = new Map<string, { text: string; lines: number[]; covered: number[] }>();
+  for (const { drug, line } of rows) {
+    for (const w of drug ? expiryWarnings(drug, factories, asOf) : []) {
+      const key = `${w.certificate.number}|${w.site.fei}`;
+      const entry = found.get(key) ?? { text: `**${md(w.certificate.number)}**, ${md(siteName(w.site))}, ${md(place(w.site))}: ${w.label}`, lines: [], covered: [] };
+      entry.lines.push(line);
+      if (w.coversDrug) entry.covered.push(line);
+      found.set(key, entry);
+    }
+  }
+  if (found.size === 0) return null;
+  const lineList = (lines: number[]) => `${lines.length === 1 ? "line" : "lines"} ${lines.slice(0, MAX_LINES).join(", ")}${lines.length > MAX_LINES ? ` and ${number(lines.length - MAX_LINES)} more` : ""}`;
+  return `**Certificate renewals to confirm**\n\n${[...found.values()]
+    .map(({ text, lines, covered }) =>
+      `- ${text}. The site is linked to ${lineList(lines)}. ${
+        covered.length === lines.length ? "" : covered.length === 0 ? "The certificate names other drugs, not these products. " : `The certificate names the drug on ${lineList(covered)} only. `
+      }`.trimEnd(),
+    )
+    .join("\n")}\n\nAsk the supplier: ${RENEWAL_QUESTION}`;
+}
+
+function summarySection({ rows, summary: s, preparedOn, dataGeneratedAt }: AuditResult, factories: FactoryMap | null): string {
   const matched = rows.filter((r) => r.tier !== null);
   const undisclosed = s.counts.undisclosed + s.counts.hotspot_undisclosed;
   const epa = matched.filter((r) => r.candidates.every(hasEpaFlag)).length;
@@ -75,6 +98,7 @@ function summarySection({ rows, summary: s }: AuditResult, factories: FactoryMap
     s.matched > 0 && "One line can appear in more than one row.",
     outside > 0 && `On ${plural(outside, "certified-site line")}, the certificate names other drugs. Do not count ${outside === 1 ? "it" : "them"} as product certification.`,
     s.counts.bsi_certified > 0 && !factories && "Certificate scope was not checked because the factory records did not load.",
+    Boolean(preparedOn || dataGeneratedAt) && renewalNote(rows, factories, expiryAsOf(dataGeneratedAt, preparedOn ?? "")),
     s.nameOnly > 0 &&
       `${plural(s.nameOnly, "line")} matched by drug name only. ${s.nameOnly === 1 ? "It counts" : "They count"} above only where every possible product agrees, and ${s.nameOnly === 1 ? "is" : "are"} left out of the mixed-evidence count and sections 2 and 3, because a name does not identify the maker.`,
     s.hotspotPossible > 0 && `${plural(s.hotspotPossible, "more line")} could have a hotspot-region site, depending on the product bought.`,
@@ -200,7 +224,7 @@ function limitsSection(s: AuditSummary): string {
     s.unmatched > 0 ? `\n- ${plural(s.unmatched, "line")} did not match the index and ${s.unmatched === 1 ? "is" : "are"} not assessed here.` : ""
   }
 
-Sources: [WHO 2024 guidance](${WHO_GUIDANCE_URL}), [AMRIA PNEC Table 1, February 2026](${AMRIA_PNEC_URL}), US FDA and EPA ECHO public records.`;
+Sources: [WHO 2024 guidance](${WHO_GUIDANCE_URL}), [AMRIA PNEC Table 1, 16 June 2026 revision](${AMRIA_PNEC_URL}), US FDA and EPA ECHO public records.`;
 }
 
 /** A one-page committee memo in Markdown, built only from the audit on screen. */

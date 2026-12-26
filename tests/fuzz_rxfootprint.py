@@ -1,0 +1,452 @@
+"""Seeded, offline property checks. Run python3 tests/fuzz_rxfootprint.py 42."""
+
+import argparse
+import json
+import random
+import sys
+from collections import Counter
+from decimal import Decimal, InvalidOperation
+from fractions import Fraction
+from pathlib import Path
+from xml.etree.ElementTree import ParseError
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from pipeline import sources, spl
+from pipeline import who_rules as who
+
+ROUNDS = 400
+DAY = "2026-12-25"
+SID = "11111111-2222-3333-4444-555555555555"
+REJECTIONS = (ValueError, TypeError, InvalidOperation)
+
+
+def check(condition, detail):
+    if not condition:
+        raise AssertionError(detail)
+
+
+def screen(case):
+    name, level, destination, process, treatment, point, loq, value = case
+    options = {
+        "ingredient": name,
+        "level": level,
+        "destination": destination,
+        "process": process,
+        "treatment": treatment,
+        "sample_point": point,
+        "method": "ECA",
+        "loq_ng_l": loq,
+    }
+    res, eco = who.WHO_PNEC[name]
+    res = res or 50
+    eco = eco or res
+    factor = {"sea": 100, "inland": 10, "land": 1, "horticulture": 1}[destination]
+    if factor > 1 and point == "before_wwtp" and level == "good":
+        factor *= 10
+    ceiling = min(eco * factor, res if level == "stringent" else res * factor)
+    # A sufficiently sensitive method at a valid sampling point must pass below both ceilings.
+    for x in (0, ceiling - Decimal("0.001"), ceiling, ceiling + 1):
+        result = who.evaluate_effluent(concentration_ng_l=x, **dict(options, loq_ng_l=1))
+        check(result.passed == (x < ceiling), (x, ceiling, result))
+    good, strict = [
+        who.evaluate_effluent(concentration_ng_l=value, **dict(options, level=t))
+        for t in ("good", "stringent")
+    ]
+    check(not strict.passed or (good.passed and loq < res), (strict, good))
+    check(
+        not who.evaluate_effluent(
+            concentration_ng_l=0, **dict(options, level="stringent", loq_ng_l=res)
+        ).passed,
+        "LOQ equality passed",
+    )
+    for t in ("good", "stringent"):
+        result = who.evaluate_effluent(
+            concentration_ng_l=0, **dict(options, level=t, method="ECM", process="fermentation")
+        )
+        check(not result.passed, result)
+    for dest in ("land", "horticulture", "internal_reuse"):
+        check(
+            who.evaluate_zld(dest, contained_until_removed=True, verified=True) == (dest == "internal_reuse"),
+            dest,
+        )
+
+
+def rq(case):
+    result = who.amria_industry_rq(**case)
+    volume = sum(case[k] for k in ("site_l", "municipal_l", "receiving_l"))
+    exact = Fraction(case["loss_to_water_g"] * 10**9, volume * case["pnec_ng_l"])
+    for field in ("onsite_removal", "municipal_removal"):
+        exact *= 1 - Fraction(case[field])
+    check(
+        result.is_finite()
+        and result >= 0
+        and (result < 1) == (exact < 1)
+        and abs(Fraction(result) - exact) <= exact * Fraction(1, 10**24),
+        (result, exact),
+    )
+    diluted = who.amria_industry_rq(**dict(case, receiving_l=case["receiving_l"] + 1))
+    check(0 <= diluted <= result, (result, diluted))
+
+
+def reject(case):
+    func, args = case
+    try:
+        result = getattr(who, func)(**args)
+    except REJECTIONS:
+        return
+    check(hasattr(result, "passed") and not result.passed, result)
+
+
+def label(rng):
+    ndcs = [f"{rng.randrange(10000, 99999)}-{i:03}" for i in range(rng.randint(2, 5))]
+    codes = rng.sample(["C43360", "C82401", "C73606", "C73607", "C25391"], len(ndcs))
+    ambiguous = rng.choice([True, False])
+    ids = "".join(
+        f'<id root="1.3.6.1.4.1.519.1" extension="{i}"/>'
+        for i in (["123456789", "987654321"] if ambiguous else ["123456789"])
+    )
+    acts, products = [], []
+    for ndc, code in zip(ndcs, codes):
+        ref = f'<code code="{ndc}" codeSystem="2.16.840.1.113883.6.69"/>'
+        products.append(
+            f"<subject><manufacturedProduct><manufacturedProduct>{ref}"
+            "</manufacturedProduct></manufacturedProduct></subject>"
+        )
+        display = rng.choice(["manufacture", "RePaCk", "ANALYSIS", "製造"])
+        acts.append(
+            f'<performance><actDefinition><code code="{code}" displayName="{display}" '
+            'codeSystem="2.16.840.1.113883.3.26.1.1"/><product><manufacturedProduct>'
+            f"<manufacturedMaterialKind>{ref}</manufacturedMaterialKind></manufacturedProduct>"
+            "</product></actDefinition></performance>"
+        )
+    acts += [acts[0], acts[0].replace(codes[0], "C00000")]
+    rng.shuffle(acts)
+    rng.shuffle(products)
+    xml = (
+        f'<document xmlns="urn:hl7-org:v3"><setId root="{SID}"/><versionNumber value="2"/>'
+        '<effectiveTime value="20260228"/><assignedEntity><assignedOrganization>'
+        f"{ids}<name>Δ</name></assignedOrganization>{''.join(acts)}</assignedEntity>"
+        f"{''.join(products)}</document>"
+    )
+    return xml, dict(zip(ndcs, codes)), ambiguous
+
+
+INDEX = {"123456789": "1", "987654321": "2"}
+
+
+def products(case):
+    xml, expected, ambiguous = case
+    raw = xml.encode()
+    found = list(spl.parse_label(raw, INDEX, spl.header(raw)))
+    check(sorted(n for n, _ in found) == sorted(expected), "product set changed")
+    for ndc, item in found:
+        declarations = item["declarations"]
+        (d,) = declarations
+        code = expected[ndc]
+        check(
+            d["referenced_product_code"] == ndc
+            and d["operation_codes"] == [code]
+            and d["operations"] == [spl.OPERATIONS[code]],
+            d,
+        )
+        check(d["fei"] == (None if ambiguous else "1"), d)
+        check(spl.operations(declarations) == (set() if ambiguous else {code}), d)
+
+
+def bounded_entities(case):
+    # Same branching structure as a billion-laughs document, capped at 64 leaves.
+    # A parser may reject DTDs or accept the bounded expansion. No product may change.
+    xml, expected, ambiguous = case
+    declarations = ['<!ENTITY a "ha">']
+    for parent, child in zip("abcdef", "bcdefg"):
+        declarations.append(f'<!ENTITY {child} "&{parent};&{parent};">')
+    raw = "<!DOCTYPE document [" + "".join(declarations) + "]>" + xml.replace("Δ", "&g;")
+    try:
+        products((raw, expected, ambiguous))
+    except (ParseError, ValueError) as error:
+        # Only a parser rejection is acceptable, not a failure unpacking an empty result.
+        if isinstance(error, ValueError) and "Malformed DailyMed" not in str(error):
+            raise
+
+
+def malformed(xml):
+    raw = xml.encode()
+    try:
+        info = spl.header(raw)
+    except (ValueError, ParseError):
+        pass
+    else:
+        raise AssertionError(info)
+    # parse_label is lazy. Exercise it independently even after header rejects.
+    try:
+        records = list(spl.parse_label(raw, INDEX, {"set_id": SID}))
+    except (ValueError, ParseError):
+        return
+    check(not records, "untrusted declarations emitted")
+
+
+def address(case):
+    raw, name, street, city, zipcode = case
+    check(len(sources.address_parts(raw)) == 4, "address shape")
+    key = sources.epa_key(name, street, city, "NY", zipcode)
+    check(key == sources.epa_key(name, street, city, "NY", zipcode[:5]), key)
+    full = f"{street}, Buffalo, New York (NY) {zipcode}, US"
+    parsed = sources.address_parts(full)
+    check(parsed == (street, "Buffalo", "New York", ("NY", zipcode[:5])), parsed)
+    row = {
+        "FacName": "Lab Inc",
+        "FacStreet": street,
+        "FacCity": "Buffalo",
+        "FacState": "NY",
+        "FacZip": zipcode,
+    }
+    canonical = sources.epa_key("Lab", street.replace("Street", "St"), "buffalo", "NY", zipcode)
+    check(sources.echo_index([row])[canonical] == row, canonical)
+    check(sources.echo_index([row, dict(row, RegistryID="2")])[canonical] is None, canonical)
+
+
+def strength(case):
+    n, unit, noise = case
+    mg = Decimal(n) * {"g": 1000, "ug": Decimal(".001"), "mcg": Decimal(".001"), "mg": 1}[unit]
+    expected = format(mg.normalize(), "f") + "mg"
+    key = sources.normalized_strength
+    check(key(f"{n} {unit}") == expected, expected)
+    check(key(f"{n}{unit}/5mL") == expected + "/5ml", expected)
+    check(key(f"{n}{unit}/5mL") != key(f"{n}{unit}"), "concentration collapsed")
+    result = key(noise)
+    check(result is None or isinstance(result, str), result)
+
+
+def grouped(amount):
+    compact, spaced = f"{amount:,}mg", f"{amount:,} mg"
+    keys = [sources.normalized_strength(s) for s in (compact, spaced, f"{amount}mg")]
+    check(len(set(keys)) == 1, keys)
+
+
+def row(event, kind, value="20", version="1", submission="1"):
+    return {
+        "DMREventId": event,
+        "LimitValueId": "1",
+        "VersionNmbr": version,
+        "NmbrOfSubmission": submission,
+        "LimitTypeCode": kind,
+        "ExceedencePct": "100",
+        "DMRValueNmbr": value,
+        "LimitValueNmbr": "10",
+        "LimitUnitCode": "1",
+        "DMRUnitCode": "1",
+        "LimitUnitDesc": "mg/L",
+        "StatisticalBaseDesc": "Daily",
+        "MonitoringPeriodEndDate": "30-Jun-24",
+        "NPDESViolations": [{"NPDESViolationId": event, "ViolationCode": "E90"}],
+    }
+
+
+def summarize(rows):
+    parameter = {
+        "ParameterDesc": "BOD, 5-day, 20 deg. C",
+        "MonitoringLocationDesc": "Outlet",
+        "DischargeMonitoringReports": rows,
+    }
+    chart = {
+        "RegistryId": "R",
+        "SourceId": "P",
+        "StartDate": DAY,
+        "EndDate": DAY,
+        "PermFeatures": [{"PermFeatureNmbr": "001", "Parameters": [parameter]}],
+    }
+    cache = {"R": {"permits": ["P"], "retrieved_at": DAY}, "P": {"chart": chart, "retrieved_at": DAY}}
+    return sources.dmr_summary(cache, "R")
+
+
+def amendments(rows):
+    summary = summarize(rows)
+    check(
+        summary["numeric_exceedances"] == summary["action_level_results"] == 1
+        and summary["dmr_rows_reviewed"] == len(rows)
+        and [d["npdes_violation_id"] for d in summary["top_numeric_exceedances"]] == ["live"],
+        summary,
+    )
+
+
+def tie(rows):
+    def outcome(items):
+        try:
+            s = summarize(items)
+        except ValueError:
+            return "rejected"
+        return s["numeric_exceedances"], s["action_level_results"]
+
+    a, b = outcome(rows), outcome(rows[::-1])
+    check(a == b, (a, b))
+
+
+def finite(rows):
+    try:
+        s = summarize(rows)
+    except REJECTIONS:
+        return
+    json.dumps(s, allow_nan=False)
+
+
+def main(seed):
+    rng = random.Random(seed)
+    counts, failures = Counter(), Counter()
+
+    def run(group, case, test):
+        counts[group] += 1
+        try:
+            test(case)
+        except Exception as exc:  # noqa: BLE001 - report every counterexample and continue
+            failures[group] += 1
+            print(
+                json.dumps(
+                    {
+                        "seed": seed,
+                        "group": group,
+                        "trial": counts[group],
+                        "input": repr(case),
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
+            )
+
+    names = sorted(who.WHO_PNEC)
+    bad = [-1, float("nan"), float("inf"), -float("inf"), "NaN", "Inf", "x", "1\0", "−1", ""]
+    noise = ["", None, "0", "NaN", "12\0 mg", "µg", "中, Łódź, Z, Ω", "  " * 32768, "9" * 2048, "中" * 65536]
+    base = {
+        "ingredient": "ciprofloxacin",
+        "concentration_ng_l": 1,
+        "level": "good",
+        "process": "formulation",
+        "method": "ECA",
+        "loq_ng_l": 1,
+    }
+    for i in range(ROUNDS):
+        name = rng.choice(names)
+        res = who.WHO_PNEC[name][0] or 50
+        treatment = rng.choice(["in_house", "industrial_cetp", "municipal"])
+        run(
+            "WHO",
+            (
+                name,
+                rng.choice(["good", "stringent"]),
+                rng.choice(["land", "horticulture", "inland", "sea"]),
+                rng.choice(sorted(who.PROCESSES)),
+                treatment,
+                "before_wwtp" if treatment == "municipal" else "outlet",
+                rng.choice([1, res - 1, res, res + 1, res * 10]),
+                rng.randrange(0, res * 2),
+            ),
+            screen,
+        )
+        args = {
+            "loss_to_water_g": rng.randint(0, 1000),
+            "site_l": rng.randint(1, 10**6),
+            "municipal_l": rng.randrange(10**6),
+            "receiving_l": rng.randrange(10**9),
+            "pnec_ng_l": res,
+            "onsite_removal": Decimal(rng.randrange(101)) / 100,
+            "municipal_removal": Decimal(rng.randrange(101)) / 100,
+        }
+        run("RQ", args, rq)
+        if i % 10 == 0:
+            # All three sides of RQ = 1 with a common daily flow.
+            for delta in (-1, 0, 1):
+                run(
+                    "RQ",
+                    dict(
+                        args,
+                        loss_to_water_g=res,
+                        site_l=10**9 + delta,
+                        municipal_l=0,
+                        receiving_l=0,
+                        onsite_removal=0,
+                        municipal_removal=0,
+                    ),
+                    rq,
+                )
+        for func, inputs, fields in [
+            ("evaluate_effluent", base, ["concentration_ng_l", "loq_ng_l", "reaction_efficiency"]),
+            ("amria_industry_rq", args, list(args)),
+        ]:
+            field = rng.choice(fields)
+            run("invalid", (func, dict(inputs, **{field: rng.choice(bad)})), reject)
+        if i % 10 == 0:
+            run(
+                "string number",
+                ("evaluate_effluent", dict(base, concentration_ng_l=str(rng.randrange(10)))),
+                reject,
+            )
+            run(
+                "string proof",
+                (
+                    "evaluate_effluent",
+                    dict(
+                        base,
+                        process="chemical_synthesis",
+                        method="ECM",
+                        reaction_efficiency=0.5,
+                        documented_efficiency=rng.choice(["false", "0", "no"]),
+                    ),
+                ),
+                reject,
+            )
+
+        xml, expected, ambiguous = label(rng)
+        run("SPL", (xml, expected, ambiguous), products)
+        if i % 10 == 0:
+            run("bounded entities", (xml, expected, ambiguous), bounded_entities)
+        # Bound expansion: use a recursive entity cycle and a truncated nested-entity tree.
+        broken = [
+            xml[: rng.randrange(1, len(xml))],
+            xml.replace(' xmlns="urn:hl7-org:v3"', ""),
+            xml.replace("Δ", "\0"),
+            xml.replace("Δ", "&missing;"),
+            '<!DOCTYPE document [<!ENTITY a "&b;&b;"><!ENTITY b "&a;&a;">]>' + xml.replace("Δ", "&a;"),
+            '<!DOCTYPE document [<!ENTITY a "ha"><!ENTITY b "&a;&a;&a;">]>' + xml.replace("Δ", "&b;&c;"),
+        ]
+        run("XML reject", broken[i % len(broken)], malformed)
+        run(
+            "address",
+            (
+                rng.choice(noise),
+                rng.choice(noise),
+                f"{rng.randrange(9999)} Main Street",
+                rng.choice(noise),
+                f"{rng.randrange(100000):05}-1234",
+            ),
+            address,
+        )
+        run(
+            "strength",
+            (rng.randrange(10000), rng.choice(["ug", "mcg", "g", "mg"]), rng.choice(noise)),
+            strength,
+        )
+        if i % 10 == 0:
+            run("grouped strength", 1000 * rng.randint(1, 99), grouped)
+        rank = rng.randint(2, 10)
+        newest = dict(row("old", "ENF", "1", str(rank), "2"), NPDESViolations=[], ExceedencePct=None)
+        rows = [
+            row("old", "ENF", version=str(rank - 1), submission="9"),
+            row("old", "ENF", version=str(rank)),
+            newest,
+            row("live", "ENF"),
+            row("alarm", "ALR"),
+        ]
+        rows += rng.choices(rows, k=rng.randint(1, 6))
+        rng.shuffle(rows)
+        run("DMR", rows, amendments)
+        if i % 10 == 0:
+            conflict = row(str(rank), "ENF")
+            cleared = dict(conflict, NPDESViolations=[], DMRValueNmbr="1", ExceedencePct=None)
+            run("DMR tie", [conflict, cleared], tie)
+            run("DMR finite", [row(str(rank), "ENF", rng.choice(["NaN", "Infinity", "1e400"]))], finite)
+    print(json.dumps({"seed": seed, "trials": sum(counts.values()), "counts": counts, "failures": failures}))
+    return int(bool(failures))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("seed", type=int)
+    sys.exit(main(parser.parse_args().seed))

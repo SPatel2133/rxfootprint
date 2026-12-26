@@ -44,6 +44,13 @@ describe("validateDataset", () => {
   });
 });
 
+it("accepts certificate dates, their absence and an unknown status, but not a date that is not text", () => {
+  const load = (o: object) => () =>
+    validateDataset("factories", { "1": { fei: "1", name: "A", tier: "undisclosed", ndc_count: 1, antibiotic_ndc_count: 0, evidence: [], bsi_amr: { certificates: [{ number: "KM 1", scope: "", ...o }] } } });
+  for (const ok of [{}, { valid_until: null, days_until_expiry: null }, { valid_until: "2027-01-09", lifecycle_status: "suspended", days_until_expiry: 15 }]) expect(load(ok)).not.toThrow();
+  expect(load({ valid_until: 20270109 })).toThrow(/bsi_amr/);
+});
+
 describe("loadDataset", () => {
   afterEach(() => vi.unstubAllGlobals());
 

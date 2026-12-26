@@ -1,6 +1,6 @@
 import { date } from "@/lib/format";
 import {
-  declarationName, isOtherApplication, isRepackLabel, labelSets, labelXml, LOT_NOTE, noDeclarationReason, noSourceReason, sourceDeclarations,
+  declarationName, isOtherApplication, isRepackLabel, labelSets, labelXml, LOT_NOTE, noDeclarationReason, noSourceReason, operationNames, sourceDeclarations,
 } from "@/lib/spl";
 import type { Drug, SplDeclaration, SplEvidence, SplLabelSet } from "@/lib/types";
 import { Fact, Source } from "./ui";
@@ -15,12 +15,12 @@ function Declarations({ items }: { items: SplDeclaration[] }) {
             <p className="font-mono text-xs text-ink-2">{[d.fei && `FEI ${d.fei}`, d.duns && `DUNS ${d.duns}`].filter(Boolean).join(" · ")}</p>
           )}
           <ul aria-label="Declared operations" className="mt-1.5 flex flex-wrap gap-1.5">
-            {d.operations.map((o) => (
+            {operationNames(d).map((o) => (
               <li key={o} className="rounded border border-line-strong px-1.5 font-mono text-xs leading-5">
                 {o}
               </li>
             ))}
-            {d.operations.length === 0 && <li className="text-ink-2">No operation stated</li>}
+            {operationNames(d).length === 0 && <li className="text-ink-2">No operation stated</li>}
           </ul>
         </li>
       ))}

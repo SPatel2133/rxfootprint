@@ -102,13 +102,15 @@ export function readDoses(input: string): ParsedText {
     at = f.end;
   }
   return {
-    // A volume on its own is a pack size, not a strength.
-    doses: found.map((f) => f.dose).filter((d) => d.dimension !== "volume"),
+    // A volume on its own is a pack size, not a strength. One too large to hold is kept, so the line matches nothing instead of the name alone.
+    doses: found.map((f) => f.dose).filter((d) => d.dimension !== "volume" || !Number.isFinite(d.amount)),
     rest: rest + text.slice(at),
   };
 }
 
-const same = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
+/** False for an amount too large to hold. Infinity is within any tolerance of itself, so it would otherwise match every strength. */
+const same = (a: number, b: number) =>
+  Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
 
 function sameAmount(amount: number, per: Per | null, have: Dose, haveAmount: number): boolean {
   // Buyers often drop the volume ("daptomycin 500 mg" for 500 mg/10 mL). A cream's mg per g is never a dose.

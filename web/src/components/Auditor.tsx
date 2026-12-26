@@ -1,13 +1,13 @@
 "use client";
 
 import { Check, ChevronDown, Copy, Download, FileUp, Lock } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { DOCUMENTATION_NOTE, OPTIONS_LABEL, PRESERVE_SUPPLY } from "@/lib/alternatives";
 import { buildExecutiveBrief } from "@/lib/brief";
 import { CsvError } from "@/lib/csv";
 import { dataOf, useDataset } from "@/lib/data";
 import { download } from "@/lib/download";
-import { isFlagged } from "@/lib/evidence";
+import { expiryAsOf, isFlagged } from "@/lib/evidence";
 import { isoDay, number, percent, place, plural, siteName } from "@/lib/format";
 import {
   auditFormulary, auditReportCsv, parseFormulary, ROW_TIERS, rowTierLabel, summarise, supplyLabel,
@@ -19,7 +19,7 @@ import { outsideBsiScope } from "@/lib/tiers";
 import type { Drug, FactoryMap, SplMap } from "@/lib/types";
 import { AlternativeList, DrugDrawer } from "./DrugDrawer";
 import { EpaRecord } from "./EpaRecord";
-import { EvidenceMatrix, MixedNotice, MixedTag, OverlapNote, SupplySafeguard } from "./Evidence";
+import { EvidenceMatrix, ExpiryNotice, MixedNotice, MixedTag, OverlapNote, SupplySafeguard } from "./Evidence";
 import { LetterPanel } from "./LetterPanel";
 import { CLINICAL_NOTE, LoadError, ScopeNote, TierBadge, TierBar } from "./ui";
 
@@ -58,7 +58,14 @@ function Metrics({ s }: { s: AuditSummary }) {
   );
 }
 
-function AuditLine({ row, factories, spl, onOpen }: { row: AuditRow; factories: FactoryMap | null; spl: SplMap | null; onOpen: (d: Drug) => void }) {
+/** Memoized: a list can show thousands of these, and most state on the page does not concern them. */
+const AuditLine = memo(function AuditLine({ row, factories, spl, asOf, onOpen }: {
+  row: AuditRow;
+  factories: FactoryMap | null;
+  spl: SplMap | null;
+  asOf: string;
+  onOpen: (d: Drug) => void;
+}) {
   const [open, setOpen] = useState(false);
   const d = row.drug;
   const site = d?.factories[0];
@@ -125,6 +132,7 @@ function AuditLine({ row, factories, spl, onOpen }: { row: AuditRow; factories: 
         <div id={id} className="border-t border-line bg-canvas px-4 py-4">
           {d ? (
             <div className="max-w-3xl space-y-5">
+              <ExpiryNotice drug={d} factories={factories} asOf={asOf} />
               <MixedNotice drug={d} />
               <div>
                 <h4 className="mb-2 text-sm font-semibold">Evidence audit matrix</h4>
@@ -175,7 +183,7 @@ function AuditLine({ row, factories, spl, onOpen }: { row: AuditRow; factories: 
       )}
     </li>
   );
-}
+});
 
 function BriefActions({ brief, disabled }: { brief: string; disabled: boolean }) {
   // Remembers which text was copied, so a new audit clears the message by itself.
@@ -216,9 +224,11 @@ function BriefActions({ brief, disabled }: { brief: string; disabled: boolean })
 export function Auditor() {
   const index = useDataset("search_index");
   const factories = useDataset("factories");
-  const meta = dataOf(useDataset("meta").state);
+  const metaData = useDataset("meta");
+  const meta = dataOf(metaData.state);
   const drugs = dataOf(index.state);
   const factoryMap = dataOf(factories.state);
+  const asOf = expiryAsOf(meta?.generated_at);
 
   const [text, setText] = useState("");
   const [input, setInput] = useState<Input | null>(null);
@@ -237,11 +247,11 @@ export function Auditor() {
   const spl = dataOf(labels.state);
   const companyData = useDataset("companies", rows !== null);
   const companies = dataOf(companyData.state);
-  // A letter states what we found, so it waits for the records that say so. Labels and company notes only add detail, so an error there does not block it.
-  const lettersReady = factoryMap !== null && labels.state.status !== "loading" && companyData.state.status !== "loading";
+  // A letter states what we found, so it waits for the records that say so, and for the build mode that says which sources were searched. Labels and company notes only add detail, so an error there does not block it.
+  const lettersReady = meta !== null && factoryMap !== null && labels.state.status !== "loading" && companyData.state.status !== "loading";
   const suppliers = useMemo(
-    () => (rows && lettersReady ? openQuestionSuppliers(rows, { factories: factoryMap, spl, companies }, isoDay()) : []),
-    [rows, lettersReady, factoryMap, spl, companies],
+    () => (rows && lettersReady ? openQuestionSuppliers(rows, { factories: factoryMap, spl, companies }, asOf) : []),
+    [rows, lettersReady, factoryMap, spl, companies, asOf],
   );
   const pnecTable = dataOf(useDataset("pnec_table", rows !== null).state);
   const brief = useMemo(
@@ -491,7 +501,7 @@ export function Auditor() {
             </div>
             <ul className="card mt-3 divide-y divide-line overflow-hidden">
               {shown.slice(0, limit).map((r) => (
-                <AuditLine key={r.line} row={r} factories={factoryMap} spl={spl} onOpen={setOpen} />
+                <AuditLine key={r.line} row={r} factories={factoryMap} spl={spl} asOf={asOf} onOpen={setOpen} />
               ))}
             </ul>
             {shown.length > limit && (
@@ -506,10 +516,15 @@ export function Auditor() {
               <LoadError what="the FDA label declarations, so the evidence matrix, report and letters leave them out" message={labels.state.message} onRetry={labels.retry} />
             </div>
           )}
+          {metaData.state.status === "error" && (
+            <div className="mt-8">
+              <LoadError what="the build details, so no supplier letters can be written" message={metaData.state.message} onRetry={metaData.retry} />
+            </div>
+          )}
           {lettersReady ? (
-            <LetterPanel suppliers={suppliers} />
+            <LetterPanel suppliers={suppliers} asOf={asOf} buildMode={meta.build_mode} />
           ) : (
-            factories.state.status !== "error" && (
+            factories.state.status !== "error" && metaData.state.status !== "error" && (
               <p role="status" className="mt-14 text-ink-2">
                 Preparing supplier letters…
               </p>

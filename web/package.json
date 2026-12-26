@@ -9,6 +9,7 @@
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
+    "test:journey": "node tests/journey.mjs",
     "geo": "node scripts/build-geo.mjs"
   },
   "dependencies": {

@@ -6,10 +6,13 @@ import { useDataset } from "@/lib/data";
 import { download, slug } from "@/lib/download";
 import { isoDay, number, plural } from "@/lib/format";
 import {
-  defaultRecipient, defaultRecipientMode, disclosureLetter, letterOpenings, OPENING_LABEL, productCount, RECIPIENT_MODES, REFERENCES, supplierLabel,
+  defaultRecipient, defaultRecipientMode, disclosureLetter, FDA_ONLY_NOTICE, letterOpenings, OPENING_LABEL, productCount, RECIPIENT_MODES, REFERENCES,
+  supplierExpiryWarnings, supplierLabel,
   type LetterOptions, type RecipientMode, type Supplier,
 } from "@/lib/letter";
+import type { BuildMode } from "@/lib/types";
 import { useCopy } from "@/lib/useCopy";
+import { ExpiryBadge } from "./Evidence";
 import { RegisterPanel } from "./RegisterPanel";
 import { LoadError, Source } from "./ui";
 
@@ -20,7 +23,7 @@ type Choice = { mode?: RecipientMode; recipient?: string };
 const MODES = Object.keys(RECIPIENT_MODES) as RecipientMode[];
 
 /** Rendered only after an audit has run in the browser, so reading today's date here is safe. */
-export function LetterPanel({ suppliers }: { suppliers: Supplier[] }) {
+export function LetterPanel({ suppliers, asOf, buildMode }: { suppliers: Supplier[]; asOf: string; buildMode?: BuildMode | null }) {
   const pnec = useDataset("pnec_table");
   const [selected, setSelected] = useState<string | null>(null);
   const [options, setOptions] = useState<Shared>(() => ({ organization: "", contact: "", date: isoDay(), replyBy: isoDay(30) }));
@@ -32,16 +35,26 @@ export function LetterPanel({ suppliers }: { suppliers: Supplier[] }) {
   const optionsFor = (s: Supplier): LetterOptions & { recipientMode: RecipientMode; recipient: string } => {
     const choice = choices[s.key] ?? {};
     const recipientMode = choice.mode ?? defaultRecipientMode(s);
-    return { ...options, recipientMode, recipient: choice.recipient ?? defaultRecipient(s, recipientMode) };
+    return { ...options, buildMode, recipientMode, recipient: choice.recipient ?? defaultRecipient(s, recipientMode) };
   };
   const current = supplier && optionsFor(supplier);
   const letter = useMemo(
     () => (supplier && table && current ? disclosureLetter(supplier, table, current) : ""),
-    // `current` is rebuilt on every render from these two.
+    // `current` is rebuilt on every render from the last three.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [supplier, table, options, choices],
+    [supplier, table, options, choices, buildMode],
   );
   const { copied, copy } = useCopy(letter);
+  const expiring = useMemo(() => (supplier ? supplierExpiryWarnings(supplier, asOf) : []), [supplier, asOf]);
+  const choicesList = useMemo(
+    () =>
+      suppliers.map((s) => (
+        <option key={s.key} value={s.key}>
+          {supplierLabel(s)} ({productCount(s)}) – {OPENING_LABEL[letterOpenings(s, buildMode)[0]!]}
+        </option>
+      )),
+    [suppliers, buildMode],
+  );
   const names = useMemo(() => suppliers.map((s) => ({ key: s.key, name: supplierLabel(s) })), [suppliers]);
 
   const set = (patch: Partial<Shared>) => setOptions((o) => ({ ...o, ...patch }));
@@ -52,9 +65,12 @@ export function LetterPanel({ suppliers }: { suppliers: Supplier[] }) {
       <h2 className="text-2xl font-semibold">Ask suppliers for evidence</h2>
       <p className="mt-2 max-w-[70ch] text-ink-2">
         One request for each supplier with a question public records leave open. Each letter starts from what we found,
-        whether that is a certificate, company reporting, an EPA record or nothing public. It asks only for what is
-        missing and protects continuity of supply.
+        {buildMode === "fda_only" ? "such as a label declaration or an EPA record." : "whether that is a certificate, company reporting, an EPA record or nothing public."}{" "}
+        It asks only for what is missing and protects continuity of supply.
       </p>
+      {buildMode === "fda_only" && (
+        <p className="mt-3 max-w-[70ch] rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">{FDA_ONLY_NOTICE}</p>
+      )}
 
       {!supplier || !current ? (
         <div className="card mt-5 p-5">
@@ -72,15 +88,11 @@ export function LetterPanel({ suppliers }: { suppliers: Supplier[] }) {
             </div>
           ) : (
             <div className="mt-5 grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
-              <div className="space-y-4">
+              <div className="min-w-0 space-y-4">
                 <label className="block text-sm font-medium">
                   Supplier
                   <select className="field mt-1 font-normal" value={supplier.key} onChange={(e) => setSelected(e.target.value)}>
-                    {suppliers.map((s) => (
-                      <option key={s.key} value={s.key}>
-                        {supplierLabel(s)} ({productCount(s)}) – {OPENING_LABEL[letterOpenings(s)[0]!]}
-                      </option>
-                    ))}
+                    {choicesList}
                   </select>
                   <span className="mt-1 block text-[13px] font-normal text-ink-2">
                     {plural(suppliers.length, "supplier")} with open questions on this list
@@ -139,7 +151,7 @@ export function LetterPanel({ suppliers }: { suppliers: Supplier[] }) {
                 </p>
               </div>
 
-              <div className="card overflow-hidden">
+              <div className="card min-w-0 self-start overflow-hidden">
                 <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
                   <button type="button" className="btn btn-primary" disabled={!letter} onClick={() => void copy()}>
                     {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
@@ -174,10 +186,22 @@ export function LetterPanel({ suppliers }: { suppliers: Supplier[] }) {
                     {copied === false && "Your browser blocked copying. Use Download instead."}
                   </span>
                 </div>
+                {expiring.length > 0 && (
+                  <div className="border-b border-line px-5 py-3 text-sm sm:px-8">
+                    <p className="font-medium">This letter asks about certificate renewal</p>
+                    <ul className="mt-1.5 space-y-1.5">
+                      {expiring.map(({ certificate: c, site, status, label }) => (
+                        <li key={`${c.number}-${site.fei}`} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          {c.number} <ExpiryBadge status={status} label={label} />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <pre
                   tabIndex={0}
                   aria-label={`Letter to ${current.recipient || "an unnamed recipient"}`}
-                  className="max-h-[720px] overflow-y-auto p-5 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap focus-visible:-outline-offset-2 sm:p-8"
+                  className="max-h-[65dvh] overflow-y-auto p-5 lg:max-h-[720px] font-sans text-sm leading-relaxed break-words whitespace-pre-wrap focus-visible:-outline-offset-2 sm:p-8"
                 >
                   {letter || "Loading PNEC limits…"}
                 </pre>

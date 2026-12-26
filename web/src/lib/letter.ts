@@ -1,13 +1,14 @@
 import { dmrCounts, dmrView, epaSummary, exceedanceLine } from "./epa";
 import {
-  certificateEdition, certificateForms, certificateGaps, certificatesOf, evidenceMatrix, isFlagged, openGaps, STAGE_LABEL, type EvidenceRow,
+  certificateEdition, certificateForms, certificateGaps, certificatesOf, evidenceMatrix, isFlagged, openGaps, siteExpiryWarnings, STAGE_LABEL,
+  type EvidenceRow, type ExpiryWarning,
 } from "./evidence";
 import type { AuditRow } from "./formulary";
-import { date, place, plural, siteName } from "./format";
+import { date, oneLine, place, plural, siteName } from "./format";
 import { AMRIA_PNEC_URL, DEFAULT_PNEC_NG_L, ingredientPnecs, ngl, pnecNotes, strictest, WHO_GUIDANCE_URL } from "./pnec";
 import { declarationTexts, directDeclarations, isRepackaged, isRepackLabel, labelCited, sourceDeclarations, splFor } from "./spl";
 import { isUndisclosed } from "./tiers";
-import type { BsiCertificate, Company, Drug, EvidenceKey, Factory, FactoryLink, FactoryMap, IngredientPnec, Pnec, SplEvidence, SplMap } from "./types";
+import type { BsiCertificate, BuildMode, Company, Drug, EvidenceKey, Factory, FactoryLink, FactoryMap, IngredientPnec, Pnec, SplEvidence, SplMap } from "./types";
 
 /**
  * Citations used in the letter. Each was read before being cited. The 2014 MQAS
@@ -32,7 +33,7 @@ export const REFERENCES = {
     url: "https://www.amrindustryalliance.org/antibiotic-manufacturing-standard/",
   },
   amriaPnec: {
-    title: "AMR Industry Alliance. PNEC Table 1. February 2026.",
+    title: "AMR Industry Alliance. PNEC Table 1. June 2026 revision (February 2026 file).",
     url: AMRIA_PNEC_URL,
   },
 } as const;
@@ -80,7 +81,7 @@ export const RECIPIENT_MODES: Record<RecipientMode, { label: string; help: strin
 
 export const defaultRecipientMode = (s: Supplier): RecipientMode => (s.repackager ? "repackager" : "unconfirmed");
 
-const labelers = (s: Supplier) => [...new Set(s.items.map((i) => i.drug.labeler?.trim()).filter(Boolean))];
+const labelers = (s: Supplier) => [...new Set(s.items.map((i) => oneLine(i.drug.labeler ?? "")).filter(Boolean))];
 
 export function defaultRecipient(s: Supplier, mode: RecipientMode): string {
   if (mode !== "repackager") return s.name;
@@ -100,7 +101,13 @@ export interface LetterOptions {
   recipientMode?: RecipientMode;
   /** Overrides the default name. Blank leaves a visible gap to fill in. */
   recipient?: string;
+  /** From meta.json. Decides what the letter may say was looked for. */
+  buildMode?: BuildMode | null;
 }
+
+/** Stands in for every "not found" statement about a source an FDA-only build never loaded. */
+export const FDA_ONLY_NOTICE =
+  "This FDA-only build excludes third-party certification, Benchmark, and WHO/AMRIA PNEC tables; please provide applicable certificates and PNEC references directly.";
 
 const SUFFIXES = new Set(
   "limited ltd inc incorporated llc lp corp corporation co company pvt private plc gmbh ag sa spa bv nv".split(" "),
@@ -138,7 +145,7 @@ function groupSuppliers(rows: AuditRow[], { factories, spl, companies }: Supplie
       const item: SupplierItem = { drug, site, units, factory, label: splFor(spl, drug.ndc), gaps: openGaps(evidenceMatrix(drug, factories, { site, spl })) };
       if (!include(item)) continue;
       const slug = factory?.company_slug;
-      const repackager = byRepackager && isRepackaged(drug, spl) ? drug.labeler?.trim() || null : null;
+      const repackager = byRepackager && isRepackaged(drug, spl) ? oneLine(drug.labeler ?? "") || null : null;
       const key = `${slug || nameKey(site.name, site.fei)}${repackager ? `|via:${nameKey(repackager, drug.ndc)}` : ""}`;
       let s = suppliers.get(key);
       if (!s) suppliers.set(key, (s = { key, name: siteName(site), items: [], repackager, company: companies?.find((c) => c.slug === slug) ?? null }));
@@ -158,7 +165,7 @@ export const undisclosedSuppliers = (rows: AuditRow[], factories: FactoryMap | n
 
 const TODAY = () => new Date().toISOString().slice(0, 10);
 
-/** A certified site still has a question open when its certificate leaves out a stage, or has no current expiry date on record. */
+/** A certified site still has a question open when its certificate leaves out a stage, runs out soon, or has no current expiry date on record. */
 const certificateOpen = (i: SupplierItem, today: string) => certificatesOf(i.factory).some((c) => certificateGaps(c, today).length > 0);
 
 /** Every supplier public records leave a question about, whatever its tier. */
@@ -188,7 +195,8 @@ export function limitsFor(drugs: Drug[], table: Pnec[]): Limit[] {
 
 export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function limitLine(p: Limit): string {
+function limitLine(p: Limit, fdaOnly: boolean): string {
+  if (fdaOnly && strictest(p) === null) return `  - ${capital(p.ingredient)}: state the target you use and its source.`;
   if (p.partner) return `  - ${capital(p.ingredient)}: no WHO or AMRIA value found. State the target you use and its source.`;
   if (strictest(p) === null) {
     return `  - ${capital(p.ingredient)}: no WHO or AMRIA value found. Default target of ${DEFAULT_PNEC_NG_L} ng/L applies unless you can justify another.`;
@@ -201,8 +209,8 @@ function limitLine(p: Limit): string {
   ].join("\n");
 }
 
-const productName = (d: Drug) => [capital(d.generic_name), d.strength, d.dosage_form?.toLowerCase()].filter(Boolean).join(", ");
-const labeledBy = (d: Drug) => d.labeler?.trim() || "a firm the record does not name";
+const productName = (d: Drug) => oneLine([capital(d.generic_name), d.strength, d.dosage_form?.toLowerCase()].filter(Boolean).join(", "));
+const labeledBy = (d: Drug) => oneLine(d.labeler ?? "") || "a firm the record does not name";
 
 function labelLines(e: SplEvidence | null | undefined): string[] {
   if (!e) return [];
@@ -226,37 +234,41 @@ function byProduct(items: SupplierItem[]): SupplierItem[][] {
 
 const siteLines = (lead: string, items: SupplierItem[]) => items.map(({ site }) => `    ${lead}: ${siteName(site)}, ${place(site)} (FEI ${site.fei})`);
 
+/** Rows whose sources an FDA-only build leaves out. */
+const THIRD_PARTY: EvidenceKey[] = ["certificate_scope", "company_reporting"];
+
 /** A gap that holds at only some of the sites names them. */
-function gapLines(items: SupplierItem[]): string[] {
+function gapLines(items: SupplierItem[], fdaOnly: boolean): string[] {
   const found = new Map<string, string[]>();
   for (const { gaps, site } of items) {
     for (const g of gaps) {
-      const text = `${g.label}: ${GAP_STATUS[g.status]}`;
+      const text = `${g.label}: ${fdaOnly && g.status === "unresolved" && THIRD_PARTY.includes(g.key) ? "not checked, source not in this build" : GAP_STATUS[g.status]}`;
       found.set(text, [...(found.get(text) ?? []), site.fei]);
     }
   }
   return [...found].map(([text, feis]) => `      ${text}${feis.length < items.length ? ` (FEI ${feis.join(", ")})` : ""}`);
 }
 
-function productLine(items: SupplierItem[]): string {
+function productLine(items: SupplierItem[], fdaOnly: boolean): string {
   const { drug, label } = items[0]!;
-  const gaps = gapLines(items);
+  const gaps = gapLines(items, fdaOnly);
   return [
     `  - ${productName(drug)}`,
     `    NDC ${drug.ndc}, labeled by ${labeledBy(drug)}`,
     ...siteLines("Site on record", items),
     ...labelLines(label),
-    ...(gaps.length > 0 ? ["    Open in the public record:", ...gaps] : []),
+    ...(gaps.length > 0 ? [fdaOnly ? "    Open or not checked:" : "    Open in the public record:", ...gaps] : []),
   ].join("\n");
 }
 
-/** Which of the four openings leads. A letter can need more than one, because a supplier can have several sites. */
-export type LetterOpening = "epa_flagged" | "partial_certificate" | "company_disclosed" | "undisclosed";
+/** Which opening leads. A letter can need more than one, because a supplier can have several sites. */
+export type LetterOpening = "epa_flagged" | "partial_certificate" | "company_disclosed" | "fda_only" | "undisclosed";
 
 export const OPENING_LABEL: Record<LetterOpening, string> = {
   epa_flagged: "EPA record",
   partial_certificate: "certificate scope",
   company_disclosed: "company disclosure",
+  fda_only: "certification not checked",
   undisclosed: "no disclosure found",
 };
 
@@ -268,12 +280,13 @@ const discloses = (s: Supplier) =>
 /** The tier alone is enough when the factory record did not load: never tell a certified site we found nothing. */
 const holdsCertificate = (i: SupplierItem) => certificatesOf(i.factory).length > 0 || i.site.tier === "bsi_certified";
 
-/** Every opening that is true of this supplier, most specific first. "undisclosed" only ever stands alone. */
-export function letterOpenings(s: Supplier): LetterOpening[] {
+/** Every opening that is true of this supplier, most specific first. "undisclosed" only ever stands alone, and never in an FDA-only build. */
+export function letterOpenings(s: Supplier, buildMode?: BuildMode | null): LetterOpening[] {
   const found: (LetterOpening | false)[] = [
     s.items.some((i) => isFlagged(i.site)) && "epa_flagged",
     s.items.some(holdsCertificate) && "partial_certificate",
     discloses(s) && "company_disclosed",
+    buildMode === "fda_only" && "fda_only",
   ];
   const known = found.filter((o): o is LetterOpening => o !== false);
   return known.length > 0 ? known : ["undisclosed"];
@@ -318,10 +331,10 @@ function certificateLine(c: BsiCertificate, today: string): string {
     `    Edition: ${certificateEdition(c) ?? "not recorded"}. Stage: ${stage ? STAGE_LABEL[stage].toLowerCase().replace(/\b(api|fdf)\b/g, (w) => w.toUpperCase()) : "not recorded"}.${forms ? ` Scope: ${forms.replace(/\.$/, "")}.` : ""}${c.stage_note ? ` ${c.stage_note}` : ""}`,
     `    ${
       gaps.includes("expired")
-        ? `Our record says it was valid until ${date(c.valid_until!)}. Please send the current certificate.`
-        : c.valid_until
-          ? `Valid until ${date(c.valid_until)}.`
-          : "Our record has no expiry date. Please tell us the date it is valid until."
+        ? `Our record says it ${c.valid_until ? `was valid until ${date(c.valid_until)}` : "has expired"}. Please send the current certificate.`
+        : `${c.valid_until ? `Valid until ${date(c.valid_until)}.` : "Our record has no expiry date. Please tell us the date it is valid until."}${
+            gaps.includes("expiring_soon") ? " That is soon, so please confirm renewal." : ""
+          }`
     }`,
     gaps.includes("stage") &&
       `    Still open: ${
@@ -349,12 +362,14 @@ function openingParagraph(kind: LetterOpening, s: Supplier, today: string): stri
       return certificateParagraph(s.items, today);
     case "company_disclosed": {
       const note = s.company?.public_disclosure_note?.trim();
-      return `We found public company-level reporting on antibiotic wastewater for ${s.company?.name ?? s.name}, and we have taken it into account.${
+      return `We found public company-level reporting on antibiotic wastewater for ${oneLine(s.company?.name ?? s.name)}, and we have taken it into account.${
         note ? ` Our summary of it: ${note}` : ""
       }${s.company?.amr_benchmark_url ? ` Source: ${s.company.amr_benchmark_url}` : ""}
 
 It describes the company as a whole. It does not tell us the results for the products and sites below, so our questions are about those.`;
     }
+    case "fda_only":
+      return FDA_ONLY_NOTICE;
     case "undisclosed": {
       const channel = s.company?.reporting_channel;
       return `We searched public sources and found no site-level certification or current public company disclosure covering how active substances in wastewater are controlled at the sites below.${
@@ -368,8 +383,23 @@ It describes the company as a whole. It does not tell us the results for the pro
   }
 }
 
+/** Certificates behind this supplier's products that have expired or soon will. */
+export const supplierExpiryWarnings = (s: Supplier, asOf: string): ExpiryWarning[] =>
+  bySite(s.items).flatMap((i) => siteExpiryWarnings(i.site, i.factory, asOf));
+
+/** The question a buyer asks about them. Asked for any product, because the certificate is the site's. */
+export const RENEWAL_QUESTION =
+  "Has the certificate been renewed? Please send the renewed certificate, or the certification body's written confirmation of where renewal stands, with the new valid-until date and any change in the products, dosage forms or stages it covers. If it has lapsed or will not be renewed, tell us the date and what evidence replaces it.";
+
+const renewalRequest = (warnings: ExpiryWarning[]): string =>
+  `Certificate renewal. ${sentenceList(
+    warnings.map(({ certificate: c, site, status }) =>
+      `${c.number} at ${siteName(site)}, ${place(site)}${status === "expired" ? (c.valid_until ? ` ran out on ${date(c.valid_until)}` : " has expired") : c.valid_until ? ` runs out on ${date(c.valid_until)}` : " runs out soon"}`,
+    ),
+  )}. ${warnings.length === 1 ? RENEWAL_QUESTION : `For each one: ${RENEWAL_QUESTION}`}`;
+
 /** Each request appears only when a line on this supplier's list leaves that question open. */
-function requests(open: Set<EvidenceKey>, antibiotics: boolean, epa: boolean): string[] {
+function requests(open: Set<EvidenceKey>, antibiotics: boolean, epa: boolean, expiring: ExpiryWarning[], fdaOnly: boolean): string[] {
   const list: (string | false)[] = [
     (open.has("api_identity") || open.has("fdf_identity")) &&
       `Manufacturing locations (WHO Table A6.1, transparency). For each NDC, give the name, address and FEI of every site that performs: (a) API synthesis or fermentation, (b) active intermediates, (c) finished-dose manufacture and (d) primary packaging. List the approved alternate suppliers for each stage.${
@@ -377,11 +407,12 @@ function requests(open: Set<EvidenceKey>, antibiotics: boolean, epa: boolean): s
       }`,
     antibiotics && open.has("certificate_scope") &&
       `Certification (Nordic criterion A; WHO Table A6.1). For each site, name the standard and edition, the certificate number, and the exact molecules, dosage forms and manufacturing stages it covers, and the date it is valid until. Please send the certificate. Certification to the AMRIA Antibiotic Manufacturing Standard, including edition 2.1, is not WHO Good or WHO Stringent certification: WHO's guidance goes beyond that standard in several respects (WHO Box 5). State which you hold.`,
+    expiring.length > 0 && renewalRequest(expiring),
     antibiotics && open.has("company_reporting") &&
       `Measurement (Nordic criterion B; WHO Table 2 and Annex 5). For each antibiotic and stage:
    - Say whether sampling follows production campaigns and expected peak release, or whether the result is an annual average. WHO asks for sampling when concentrations are expected to peak.
    - Say whether the result comes from chemical analysis (ECA) or mass balance (ECM). WHO does not accept mass balance for fermentation-based processes, which need ECA.
-   - Give the limit of quantification (LOQ) beside each target listed above. For WHO Stringent, the LOQ in undiluted effluent must be below PNECres and no more than 10 times PNECeco.
+   - Give the limit of quantification (LOQ) beside each target ${fdaOnly ? "you report against" : "listed above"}. For WHO Stringent, the LOQ in undiluted effluent must be below PNECres and no more than 10 times PNECeco.
    - Report results against both WHO targets. At the Stringent level, undiluted effluent must be strictly below PNECres (ECA < PNECres), and the diluted concentration must be below PNECeco.`,
     open.has("company_reporting") &&
       (antibiotics
@@ -425,16 +456,21 @@ function evidenceRequest(supplier: Supplier, table: Pnec[], o: LetterOptions): (
   const limits = limitsFor(supplier.items.map((i) => i.drug), table);
   const hasAntibiotics = limits.length > 0;
   const inHotspot = supplier.items.some((i) => i.site.hotspot_id != null);
-  const openings = letterOpenings(supplier);
+  const fdaOnly = o.buildMode === "fda_only";
+  const openings = letterOpenings(supplier, o.buildMode);
   const open = new Set(supplier.items.flatMap((i) => i.gaps.map((g) => g.key)));
   if (supplier.items.some((i) => certificateOpen(i, o.date))) open.add("certificate_scope");
-  const asks = requests(open, hasAntibiotics, openings.includes("epa_flagged"));
+  const asks = requests(open, hasAntibiotics, openings.includes("epa_flagged"), supplierExpiryWarnings(supplier, o.date), fdaOnly);
 
   return [
     openings.map((kind) => openingParagraph(kind, supplier, o.date)).join("\n\n"),
-    `PRODUCTS AND OPEN EVIDENCE\n\nSites come from public US FDA data. A listed site is linked to the product. That does not show it made a specific lot.\n\n${byProduct(supplier.items).map(productLine).join("\n")}`,
+    `PRODUCTS AND OPEN EVIDENCE\n\nSites come from public US FDA data. A listed site is linked to the product. That does not show it made a specific lot.\n\n${byProduct(supplier.items).map((items) => productLine(items, fdaOnly)).join("\n")}`,
     hasAntibiotics &&
-      `DISCHARGE TARGETS FOR THESE ANTIBIOTICS\n\nPredicted no-effect concentrations (PNEC) from WHO 2024, Annex 1, Table A1.1 [2] and the AMR Industry Alliance, February 2026 [5]. PNECres and PNEC-MIC address resistance. PNECeco and PNEC-ENV address aquatic life. Where the two differ, please report against both.\n\n${limits.map(limitLine).join("\n")}`,
+      `DISCHARGE TARGETS FOR THESE ANTIBIOTICS\n\n${
+        fdaOnly
+          ? "This build does not load predicted no-effect concentrations (PNEC), so it lists no values. WHO 2024, Annex 1, Table A1.1 [2] and the AMR Industry Alliance, June 2026 revision [5] publish them."
+          : "Predicted no-effect concentrations (PNEC) from WHO 2024, Annex 1, Table A1.1 [2] and the AMR Industry Alliance, June 2026 revision [5]."
+      } PNECres and PNEC-MIC address resistance. PNECeco and PNEC-ENV address aquatic life. Where the two differ, please report against both.\n\n${limits.map((p) => limitLine(p, fdaOnly)).join("\n")}`,
     asks.length > 0 &&
       `WHAT WE ARE ASKING FOR\n\nPlease answer for each site listed, and for the maker of the active ingredient.\n\n${asks.map((q, i) => `${i + 1}. ${q}`).join("\n\n")}`,
     `CONTINUITY OF SUPPLY\n\nThis request does not change any current order, and it is not a reason to interrupt supply to patients. We are asking for this evidence for our next contract renewal or group purchasing organization (GPO) request for information. If you cannot supply an item by the reply date, tell us when you can. Please also tell us about any supply risk that a change of site, process or contract terms could create. WHO asks those who adopt its guidance to assess whether new criteria could disturb supply (WHO Section 6.1).`,
@@ -477,10 +513,10 @@ const DRAFT_NOTICE =
   "[DRAFT. Before sending, confirm that this firm is your contractual counterparty for these products, or replace the recipient. Then delete this note.]";
 
 export function disclosureLetter(supplier: Supplier, table: Pnec[], o: LetterOptions): string {
-  const organization = o.organization.trim() || "[Organization name]";
-  const contact = o.contact.trim() || "[Name, title, email]";
+  const organization = oneLine(o.organization) || "[Organization name]";
+  const contact = oneLine(o.contact) || "[Name, title, email]";
   const mode = o.recipientMode ?? defaultRecipientMode(supplier);
-  const recipient = (o.recipient ?? defaultRecipient(supplier, mode)).trim() || "[Recipient name]";
+  const recipient = oneLine(o.recipient ?? defaultRecipient(supplier, mode)) || "[Recipient name]";
   const products = plural(productCount(supplier), "product");
   const hasAntibiotics = supplier.items.some((i) => i.drug.is_antibiotic);
   const refs = hasAntibiotics
@@ -518,7 +554,7 @@ export function disclosureLetter(supplier: Supplier, table: Pnec[], o: LetterOpt
       ...head(`Request to confirm source products and forward an evidence request, ${products} on our formulary`),
       ...repackagerRequest(supplier, organization),
       ...close,
-      `${"-".repeat(72)}\nATTACHMENT: MANUFACTURER EVIDENCE REQUEST\nFor: ${supplier.name}\nFrom: ${organization}\nReply by: ${date(o.replyBy)}\n${"-".repeat(72)}`,
+      `${"-".repeat(72)}\nATTACHMENT: MANUFACTURER EVIDENCE REQUEST\nFor: ${oneLine(supplier.name)}\nFrom: ${organization}\nReply by: ${date(o.replyBy)}\n${"-".repeat(72)}`,
       `${organization} buys medicines that public US FDA data links to the ${bySite(supplier.items).length === 1 ? "site" : "sites"} below, through ${recipient}.`,
       ...request,
     ],

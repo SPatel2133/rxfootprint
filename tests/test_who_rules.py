@@ -49,6 +49,32 @@ class WhoTests(unittest.TestCase):
         self.assertFalse(screen(1, **synthesis).passed)
         self.assertTrue(screen(1, documented_efficiency=True, **synthesis).passed)
 
+    def test_ecm_requires_boolean_evidence_flags(self):
+        synthesis = {
+            "method": "ECM",
+            "level": "good",
+            "process": "chemical_synthesis",
+            "reaction_efficiency": 0.5,
+        }
+        self.assertEqual(screen(1, documented_efficiency=False, **synthesis).status, "insufficient_evidence")
+        self.assertTrue(screen(1, documented_efficiency=True, **synthesis).passed)
+        for field in ("documented_efficiency", "treatment_removal_credited"):
+            for invalid in ("false", "true", 1, 0, None):
+                with self.subTest(field=field, invalid=invalid), self.assertRaises(TypeError):
+                    screen(1, **synthesis, **{field: invalid})
+
+    def test_effluent_requires_typed_numbers(self):
+        for value in (1, 1.0, Decimal(1)):
+            self.assertTrue(screen(value).passed)
+        for invalid in ("1", True, False):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(TypeError):
+                    screen(invalid)
+                with self.assertRaises(TypeError):
+                    screen(1, loq_ng_l=invalid)
+                with self.assertRaises(TypeError):
+                    screen(1, reaction_efficiency=invalid)
+
     def test_ecology_still_uses_dilution(self):
         result = screen(200, "azithromycin")
         self.assertEqual((result.resistance_factor, result.ecological_factor), (1, 10))
@@ -98,6 +124,21 @@ class WhoTests(unittest.TestCase):
 
 
 class AllianceExamples(unittest.TestCase):
+    def test_rq_requires_typed_numbers(self):
+        inputs = {
+            "loss_to_water_g": 1,
+            "site_l": 1,
+            "receiving_l": 0,
+            "pnec_ng_l": 1,
+            "municipal_l": 0,
+            "onsite_removal": 0,
+            "municipal_removal": 0,
+        }
+        for field in inputs:
+            for invalid in ("1", True, False):
+                with self.subTest(field=field, invalid=invalid), self.assertRaises(TypeError):
+                    amria_industry_rq(**{**inputs, field: invalid})
+
     def test_annex_c_trimethoprim(self):
         # Case, loss to water (g/day), site flow, onsite removal, municipal flow,
         # municipal removal, expected industry RQ. C.4 excludes dust collection.

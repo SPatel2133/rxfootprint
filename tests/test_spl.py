@@ -8,6 +8,7 @@ from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from pipeline import build_data as build
 from pipeline import sources as src
@@ -140,7 +141,9 @@ class LabelTests(unittest.TestCase):
         sid = spl.header(raw)["set_id"]
         with TemporaryDirectory() as folder, patch.object(src, "CACHE", Path(folder)):
 
-            def fake(urls, parse, save):
+            def fake(urls, parse, save, **options):
+                self.assertEqual(options["workers"], 6)
+                self.assertTrue(options["partial"])
                 self.assertEqual(urls, {sid: spl.URL.format(sid)})
                 save(sid, parse(sid, raw))
 
@@ -153,6 +156,41 @@ class LabelTests(unittest.TestCase):
                 self.assertEqual(spl.acquire([sid]), original)
                 fetch.assert_called_once()
 
+    def test_partial_batch_and_resume(self):
+        raw = (FIXTURES / "55150-208-v10.xml").read_bytes()
+        sid = spl.header(raw)["set_id"]
+        missing = "00000000-0000-0000-0000-000000000001"
+        with TemporaryDirectory() as folder, patch.object(src, "CACHE", Path(folder)):
+            with patch.object(src, "urlopen") as fetch:
+                fetch.return_value.__enter__.return_value.read.return_value = raw
+                self.assertEqual(set(spl.acquire([sid])), {sid})
+            with (
+                patch.object(src, "urlopen", side_effect=TimeoutError),
+                patch.object(src.time, "sleep"),
+                patch("builtins.print"),
+            ):
+                self.assertEqual(set(spl.acquire([missing, sid])), {sid})
+            with patch.object(src, "urlopen", side_effect=AssertionError("unexpected network")):
+                self.assertEqual(set(spl.acquire([missing, sid], deadline=0)), {sid})
+            manifest = json.loads((Path(folder) / "spl/manifest.json").read_bytes())
+            self.assertEqual(set(manifest), {sid})
+
+    def test_rate_limit_beyond_deadline_keeps_checkpoint(self):
+        raw = (FIXTURES / "55150-208-v10.xml").read_bytes()
+        sid = spl.header(raw)["set_id"]
+        limited = HTTPError(spl.URL.format(sid), 429, "Too many requests", {"Retry-After": "300"}, None)
+        with TemporaryDirectory() as folder, patch.object(src, "CACHE", Path(folder)):
+            with patch.object(src, "urlopen") as fetch:
+                fetch.return_value.__enter__.return_value.read.return_value = raw
+                saved = spl.acquire([sid])
+            with (
+                patch.object(src, "urlopen", side_effect=limited) as fetch,
+                patch.object(src.time, "sleep"),
+                patch("builtins.print"),
+            ):
+                self.assertEqual(spl.acquire([sid], refresh=True), saved)
+                fetch.assert_called_once()
+
     def test_published_coverage_and_summary(self):
         labels = json.loads((build.OUT / "spl_evidence.json").read_bytes())
         drugs = json.loads((build.OUT / "search_index.json").read_bytes())
@@ -160,8 +198,15 @@ class LabelTests(unittest.TestCase):
         self.assertTrue({n for n, _ in build.SAMPLE} | spl.REGRESSION <= labels.keys())
         self.assertEqual(meta["spl_coverage"]["ndcs_covered"], len(labels))
         self.assertEqual(
-            meta["spl_coverage"]["set_ids_fetched"], len({s for x in labels.values() for s in x["set_ids"]})
+            meta["spl_coverage"]["set_ids_matched"],
+            len({s for x in labels.values() for s in x["set_ids"]}),
         )
+        coverage = meta["spl_coverage"]
+        antibiotics = {d["ndc"] for d in drugs if d["is_antibiotic"]}
+        self.assertEqual(coverage["antibiotic_ndcs_covered"], len(antibiotics & labels.keys()))
+        self.assertEqual(coverage["antibiotic_coverage_pct"], round(100 * len(antibiotics & labels.keys()) / len(antibiotics), 2))
+        self.assertLessEqual(coverage["set_ids_matched"], coverage["set_ids_fetched"])
+        self.assertLessEqual(coverage["set_ids_fetched"], coverage["set_ids_requested"])
         self.assertIn("CC BY-NC 4.0", meta["data_licensing"]["propublica"])
         for d in drugs:
             detail = labels.get(d["ndc"])
@@ -203,6 +248,50 @@ class DischargeTests(unittest.TestCase):
             ],
             [("3677031171", 32.8, 10, 228.0), ("3691924821", 24.8, 10, 148.0)],
         )
+
+    def test_dmr_ties_require_agreement_at_latest_rank(self):
+        chart = self.chart("NY0258636")
+        rows = chart["PermFeatures"][0]["Parameters"][0]["DischargeMonitoringReports"]
+        original = rows[0]
+        expected = self.summary(chart)
+        rows.append(deepcopy(original))
+        expected["dmr_rows_reviewed"] += 1
+        self.assertEqual(self.summary(chart), expected)
+
+        cleared = dict(original, NPDESViolations=[], DMRValueNmbr="1", ExceedencePct=None)
+        for pair in ([original, cleared], [cleared, original]):
+            rows[:] = pair
+            with self.assertRaisesRegex(ValueError, "Conflicting EPA DMR"):
+                self.summary(chart)
+
+        # A unique later submission supersedes both conflicting observations.
+        rows.append(dict(original, NmbrOfSubmission="2"))
+        latest = self.summary(chart)
+        self.assertEqual(latest["numeric_exceedances"], 1)
+        rows.reverse()
+        self.assertEqual(self.summary(chart), latest)
+
+    def test_dmr_rejects_nonfinite_outputs(self):
+        chart = self.chart("NY0258636")
+        row = chart["PermFeatures"][0]["Parameters"][0]["DischargeMonitoringReports"][0]
+        for field in ("DMRValueNmbr", "LimitValueNmbr"):
+            for invalid in ("NaN", "Infinity", "-Infinity", "1e400"):
+                with (
+                    self.subTest(field=field, invalid=invalid),
+                    patch.dict(row, {field: invalid}),
+                    self.assertRaises(ValueError),
+                ):
+                    self.summary(chart)
+        # Both inputs fit in floats, but the computed percentage does not.
+        with (
+            patch.dict(row, DMRValueNmbr="1e308", LimitValueNmbr="1"),
+            self.assertRaises(ValueError),
+        ):
+            self.summary(chart)
+        with patch.dict(row, LimitValueNmbr="0"):
+            result = self.summary(chart)
+            self.assertIsNone(result["top_numeric_exceedances"][-1]["exceedance_pct"])
+            json.dumps(result, allow_nan=False)
 
     def test_rocky_mount_overdue(self):
         chart = self.chart("NC0001589")

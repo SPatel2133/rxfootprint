@@ -1,4 +1,4 @@
-import { date, titleCase } from "./format";
+import { date, oneLine, titleCase } from "./format";
 import { ndcKeys } from "./ndc";
 import type { Drug, SplDeclaration, SplEvidence, SplLabelSet, SplMap, SplStatus } from "./types";
 
@@ -11,8 +11,28 @@ import type { Drug, SplDeclaration, SplEvidence, SplLabelSet, SplMap, SplStatus 
 export const LOT_NOTE =
   "Label declarations list establishments registered for this product; they do not identify which factory made a specific bottle or lot.";
 
+/** FDA business operations a label can declare, by NCI Thesaurus code. */
+const OPERATION_NAMES = new Map([
+  ["C82401", "API MANUFACTURE"],
+  ["C43360", "MANUFACTURE"],
+  ["C101510", "FDF MANUFACTURE"],
+  ["C84731", "PACK"],
+  ["C84732", "LABEL"],
+  ["C73606", "REPACK"],
+  ["C73607", "RELABEL"],
+  ["C25391", "ANALYSIS"],
+]);
+
+/** Operations by name, once each. A known code counts even where the record gives no name for it. */
+export const operationNames = (d: Pick<SplDeclaration, "operations" | "operation_codes">): string[] => {
+  const given = d.operations.map((o) => o.trim().toUpperCase());
+  const coded = (d.operation_codes ?? []).flatMap((c) => OPERATION_NAMES.get(c) ?? []);
+  return [...new Set([...given.map((o) => OPERATION_NAMES.get(o) ?? o), ...coded])].filter(Boolean);
+};
+
 const API_OPERATIONS = new Set(["API MANUFACTURE"]);
 const FDF_OPERATIONS = new Set(["MANUFACTURE", "FDF MANUFACTURE"]);
+/** LABEL is left out: a maker labels its own product, while RELABEL means changing someone else's. */
 const REPACK_OPERATIONS = new Set(["REPACK", "RELABEL"]);
 
 export const splFor = (map: SplMap | null | undefined, ndc: string): SplEvidence | null =>
@@ -30,12 +50,12 @@ export const sourceDeclarations = (e: SplEvidence) => (e.source_ndc ? bound(e.so
 
 type Where = "direct" | "source";
 const declaring = (e: SplEvidence, where: Where, operations: Set<string>) =>
-  (where === "direct" ? directDeclarations(e) : sourceDeclarations(e)).filter((d) => d.operations.some((o) => operations.has(o.toUpperCase())));
+  (where === "direct" ? directDeclarations(e) : sourceDeclarations(e)).filter((d) => operationNames(d).some((o) => operations.has(o)));
 
 export const apiDeclarations = (e: SplEvidence, where: Where = "direct") => declaring(e, where, API_OPERATIONS);
 export const fdfDeclarations = (e: SplEvidence, where: Where = "direct") => declaring(e, where, FDF_OPERATIONS);
 
-export const declaredOnLabel = (e: SplEvidence): boolean => directDeclarations(e).some((d) => d.operations.length > 0);
+export const declaredOnLabel = (e: SplEvidence): boolean => directDeclarations(e).some((d) => operationNames(d).length > 0);
 
 /** The label declares repacking or relabeling and no making of any kind. Packing and testing do not change that. */
 export const isRepackLabel = (e: SplEvidence): boolean =>
@@ -48,7 +68,7 @@ export function isRepackaged(drug: Drug, spl: SplMap | null | undefined): boolea
 }
 
 export const declarationName = (d: SplDeclaration): string =>
-  d.firm_name?.trim() ? titleCase(d.firm_name.trim()) : d.fei ? `Unnamed establishment (FEI ${d.fei})` : "Unnamed establishment";
+  titleCase(oneLine(d.firm_name ?? "")) || (d.fei ? `Unnamed establishment (FEI ${d.fei})` : "Unnamed establishment");
 
 export const declaredNames = (list: SplDeclaration[]): string => [...new Set(list.map(declarationName))].join("; ");
 
@@ -58,8 +78,8 @@ export function declarationTexts(list: SplDeclaration[]): string[] {
   for (const d of list) {
     const key = d.fei || d.duns || declarationName(d);
     const known = sites.get(key);
-    if (known) d.operations.forEach((o) => known.operations.add(o));
-    else sites.set(key, { d, operations: new Set(d.operations) });
+    if (known) operationNames(d).forEach((o) => known.operations.add(o));
+    else sites.set(key, { d, operations: new Set(operationNames(d)) });
   }
   return [...sites.values()].map(
     ({ d, operations }) => `${declarationName(d)}${d.fei && d.firm_name ? ` (FEI ${d.fei})` : ""}: ${[...operations].join(", ") || "no operation stated"}`,

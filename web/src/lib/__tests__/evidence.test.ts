@@ -7,7 +7,7 @@ import { StudyContext } from "@/components/HotspotExplorer";
 import { BenchmarkCallout } from "@/components/Leaderboard";
 import { certificatesOf, certificateStandard, declaresApi, evidenceMatrix, mixedEvidence, operationsOf } from "../evidence";
 import { FALLBACK } from "../fallbackData";
-import { isRepackaged, LOT_NOTE } from "../spl";
+import { declarationTexts, isRepackaged, isRepackLabel, LOT_NOTE, operationNames } from "../spl";
 import type { Drug, EvidenceKey, Factory, SplEvidence, SplMap } from "../types";
 import { drug, site } from "./fixtures";
 
@@ -75,6 +75,7 @@ describe("BSI certificates", () => {
   it("states each certificate's own edition, stage and address caveat", () => {
     const html = renderToStaticMarkup(
       createElement(CertificateScope, {
+        asOf: "2026-12-25",
         link: site({ fei: "1", tier: "bsi_certified" }),
         factory: factory({
           certificates: [
@@ -146,6 +147,27 @@ describe("FDA label declarations", () => {
     expect(row(meropenem, "fdf_identity", null).status).toBe("unresolved");
     const html = render(meropenem, direct);
     for (const s of ["Declared on FDA label (DailyMed SPL)", "API MANUFACTURE", "PACK", "FEI 3009883410", "/spls/bf1d3433-9e3f-40a0-8bff-c8ceaa8bab7c.xml", "Jul 16, 2025", LOT_NOTE]) expect(html).toContain(s);
+  });
+
+  it("shows labeling (C84732) beside the other operations, whether it arrives as a name or a code", () => {
+    const codes = ["C82401", "C43360", "C101510", "C84731", "C84732", "C73606", "C73607", "C25391"];
+    const all = ["API MANUFACTURE", "MANUFACTURE", "FDF MANUFACTURE", "PACK", "LABEL", "REPACK", "RELABEL", "ANALYSIS"];
+    expect(operationNames({ operations: codes })).toEqual(all);
+    expect(operationNames({ operations: all, operation_codes: codes })).toEqual(all);
+    expect(operationNames({ operations: ["label"] })).toEqual(["LABEL"]);
+
+    const qilu = { fei: "1", firm_name: "Qilu", operations: ["MANUFACTURE", "PACK"], operation_codes: ["C43360", "C84731", "C84732"], referenced_product_code: "55150-208" };
+    const labeled = label("55150-208", { direct_declarations: [qilu] });
+    expect(declarationTexts([qilu])).toEqual(["Qilu (FEI 1): MANUFACTURE, PACK, LABEL"]);
+    const html = render(meropenem, labeled);
+    expect(html).toContain(">LABEL</li>");
+    expect(html).not.toContain("C84732");
+  });
+
+  it("does not take labeling for relabeling or for manufacture", () => {
+    const only = label("55150-208", { direct_declarations: [{ fei: "1", firm_name: "Qilu", operations: ["LABEL"], operation_codes: ["C84732"], referenced_product_code: "55150-208" }] });
+    expect(isRepackLabel(only["55150-208"]!)).toBe(false);
+    expect(row(meropenem, "fdf_identity", only).status).toBe("unresolved");
   });
 
   it("follows the pipeline's status and says so when the label detail has not loaded", () => {

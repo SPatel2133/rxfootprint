@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { validateDataset, type DatasetName, type Datasets } from "./datasets";
 
 export interface Loaded<T> {
@@ -55,31 +55,46 @@ export type DataState<T> =
   | { status: "error"; message: string }
   | { status: "ready"; data: T; fallback: boolean };
 
+/**
+ * One state per dataset, shared by every component. A drawer or page that opens
+ * after the file has loaded renders it at once, with no loading flash. The server
+ * snapshot stays "loading" so hydration always matches the prerendered HTML.
+ */
+const LOADING: DataState<never> = { status: "loading" };
+const states = new Map<DatasetName, DataState<unknown>>();
+const listeners = new Set<() => void>();
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+};
+function publish(name: DatasetName, state: DataState<unknown>) {
+  states.set(name, state);
+  listeners.forEach((l) => l());
+}
+
+function start(name: DatasetName) {
+  if (cache.has(name)) return; // in flight or done
+  if (states.has(name)) publish(name, LOADING);
+  loadDataset(name).then(
+    (r) => publish(name, { status: "ready", data: r.value, fallback: r.fallback }),
+    (e: unknown) => publish(name, { status: "error", message: e instanceof Error ? e.message : String(e) }),
+  );
+}
+
 /** Loads one dataset, once per session. Pass `enabled: false` to wait until it is needed. */
 export function useDataset<K extends DatasetName>(
   name: K,
   enabled = true,
 ): { state: DataState<Datasets[K]>; retry: () => void } {
-  const [state, setState] = useState<DataState<Datasets[K]>>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
-
+  const state = useSyncExternalStore(
+    subscribe,
+    () => (states.get(name) ?? LOADING) as DataState<Datasets[K]>,
+    () => LOADING as DataState<Datasets[K]>,
+  );
   useEffect(() => {
-    if (!enabled) return;
-    let live = true;
-    loadDataset(name).then(
-      (r) => live && setState({ status: "ready", data: r.value, fallback: r.fallback }),
-      (e: unknown) => live && setState({ status: "error", message: e instanceof Error ? e.message : String(e) }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [name, enabled, attempt]);
-
-  const retry = useCallback(() => {
-    setState({ status: "loading" });
-    setAttempt((n) => n + 1);
-  }, []);
-
+    if (enabled) start(name);
+  }, [name, enabled]);
+  const retry = useCallback(() => start(name), [name]);
   return { state, retry };
 }
 

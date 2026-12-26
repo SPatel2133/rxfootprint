@@ -1,0 +1,531 @@
+#!/usr/bin/env node
+/**
+ * Real-browser journey through the production build. No dependencies: it drives
+ * headless Chrome over the DevTools protocol with Node's own WebSocket (Node 22+).
+ *
+ *   npm run build && npm run test:journey
+ *
+ *   --require-browser   fail, instead of skipping, when Chrome is not installed
+ *   --shots <dir>       save a screenshot at each stage
+ *   CHROME_PATH         use this browser
+ *
+ * It starts its own server on a free port and its own Chrome with a throwaway
+ * profile. On exit it stops those two process groups and nothing else.
+ */
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const WEB = path.resolve(import.meta.dirname, "..");
+const ROUTES = ["/", "/audit", "/leaderboard", "/hotspots"];
+const SIZES = [
+  { name: "desktop", width: 1280, height: 900, mobile: false },
+  { name: "mobile", width: 390, height: 844, mobile: true },
+];
+const STEP_TIMEOUT = 20_000;
+/** Same window as EXPIRING_SOON_DAYS in src/lib/evidence.ts. */
+const EXPIRING_SOON_DAYS = 30;
+
+const args = process.argv.slice(2);
+const shots = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : null;
+if (args.includes("--shots") && (!shots || shots.startsWith("--"))) {
+  console.error("--shots needs a directory");
+  process.exit(2);
+}
+
+const CHROME = [
+  process.env.CHROME_PATH,
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/usr/bin/google-chrome",
+  "/usr/bin/google-chrome-stable",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
+].find((p) => p && existsSync(p));
+
+if (!CHROME) {
+  const required = args.includes("--require-browser");
+  console.log(`${required ? "FAIL" : "SKIP"}: Chrome is not installed, so the browser journey did not run.`);
+  process.exit(required ? 1 : 0);
+}
+if (typeof WebSocket === "undefined") {
+  console.error("FAIL: this script needs Node 22 or later.");
+  process.exit(1);
+}
+if (!existsSync(path.join(WEB, ".next/BUILD_ID"))) {
+  console.error("FAIL: there is no production build. Run `npm run build` first.");
+  process.exit(1);
+}
+
+const check = (ok, message) => {
+  if (!ok) throw new Error(message);
+};
+
+// ---------- processes ----------
+
+const children = [];
+
+/** Each child leads its own process group, so stopping it also stops what it started (npx runs next in a child). */
+function launch(name, command, argv, options = {}) {
+  const child = spawn(command, argv, { stdio: ["ignore", "pipe", "pipe"], detached: true, ...options });
+  const entry = { name, child, log: "", failed: null };
+  const keep = (chunk) => (entry.log = (entry.log + chunk).slice(-20_000));
+  child.stdout.on("data", keep);
+  child.stderr.on("data", keep);
+  child.on("error", (e) => (entry.failed = e.message));
+  child.on("exit", (code, signal) => (entry.failed ??= `exited with ${signal ?? code}`));
+  children.push(entry);
+  return entry;
+}
+
+const signalGroup = ({ child }, signal) => {
+  try {
+    process.kill(-child.pid, signal); // negative: this child's group only
+    return true;
+  } catch {
+    return false; // already gone
+  }
+};
+
+async function stopAll() {
+  const mine = children.splice(0).filter((c) => c.child.pid);
+  for (const c of mine) signalGroup(c, "SIGTERM");
+  for (const c of mine) {
+    for (let i = 0; i < 50 && signalGroup(c, 0); i++) await sleep(100);
+    signalGroup(c, "SIGKILL");
+    // Something Chrome started may outlive it and hold these open, which would keep this script running.
+    c.child.stdout.destroy();
+    c.child.stderr.destroy();
+    c.child.unref();
+  }
+}
+
+async function until(what, probe, timeout = STEP_TIMEOUT) {
+  const deadline = Date.now() + timeout;
+  let last;
+  for (;;) {
+    try {
+      last = await probe();
+      if (last) return last;
+    } catch (e) {
+      if (e.fatal) throw e;
+      last = e.message;
+    }
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}${typeof last === "string" ? ` (${last})` : ""}`);
+    await sleep(60);
+  }
+}
+
+const alive = (entry) => {
+  if (entry.failed) throw Object.assign(new Error(`${entry.name} ${entry.failed}\n${entry.log}`), { fatal: true });
+};
+
+const freePort = () =>
+  new Promise((resolve, reject) => {
+    const s = createServer().once("error", reject);
+    s.listen(0, "127.0.0.1", () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
+
+// ---------- DevTools protocol ----------
+
+async function connect(url) {
+  const ws = new WebSocket(url);
+  await new Promise((resolve, reject) => {
+    ws.addEventListener("open", resolve, { once: true });
+    ws.addEventListener("error", () => reject(new Error("Could not connect to Chrome")), { once: true });
+  });
+  let nextId = 0;
+  const pending = new Map();
+  const handlers = new Map();
+  ws.addEventListener("message", ({ data }) => {
+    const m = JSON.parse(data);
+    if (!m.id) return handlers.get(m.sessionId)?.(m.method, m.params);
+    const p = pending.get(m.id);
+    pending.delete(m.id);
+    if (m.error) p?.reject(new Error(`${p.method}: ${m.error.message}`));
+    else p?.resolve(m.result);
+  });
+  ws.addEventListener("close", () => {
+    for (const p of pending.values()) p.reject(new Error("Chrome closed the connection"));
+    pending.clear();
+  });
+  const send = (method, params = {}, sessionId) =>
+    new Promise((resolve, reject) => {
+      const id = ++nextId;
+      pending.set(id, { resolve, reject, method });
+      ws.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+  return { send, handlers, close: () => ws.close() };
+}
+
+/** Runs inside the page. Copies are captured here, so a run never touches the real clipboard. */
+const PAGE_HELPERS = `(() => {
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { window.__copied = t; } } });
+  const visible = (el) => el.getClientRects().length > 0;
+  window.__find = (selector, text, root) =>
+    [...((root ? document.querySelector(root) : document)?.querySelectorAll(selector) ?? [])].find((el) =>
+      visible(el) && (text === null || el.textContent.trim().includes(text) || el.getAttribute("aria-label") === text));
+})()`;
+
+/** A fresh browser context per page: nothing is cached or remembered from the page before. */
+async function openPage(cdp, origin, size) {
+  const { browserContextId } = await cdp.send("Target.createBrowserContext");
+  const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank", browserContextId });
+  const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+  const send = (method, params) => cdp.send(method, params, sessionId);
+
+  const problems = [];
+  const requests = new Map();
+  let inFlight = 0;
+  let quietSince = Date.now();
+  let dataLoaded = 0;
+  const finished = (id) => {
+    if (!requests.delete(id)) return;
+    inFlight--;
+    quietSince = Date.now();
+  };
+  const isData = (url) => /\/data\/[^?]+\.json/.test(url ?? "");
+  cdp.handlers.set(sessionId, (method, p) => {
+    if (method === "Runtime.exceptionThrown") {
+      problems.push(`Uncaught: ${p.exceptionDetails.exception?.description ?? p.exceptionDetails.text}`);
+    } else if (method === "Runtime.consoleAPICalled" && (p.type === "error" || p.type === "assert")) {
+      problems.push(`console.${p.type}: ${p.args.map((a) => a.value ?? a.description ?? a.type).join(" ")}`);
+    } else if (method === "Log.entryAdded" && p.entry.level === "error") {
+      problems.push(`Browser error: ${p.entry.text} ${p.entry.url ?? ""}`);
+    } else if (method === "Network.requestWillBeSent") {
+      if (!requests.has(p.requestId)) inFlight++;
+      requests.set(p.requestId, p.request.url);
+      quietSince = Date.now();
+    } else if (method === "Network.responseReceived" && isData(p.response.url)) {
+      if (p.response.status >= 400) problems.push(`Data request failed: ${p.response.status} ${p.response.url}`);
+      else dataLoaded++;
+    } else if (method === "Network.loadingFinished") {
+      finished(p.requestId);
+    } else if (method === "Network.loadingFailed") {
+      const url = requests.get(p.requestId);
+      if (isData(url)) problems.push(`Data request failed: ${p.errorText} ${url}`);
+      finished(p.requestId);
+    }
+  });
+
+  await Promise.all(["Page.enable", "Runtime.enable", "Log.enable", "Network.enable"].map((m) => send(m)));
+  await send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: size.mobile });
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE_HELPERS });
+
+  const evaluate = async (fn, ...values) => {
+    const { result, exceptionDetails } = await send("Runtime.evaluate", {
+      expression: `(${fn})(${values.map((v) => JSON.stringify(v)).join(",")})`, returnByValue: true, awaitPromise: true, userGesture: true,
+    });
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    return result.value;
+  };
+
+  const page = {
+    size,
+    evaluate,
+    waitFor: (what, fn, ...values) => until(`${what} [${size.name}]`, () => evaluate(fn, ...values)),
+    text: (selector = "body") => evaluate((s) => document.querySelector(s)?.textContent ?? "", selector),
+    settled: () => until(`the network to go quiet [${size.name}]`, () => inFlight === 0 && dataLoaded > 0 && Date.now() - quietSince > 300),
+    async goto(route) {
+      const { errorText } = await send("Page.navigate", { url: origin + route });
+      check(!errorText, `Could not open ${route}: ${errorText}`);
+      await page.waitFor(`${route} to load`, () => document.readyState === "complete");
+      await page.settled();
+    },
+    /** A real mouse click at the middle of the element, which must not be covered by anything else. */
+    async click(selector, { text = null, root = null } = {}) {
+      const what = `${text ? `"${text}" ` : ""}${selector}`;
+      await page.waitFor(what, (s, t, r) => {
+        const el = window.__find(s, t, r);
+        return Boolean(el && !el.disabled);
+      }, selector, text, root);
+      const at = await until(`${what} to be clickable [${size.name}]`, () =>
+        evaluate(async (s, t, r) => {
+          window.__find(s, t, r).scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+          const top = () => window.__find(s, t, r)?.getClientRects()[0]?.top;
+          const from = top();
+          await new Promise((done) => setTimeout(done, 50));
+          if (from !== top()) return null; // still moving
+          const el = window.__find(s, t, r);
+          const b = el.getClientRects()[0];
+          const x = b.left + b.width / 2;
+          const y = b.top + b.height / 2;
+          const hit = document.elementFromPoint(x, y);
+          return hit && (el.contains(hit) || hit.contains(el)) ? { x, y } : null;
+        }, selector, text, root));
+      for (const type of ["mousePressed", "mouseReleased"]) {
+        await send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+      }
+    },
+    async type(selector, value, root = null) {
+      await page.click(selector, { root });
+      await send("Input.insertText", { text: value });
+    },
+    async press(key) {
+      const code = { Escape: 27, ArrowDown: 40, Enter: 13 }[key];
+      for (const type of ["keyDown", "keyUp"]) {
+        await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code, ...(key === "Enter" && type === "keyDown" ? { text: "\r" } : {}) });
+      }
+    },
+    /** For selects and date inputs, whose pickers are native UI outside the page. */
+    async set(selector, value) {
+      await page.waitFor(selector, (s) => Boolean(window.__find(s, null)), selector);
+      await evaluate((s, v) => {
+        const el = window.__find(s, null);
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value").set.call(el, v);
+        el.dispatchEvent(new Event(el.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+      }, selector, value);
+    },
+    /** Everything the reader must never see, checked at the end of each stage. */
+    async clean(stage) {
+      const fit = await evaluate(() => {
+        const limit = window.innerWidth;
+        const width = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
+        const wide = width <= limit ? [] : [...document.querySelectorAll("body *")]
+          .filter((el) => el.getBoundingClientRect().right > limit + 1)
+          .slice(0, 3)
+          .map((el) => `<${el.tagName.toLowerCase()} class="${String(el.className?.baseVal ?? el.className).slice(0, 80)}">`);
+        return { limit, width, wide };
+      });
+      // A page that overflows on a phone can widen innerWidth itself, so that is checked too.
+      check(fit.limit === size.width, `${stage}: innerWidth is ${fit.limit}, expected ${size.width}`);
+      check(fit.width <= fit.limit, `${stage}: scrollWidth ${fit.width} is wider than ${fit.limit}. ${fit.wide.join(" ")}`);
+      check(problems.length === 0, `${stage}:\n    ${problems.join("\n    ")}`);
+    },
+    async shot(name) {
+      if (!shots) return;
+      const { data } = await send("Page.captureScreenshot", { format: "png" });
+      writeFileSync(path.join(shots, `${name}-${size.name}.png`), Buffer.from(data, "base64"));
+    },
+    close: async () => {
+      cdp.handlers.delete(sessionId);
+      await cdp.send("Target.disposeBrowserContext", { browserContextId });
+    },
+  };
+  return page;
+}
+
+// ---------- the journey ----------
+
+const includesAll = (text, wanted, where) => {
+  for (const w of wanted) check(text.includes(w), `${where} does not show "${w}"`);
+};
+
+async function visitRoute(page, route) {
+  await page.goto(route);
+  check((await page.text("main")).trim().length > 200, `${route} rendered almost nothing`);
+  await page.clean(route);
+  await page.shot(`route-${route.slice(1) || "home"}`);
+}
+
+async function lookUpDrug(page) {
+  await page.goto("/");
+  await page.type("#q", "50090-1648");
+  const row = "section[aria-label='Results'] li > button";
+  await page.waitFor("one result for 50090-1648", (s) => {
+    const rows = document.querySelectorAll(s);
+    return rows.length === 1 && rows[0].textContent.includes("50090-1648");
+  }, row);
+  includesAll(await page.text(row), ["WHO res", "AMRIA", "A-S Medication Solutions"], "The result row");
+  await page.click(row);
+  await page.waitFor("the label declarations in the drawer", () => {
+    const drawer = document.querySelector("dialog[open]");
+    return drawer?.textContent.includes("Declared on FDA label") && !drawer.querySelector("[role=status]");
+  });
+  includesAll(await page.text("dialog[open]"), ["Label declarations", "WHO 2024", "AMRIA", "A-S Medication Solutions"], "The drawer");
+  await page.clean("Drug drawer");
+  await page.shot("drawer");
+
+  await page.press("Escape");
+  await page.waitFor("Escape to close the drawer", () => !document.querySelector("dialog[open]") && !location.search.includes("ndc="));
+  // The label file is cached by now, so the drawer must open complete, with no loading state in between.
+  await page.evaluate(() => {
+    window.__flashed = false;
+    new MutationObserver(() => {
+      if (document.querySelector("dialog[open] [role=status]")) window.__flashed = true;
+    }).observe(document.body, { subtree: true, childList: true, attributes: true });
+  });
+  await page.click(row);
+  await page.waitFor("the drawer to reopen", () => document.querySelector("dialog[open]")?.textContent.includes("Declared on FDA label"));
+  check(!(await page.evaluate(() => window.__flashed)), "The drawer showed a loading state for label data it already had");
+  await page.clean("Reopened drawer");
+}
+
+async function auditFormulary(page) {
+  await page.goto("/audit");
+  await page.click("button", { text: "Load Sample Hospital Formulary" });
+  await page.waitFor("the sample audit", () => document.body.textContent.includes("Matched 25 of 25 lines"));
+  const letter = "pre[aria-label^='Letter to']";
+  await page.waitFor("a supplier letter", (s) => document.querySelector(s)?.textContent.includes("STRUCTURED REPLY"), letter);
+  includesAll(await page.text(letter), ["WHAT WE ARE ASKING FOR", "CONTINUITY OF SUPPLY"], "The supplier letter");
+
+  await page.click("button", { text: "Copy P&T brief" });
+  await page.waitFor("the brief to be copied", () => window.__copied?.includes("Matched 25 of 25 formulary lines"));
+  await page.clean("Audit results");
+  await page.shot("audit");
+
+  // Follow-up register
+  const followUp = "pre[aria-label^='Follow-up to']";
+  await page.click("summary", { text: "Supplier Follow-Up Register" });
+  await page.waitFor("the follow-up request", (s) => document.querySelector(s)?.textContent.includes("5 evidence items still open"), followUp);
+  for (const name of ["Export Register CSV", "Save JSON", "Load JSON", "Copy Follow-Up"]) {
+    check(await page.evaluate((n) => Boolean(window.__find("button", n)), name), `The register has no visible "${name}" button`);
+  }
+  const progress = () => page.evaluate(() => window.__find("summary", "Supplier Follow-Up Register").textContent.match(/(\d[\d,]*) of [\d,]+ items evidenced/)?.[1]);
+  check((await progress()) === "0", "A new register should have 0 items evidenced");
+  const before = await page.text(followUp);
+  check(!before.includes("Answered, but we still need the evidence"), "An untouched register already lists a claim");
+
+  await page.set("select[aria-label='Certificate status']", "claimed_not_evidenced");
+  await page.waitFor("the claim to reach the follow-up", (s) => document.querySelector(s).textContent.includes("Answered, but we still need the evidence"), followUp);
+  const item = "[data-domain='certificate']";
+  await page.type("input[placeholder^='File name']", "KM-TEST-1.pdf", item);
+  await page.waitFor("the reference to reach the follow-up", (s) => document.querySelector(s).textContent.includes("You referred us to: KM-TEST-1.pdf"), followUp);
+  check(await page.evaluate(() => document.querySelector("select[aria-label='Certificate status'] option[value=evidenced]").disabled), "An incomplete item can be marked evidenced");
+
+  await page.set(`${item} input[type=date]`, "2026-01-15");
+  const points = await page.evaluate((s) => [...document.querySelectorAll(`${s} label:has(input[type=checkbox])`)].map((l) => l.textContent), item);
+  for (const text of points) await page.click("label", { text, root: item });
+  await page.waitFor("the item to be complete", () => !document.querySelector("select[aria-label='Certificate status'] option[value=evidenced]").disabled);
+  await page.set("select[aria-label='Certificate status']", "evidenced");
+  await page.waitFor("the evidenced item to leave the follow-up", (s) => {
+    const text = document.querySelector(s).textContent;
+    return text.includes("4 evidence items still open") && !text.includes("KM-TEST-1.pdf");
+  }, followUp);
+  check((await progress()) === "1", "The register did not count the evidenced item");
+  await page.click("button", { text: "Copy Follow-Up" });
+  await page.waitFor("the follow-up to be copied", () => window.__copied?.includes("4 evidence items still open"));
+  await page.clean("Follow-Up Register");
+  await page.shot("register");
+
+  if (!page.size.mobile) {
+    // Arrow keys move through the suppliers, and Enter opens one.
+    const table = "[aria-label='Register by supplier'] tbody";
+    await page.evaluate((s) => document.querySelector(`${s} button[tabindex="0"]`).focus(), table);
+    const start = await page.evaluate(() => document.activeElement.textContent);
+    await page.press("ArrowDown");
+    const next = await page.evaluate(() => document.activeElement.textContent);
+    check(next !== start, "ArrowDown did not move to another supplier");
+    await page.press("Enter");
+    await page.waitFor(`${next} to be selected`, (n, s) => document.querySelector(`${s} [aria-current]`)?.textContent === n, next, table);
+    await page.waitFor(`the follow-up to switch to ${next}`, (n) => document.querySelector("pre[aria-label^='Follow-up to']")?.getAttribute("aria-label") === `Follow-up to ${n}`, next);
+    await page.clean("Keyboard selection");
+  }
+}
+
+/** A product whose linked site holds a certificate near or past its end date. Read from the data, so a refresh cannot break the test. */
+function expiringExample() {
+  const read = (n) => JSON.parse(readFileSync(path.join(WEB, `public/data/${n}.json`), "utf8"));
+  const factories = read("factories");
+  const cutoff = new Date(Date.now() + (EXPIRING_SOON_DAYS - 1) * 86_400_000).toISOString().slice(0, 10);
+  for (const drug of read("search_index")) {
+    for (const { fei } of drug.factories) {
+      const bsi = factories[fei]?.bsi_amr;
+      const found = bsi?.certified && (bsi.certificates ?? []).find((c) => c.valid_until && c.valid_until.slice(0, 10) <= cutoff);
+      if (found) return { ndc: drug.ndc, number: found.number };
+    }
+  }
+  return null;
+}
+
+async function checkExpiry(page, { ndc, number }) {
+  const BADGE = "Expires .{6,14} — verify renewal|Expired — renewal unverified";
+  await page.goto(`/?ndc=${ndc}`);
+  await page.waitFor(`the ${number} warning in the drawer`, (b, n) => {
+    const text = document.querySelector("dialog[open] [aria-label='Certificates that need a renewal check']")?.textContent;
+    return text && new RegExp(b).test(text) && text.includes(n);
+  }, BADGE, number);
+  await page.clean("Expiry in the drawer");
+  await page.shot("expiry-drawer");
+
+  await page.goto("/audit");
+  await page.type("#list", ndc);
+  await page.click("button", { text: "Run audit" });
+  await page.click("button[aria-controls='line-1']");
+  await page.waitFor(`the ${number} warning in the audit line`, (b, n) => {
+    const text = document.querySelector("#line-1")?.textContent ?? "";
+    return new RegExp(b).test(text) && text.includes(n);
+  }, BADGE, number);
+  await page.shot("expiry-audit");
+  await page.waitFor("the renewal question in a letter", (n) => {
+    const text = document.querySelector("pre[aria-label^='Letter to']")?.textContent ?? "";
+    return text.includes(`Certificate renewal. ${n}`) && text.includes("Has the certificate been renewed?");
+  }, number);
+  await page.click("button", { text: "Copy P&T brief" });
+  await page.waitFor("the renewal question in the brief", (n) =>
+    window.__copied?.includes("Certificate renewals to confirm") && window.__copied.includes(n) && window.__copied.includes("Has the certificate been renewed?"), number);
+  await page.clean("Expiry in the audit");
+}
+
+async function main() {
+  if (shots) mkdirSync(shots, { recursive: true });
+  const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
+  const profile = mkdtempSync(path.join(tmpdir(), "rxfootprint-journey-"));
+  process.once("exit", () => rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })); // also after Ctrl-C
+  const failures = [];
+  try {
+    const srv = launch("next start", "npx", ["next", "start", "-p", String(port), "-H", "127.0.0.1"], { cwd: WEB });
+    const chrome = launch("Chrome", CHROME, [
+      "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
+      "--disable-extensions", "--disable-breakpad", "--disable-crash-reporter", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--mute-audio", "about:blank",
+    ]);
+    const endpoint = await until("Chrome to start", () => {
+      alive(chrome);
+      return chrome.log.match(/DevTools listening on (ws:\/\/\S+)/)?.[1];
+    }, 30_000);
+    await until("the server to start", async () => {
+      alive(srv);
+      return (await fetch(origin)).ok;
+    }, 60_000);
+
+    const cdp = await connect(endpoint);
+    const step = async (name, size, run) => {
+      const started = Date.now();
+      let page;
+      try {
+        page = await openPage(cdp, origin, size);
+        await run(page);
+        console.log(`  ok    ${name} [${size.width}×${size.height}] ${Date.now() - started} ms`);
+      } catch (e) {
+        failures.push(name);
+        console.log(`  FAIL  ${name} [${size.width}×${size.height}]\n    ${e.message}`);
+        await page?.shot(`failed-${failures.length}`).catch(() => {});
+      } finally {
+        await page?.close().catch(() => {});
+      }
+    };
+
+    const expiring = expiringExample();
+    for (const size of SIZES) {
+      for (const route of ROUTES) await step(`visit ${route}`, size, (p) => visitRoute(p, route));
+      await step("look up 50090-1648 and read its label", size, lookUpDrug);
+      await step("audit the sample formulary and follow up", size, auditFormulary);
+      if (expiring) await step(`warn that ${expiring.number} needs renewal`, size, (p) => checkExpiry(p, expiring));
+    }
+    if (!expiring) console.log("  skip  certificate renewal warning: no certificate in the data is near its end date");
+    cdp.close();
+    alive(srv);
+  } finally {
+    await stopAll();
+  }
+  return failures.length;
+}
+
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.once(signal, () => void stopAll().finally(() => process.exit(1)));
+}
+
+try {
+  const failed = await main();
+  console.log(failed ? `\nFAIL: ${failed} step(s) failed.` : "\nPASS: the browser journey is clean.");
+  process.exitCode = failed ? 1 : 0;
+} catch (e) {
+  console.error(`FAIL: ${e.message}`);
+  process.exitCode = 1;
+}

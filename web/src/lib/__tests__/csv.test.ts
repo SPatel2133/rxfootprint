@@ -27,6 +27,24 @@ describe("parseCsv", () => {
     expect(parseCsv('a, "x, ""y""\nz" ,c\r\n"",,1')).toEqual([["a", 'x, "y"\nz', "c"], ["", "", "1"]]);
   });
 
+  it("ends a row at a lone CR, a lone LF or a CRLF pair", () => {
+    expect(parseCsv("12345-123\r12345-456")).toEqual([["12345-123"], ["12345-456"]]);
+    const rows = [["ndc", "name"], ["1", "a"], ["2", "b"]];
+    for (const eol of ["\r", "\n", "\r\n"]) {
+      for (const end of ["", eol, eol + eol]) expect(parseCsv(`ndc,name${eol}1,"a"${eol}2,b${end}`), JSON.stringify(eol + end)).toEqual(rows);
+    }
+    expect(parseCsv("a\rb\r\nc\nd")).toEqual([["a"], ["b"], ["c"], ["d"]]);
+  });
+
+  it("keeps line breaks inside quotes, and counts each kind as one line", () => {
+    expect(parseCsv('"a\rb","c\r\nd"\r1,2')).toEqual([["a\rb", "c\r\nd"], ["1", "2"]]);
+    for (const eol of ["\r", "\n", "\r\n"]) expect(errorOf(`ndc,name${eol}"a${eol}b",ok${eol}1,"amox`).line).toBe(4);
+  });
+
+  it("detects the delimiter from the first line of a CR-only file", () => {
+    expect(detectDelimiter("a;b\r1,2,3")).toBe(";");
+  });
+
   it("ignores delimiters inside quotes when detecting the delimiter", () => {
     expect(detectDelimiter('"a;b;c",d')).toBe(",");
     expect(detectDelimiter('"a\tb",d')).toBe(",");

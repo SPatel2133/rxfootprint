@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { auditFormulary, parseFormulary } from "../formulary";
 import { indexesFor } from "../indexes";
 import {
-  defaultRecipient, defaultRecipientMode, disclosureLetter, letterOpenings, openQuestionSuppliers, REPLY_ITEMS, undisclosedSuppliers,
+  defaultRecipient, defaultRecipientMode, disclosureLetter, FDA_ONLY_NOTICE, letterOpenings, openQuestionSuppliers, REPLY_ITEMS, undisclosedSuppliers,
   type LetterOpening, type RecipientMode, type Supplier,
 } from "../letter";
 import type { Company, Drug, Factory, FactoryMap, Pnec, SplEvidence, SplMap } from "../types";
@@ -53,6 +53,25 @@ describe("supplier names", () => {
     expect(found).toHaveLength(names.length);
     expect(found.map((s) => s.key)).toContain("éco pharma");
     expect(group(maker("1111-1111", "1", "KÖHLER CHEMIE GMBH"), maker("2222-2222", "2", "Ko\u0308hler Chemie"))).toHaveLength(1);
+  });
+
+  it("keeps a name with line breaks on one line, wherever it appears", () => {
+    for (const eol of ["\r\n", "\n", "\r", "\u2028", "\u0085"]) {
+      const forged = (s: string) => `${s}${eol}Bcc: injected`;
+      const list = [drug({
+        ndc: "1111-1111", best_tier: "undisclosed", labeler: forged("Relabel Co"), spl_status: "repack_only",
+        factories: [site({ fei: "1", name: forged("Acme"), city: forged("Pune"), tier: "undisclosed" })],
+      })];
+      const found = openQuestionSuppliers(auditFormulary(parseFormulary("1111-1111"), indexesFor(list)), { factories: null }, options.date);
+      expect(found[0]).toMatchObject({ name: "Acme Bcc: injected", repackager: "Relabel Co Bcc: injected" });
+      for (const recipientMode of ["contract_supplier", "repackager", "unconfirmed"] as const) {
+        for (const o of [options, { ...options, recipient: forged("Buyer"), organization: forged("City Hospital"), contact: forged("Pharmacy") }]) {
+          const letter = disclosureLetter({ ...found[0]!, name: forged("Acme") }, [], { ...o, recipientMode });
+          expect(letter.split(/[\r\n\u2028\u0085]/).filter((l) => /^\s*Bcc:/.test(l))).toEqual([]);
+          expect(letter).toMatch(/^To: .+ Bcc: injected$/m);
+        }
+      }
+    }
   });
 
   it("does not empty a name made only of company suffixes", () => {
@@ -265,6 +284,44 @@ describe("open-question suppliers", () => {
     expect(letter).toContain("An overdue report is a reporting violation, not a measured exceedance");
     expect(letter).toContain(NOTE);
     expect(letter).toContain("the cause, the corrective action and the date it was closed");
+  });
+
+  it("never reports a source an FDA-only build leaves out as searched and empty", () => {
+    const bare = drug({ ndc: "0009-0760", best_tier: "undisclosed", pnec_ng_l: null, generic_name: "clindamycin", ingredient_pnecs: [], factories: [site({ fei: "zy", name: "Quiet Labs", tier: "undisclosed" })] });
+    const flagged = { ...bare, ndc: "0009-0761", best_tier: "epa_flagged" as const, factories: [site({ fei: "e", name: "Flagged Labs", tier: "epa_flagged" })] };
+    const fdaOnly = (s: Supplier, recipientMode: RecipientMode) => disclosureLetter(s, [], { ...options, recipientMode, buildMode: "fda_only" });
+    const absent = /no certificate was found|found no|no WHO or AMRIA|not listed|nothing public|searched public sources|Default target|certification: unresolved|reporting: unresolved/i;
+    for (const d of [bare, flagged]) {
+      // The company list is empty in this build, so nothing here may lean on it.
+      const s = { ...only(d, { zy: factory("zy"), e: factory("e") }), company: null };
+      expect(letterOpenings(s, "fda_only")).toEqual(d === flagged ? ["epa_flagged", "fda_only"] : ["fda_only"]);
+      for (const [mode] of MODES) {
+        const letter = fdaOnly(s, mode);
+        expect(letter).not.toMatch(absent);
+        expect(letter.split(FDA_ONLY_NOTICE)).toHaveLength(2);
+        expect(letter).toContain("Clindamycin: state the target you use and its source.");
+        expect(letter).toContain("Product and stage certification: not checked, source not in this build");
+        // It still asks for what the build could not check.
+        expect(letter).toMatch(/\d\. Certification \(Nordic criterion A/);
+        expect(letter).not.toContain("target listed above");
+      }
+      // The same supplier in a full build, where the sources were searched. Also what a build without the field gets.
+      for (const buildMode of ["full", undefined] as const) {
+        const full = disclosureLetter(s, [], { ...options, buildMode });
+        expect(full).toContain("Clindamycin: no WHO or AMRIA value found");
+        expect(full).not.toContain("FDA-only");
+      }
+    }
+    expect(FDA_ONLY_NOTICE).toBe(
+      "This FDA-only build excludes third-party certification, Benchmark, and WHO/AMRIA PNEC tables; please provide applicable certificates and PNEC references directly.",
+    );
+  });
+
+  it("dates AMRIA's PNEC table by its revision, not only by its file name", () => {
+    const letter = write(only(silent));
+    expect(letter).toContain("PNEC Table 1. June 2026 revision (February 2026 file).");
+    expect(letter).toContain("AMR Industry Alliance, June 2026 revision [5]");
+    expect(letter).not.toMatch(/Alliance, February 2026|PNEC Table 1\. February 2026/);
   });
 
   it("acknowledges a verified certificate and asks for the stage it leaves out", () => {

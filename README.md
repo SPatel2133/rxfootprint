@@ -1,62 +1,111 @@
 # RxFootprint
 
-**Manufacturers are held accountable for drug quality, not the pollution generated from it.**
+**Hospital pharmacists and buyers can enter a US drug code and see which factories are linked to it, what is public about their antibiotic wastewater, and what to ask the supplier next.**
 
-RxFootprint is an open, evidence-chain pharmaceutical wastewater auditor and hospital formulary toolkit. It tracks one explicit, inspectable chain—**product label → declared operation → establishment → applicable certificate or regulatory event → remaining supplier evidence request**—without fabricating pollution scores, guessing lot genealogy, or hiding unresolved supply-chain gaps.
+Manufacturers are held accountable for drug quality, not the pollution generated from it. RxFootprint shows where the public record on that pollution stops. It holds no antibiotic discharge measurements for any factory and gives no pollution score.
 
-## What You Can Do
+![Drug lookup for a repackaged ciprofloxacin tablet. The label names a repackager, the source label names the maker, and four of five evidence checks are unresolved.](docs/images/drug-lookup.png)
 
-1. **Drug & Bottle NDC Lookup (`/`)** — Search by generic name, 2- or 3-segment NDC, labeler, or factory. Separates **DailyMed SPL label declarations** (versioned by `SETID` with exact FDA operation codes and guarded 1-hop repackager source-NDC traversal), **historical ProPublica links**, and **FDA DECRS registered site capabilities**. Displays **dual-framework PNEC targets** (WHO Sept 2024 Annex 1 `PNEC_res`/`PNEC_eco` alongside AMRIA 2026 `PNEC-MIC`/`PNEC-ENV`), an **adapted WHO Annex 6 Evidence Audit Matrix**, **EPA NPDES DMR breakdowns** (numeric `E90` exceedances vs. overdue reports vs. non-enforcement `ALR` action levels, always noting antibiotic concentrations are not monitored), and **more-documented AB-rated options** (route-safe, preserving salts/esters) with descriptive ANDA/establishment overlap warnings and a WHO §6 continuity-of-supply safeguard.
-2. **Hospital Formulary & Tender CSV Auditor (`/audit`)** — Runs **100% locally in your browser** (`connect-src 'self'` CSP; no uploaded formulary leaves your device). Upload or paste NDCs/drug names—or load the 25-row sample hospital formulary—to audit disclosure coverage, export an injection-hardened CSV report, copy/download a 1-page **P&T / GPO Executive Brief (Markdown)**, generate **contract-aware supplier letters** for every supplier with open evidence questions (4 true openings × 3 recipient modes including repackager source-confirmation/forwarding, ending in a 5-item structured reply table), and track replies in a **portable Supplier Follow-Up Register** (CSV export + local JSON save/re-import + automatic follow-up draft for unresolved items).
-3. **Disclosure Gap Leaderboard (`/leaderboard`)** — Displays the exact **2026 Access to Medicine AMR Benchmark** 17-company population context (`17` assessed / `10` report in-house / `7` report 100% in-house / `8` report supplier / `3` report 100% own+supplier / `0` report WHO Stringent pre-release compliance), separates public reporting from confidential Benchmark reporting, and tracks verified BSI antibiotic certification coverage (`N/A` where a company has zero US antibiotic NDCs).
-4. **Hotspots & Methodology (`/hotspots`)** — Maps peer-reviewed pharmaceutical-pollution watershed studies (Patancheru–Bollaram in Telangana and Baddi–Barotiwala–Nalagarh in Himachal Pradesh) with explicit sampling year, matrix, location, and both WHO 2024 & AMRIA 2026 reference thresholds—never attributing regional water measurements to individual factories.
+Every record follows one chain: **product label → declared operation → establishment → certificate or regulatory record → what is still left to ask.**
 
-## Measured Dataset Coverage (v3, Built Dec 25, 2026)
+## What you can do
 
-| Metric | Verified Count |
+1. **Look up a drug (`/`).** Search by name, NDC, labeler or factory.
+   - Operations declared on DailyMed labels, historical ProPublica links and FDA site registrations stay separate.
+   - WHO 2024 and AMR Industry Alliance (AMRIA) discharge targets appear side by side.
+   - EPA records are split into numeric exceedances, overdue reports and action levels.
+2. **Audit a formulary (`/audit`).** Paste or upload a list, or load the 25-line sample. Your list stays in the browser. You get:
+   - a CSV report and a one-page brief for a P&T committee
+   - a letter for each supplier with an evidence gap, addressed to a contract supplier, a repackager or an unconfirmed recipient
+   - a follow-up register that records what each supplier sent, saved as CSV or a local JSON file
+3. **Compare companies (`/leaderboard`).** Shows the 2026 AMR Benchmark's 17 companies in context: 10 report on their own sites, 8 on suppliers, and none reports meeting WHO's Stringent level before release.
+4. **Read the regional studies (`/hotspots`).** Covers published water studies around Patancheru–Bollaram and Baddi, India. No finding is attributed to a particular factory.
+
+**Certificate expiry warnings.** A certificate with 30 days or fewer left is marked `expiring_soon`, and one past its date `expired`. The browser rechecks the date on the day you look. The warning also appears in the audit, the brief and the letter, which asks about renewal. Two certificates at Mylan's Waluj site, KM 788566 and KM 814095, expire on 9 January 2027. Neither credits a product in the index.
+
+## What the data covers
+
+Version 4, built 25 December 2026. Counts come from [`meta.json`](web/public/data/meta.json) and the files beside it.
+
+| Measure | Count |
 |---|---:|
-| US generic NDCs traced (ProPublica `ndc_fei.csv`) | 39,008 (47,705 source links) |
-| Explicit product-specific API declarations (`api_mfr=TRUE`) | 1,065 links / 891 NDCs / 33 indexed antibiotic NDCs |
-| Distinct manufacturing factories (FDA FEIs) | 962 (912 with DECRS addresses & operations) |
-| Searchable NDCs (`search_index.json`, normalized to `5.12 MB`) | 3,782 (3,018 antibiotics; 25/25 sample formulary) |
-| Versioned DailyMed SPL XML labels (`spl_evidence.json`) | 160 SETIDs / 245 product records |
-| Dual-framework PNEC targets (WHO 2024 + AMRIA 2026) | 134 merged (125 WHO + 126 AMRIA) |
-| Re-audited product-scoped BSI links (excluding API-only unresolved rows) | 24 verified links across 3 matched sites |
-| US EPA ECHO matched / compliance-flagged factories (NAICS 325411 & 325412) | 78 matched / 25 flagged (`8,497` NPDES DMR rows reviewed) |
-| Products with route-safe, more-documented AB-rated options | 1,099 |
-| Factories in documented peer-reviewed hotspot regions | 18 |
+| US product codes (NDCs) traced | 39,008 |
+| Product–factory links | 47,709 (47,705 ProPublica rows and 4 added from labels) |
+| Factories | 962 (912 with a current FDA registration) |
+| Searchable products | 3,782 (3,018 antibiotics) |
+| DailyMed label sets read | 1,054, covering 1,371 NDCs |
+| Antibiotics with a label read | 1,338 of 3,018 (44.3%) |
+| Ingredient maker named in ProPublica's data | 1,065 links, 891 NDCs, 33 indexed antibiotics |
+| BSI certificates held | 11, at 4 sites |
+| Product links that earn certificate credit | 56 (32 at Qilu Antibiotics, 24 at Sandoz) |
+| US factories matched to EPA records | 78, of which 25 are flagged |
+| EPA discharge report rows reviewed | 8,497, from 6 of the 25 flagged sites |
+| Discharge targets (PNECs) | 134 (125 WHO, 126 AMRIA) |
+| Products with a more-documented AB-rated option | 1,099 |
+| Factories in a published study region | 18 |
 
-## Quick Start
+## Quick start
+
+Needs Python 3.9 or later and Node 22 or later.
 
 ```bash
 # Run the web app
 cd web && npm install && npm run dev
 
-# Rebuild datasets from live public sources (Python 3 stdlib only)
+# Rebuild the data (standard library only). Add --refresh for new downloads.
 python3 pipeline/build_data.py
-# Or force fresh upstream downloads:
-python3 pipeline/build_data.py --refresh
 
-# Run all verification suites in one command (53 Python + 228 Web tests + typecheck + next build)
+# Run every check
 ./scripts/verify_all.sh
 ```
 
-## Limits & Attribution Rules
+### What `verify_all.sh` checks
 
-- **Absence of evidence is not proof of pollution:** `"Undisclosed"` means no public wastewater disclosure or verified certificate was found, not that a facility is polluting. More-documented AB-rated options reflect stronger public documentation—not proof of lower emissions and not a clinical switching recommendation.
-- **Label declarations ≠ lot genealogy:** DailyMed SPL XML lists establishments declared for a product; it does not prove which site produced a specific bottle or lot, and under `21 CFR 207.77` registration/listing is not FDA approval.
-- **EPA NPDES permits rarely monitor antibiotics:** Even when a facility shows zero numeric exceedances on conventional parameters (e.g., TSS/BOD), antibiotic effluent compliance remains unknown unless API-specific monitoring is provided. Permits with zero retrieved DMR rows display as unknown, not zero.
-- **BSI/AMRIA certification ≠ WHO Good or Stringent:** Per WHO 2024 Box 5, AMRIA Standard certification uses dilution, treatment, and analytical rules that differ from WHO's Good and Stringent tiers. API-stage certificates (`KM 787696`) with unresolved `api_identity` are shown as partial context rather than top-tier certification.
-- **Data licensing:** FDA, EPA ECHO, and DailyMed sources are US government public data. Upstream NDC-to-FEI links from ProPublica (`propublica/rx-inspector-data`) are **CC BY-NC 4.0 (noncommercial)**, and WHO's Sept 2024 guidance / Annex 1 PNEC table is **CC BY-NC-SA 3.0 IGO**. Verify licensing before commercial redistribution.
-- **Continuity of supply & clinical safety:** Never stop, skip, or change a prescribed medication without consulting a clinician or pharmacist. For sole-source or shortage antibiotics, escalate evidence requests at contract renewal without disrupting supply.
+| Step | What it does |
+|---|---|
+| Unit tests | 65 Python and 296 web tests on 25 December 2026 |
+| Property fuzzers | `tests/fuzz_rxfootprint.py` and `web/tests/fuzz_web.mjs`, each with seeds 42, 1337 and 99999 |
+| Type check and production build | Next.js |
+| Browser journey | `npm run test:journey` drives headless Chrome through the production build: 14 steps, 7 each at 1280×900 and 390×844 |
 
-## Project Structure
+- The journey **skips** if Chrome is not installed. Run `npm run test:journey -- --require-browser` to make that a failure.
+- Two of the 14 steps test the expiry warning. They run only while a certificate is near or past its end date.
+- Lint is skipped if Ruff is not installed.
+- GitHub CI runs the unit tests, lint, type check and build. It does not run the fuzzers or the journey.
 
-- [SPEC.md](SPEC.md) — v3 evidence-chain architecture and JSON contracts
-- [pipeline/](pipeline/) — Python stdlib ETL (`build_data.py`, `sources.py`, `spl.py`, `reference_data.py`, `who_rules.py`)
-- [tests/](tests/) — `test_pipeline.py`, `test_spl.py`, `test_who_rules.py`, and frozen offline fixtures (`tests/fixtures/`, 53 tests)
-- [web/](web/) — Next.js App Router TypeScript/Tailwind web app (228 Vitest tests)
-- `web/public/data/` — Prebuilt normalized static JSON bundles (`search_index.json`, `spl_evidence.json`, `factories.json`, `companies.json`, `hotspots.json`, `pnec_table.json`, `meta.json`, `sample_formulary.csv`)
-- [docs/](docs/) — [Practitioner Validation Protocol](docs/practitioner-validation-protocol.md), [Outreach Playbook](docs/outreach-playbook.md), and [Methodology & Citations](docs/methodology-and-citations.md)
-- [.github/workflows/](.github/workflows/) — CI (`ci.yml`) and quarterly auto-PR data refresh (`refresh-data.yml`)
-- [vercel.json](vercel.json) & [scripts/verify_all.sh](scripts/verify_all.sh) — Deployment config and one-command full verification
+What the fuzzers first broke, and what changed, is in the [break report](docs/break-report.md).
+
+### Build without the noncommercial sources
+
+```bash
+python3 pipeline/build_data.py --fda-only --out <DIR>
+```
+
+This writes a separate dataset from FDA, DailyMed and EPA inputs, with no ProPublica rows and no WHO, AMRIA or BSI data. The 25 December build holds 847 antibiotic NDCs, 1,229 links and 138 sites. The count depends on which labels are in your cache. It is meant for commercial reuse but is not legal clearance.
+
+**Do not send supplier letters generated from this dataset.** The web app does not recognize this mode yet, and would report missing certificates and targets as "not found." See the [methodology](docs/methodology-and-citations.md#licensing).
+
+## Limits
+
+- **No external practitioner has tested this yet.** The [test protocol](docs/practitioner-validation-protocol.md) is written, and no one has completed it.
+- **Missing evidence is not evidence of pollution.** "Undisclosed" means we found no public disclosure or certificate. A "more-documented" option has more public paperwork, not proven lower emissions.
+- **A label is not a batch record.** It lists the sites declared for a product, not the one that made your bottle. Listing is not FDA approval (21 CFR 207.77).
+- **More than half of the antibiotic labels are unread.** For those 1,680 products, the label may name a site we do not show.
+- **EPA permits here do not cover antibiotics.** Zero exceedances is not a clean result. Where no reports were returned, the result is unknown.
+- **Certification is not WHO compliance.** BSI certifies the AMRIA standard. WHO's Good and Stringent levels go further (WHO 2024, Box 5). Our certificate list is incomplete.
+- **The register does not verify documents.** It checks that a reference looks like a file name, number or link. A person must open it.
+- **Never stop, skip or change a prescribed medicine without a clinician or pharmacist.** Finding no option does not prove a drug is sole source.
+
+## Licensing
+
+The main dataset is for **noncommercial use**. ProPublica's [`rx-inspector-data`](https://github.com/propublica/rx-inspector-data) is CC BY-NC 4.0, and WHO's 2024 guidance, including its PNEC table, is CC BY-NC-SA 3.0 IGO. FDA and EPA data are generally public domain, though label text may carry separate rights. BSI, AMRIA and Access to Medicine Foundation material is under their own terms.
+
+## Project structure
+
+- [pipeline/](pipeline/): Python data build, with [build and join rules](pipeline/README.md)
+- [tests/](tests/): Python tests, offline fixtures and the pipeline fuzzer
+- [web/](web/): Next.js app, with unit tests in `src/lib/__tests__/` and the fuzzer and browser journey in `tests/`
+- `web/public/data/`: the prebuilt dataset
+- [docs/](docs/): [methodology and sources](docs/methodology-and-citations.md), [practitioner test protocol](docs/practitioner-validation-protocol.md), [outreach playbook](docs/outreach-playbook.md) and [break report](docs/break-report.md)
+- [SPEC.md](SPEC.md): version 3 design and data contracts. It predates the expiry fields and the `--fda-only` build
+- [.github/workflows/](.github/workflows/): CI, and a quarterly data refresh that opens a pull request
