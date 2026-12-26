@@ -111,7 +111,7 @@ describe("verdict", () => {
     for (const d of drugs) {
       const rows = evidenceMatrix(d, factories, { spl });
       const v = evidenceVerdict(d, rows, spl);
-      expect(v.headline).toBe(`${rows.filter((r) => r.status === "documented").length} of ${rows.length} evidence items documented`);
+      expect(v.headline).toBe(`${rows.filter((r) => r.status === "documented").length} of ${rows.length} evidence questions answered by public records`);
       const status = (key: string) => rows.find((r) => r.key === key)!.status;
       expect(v.points.includes("API maker undisclosed")).toBe(status("api_identity") === "unresolved" && !d.factories.some(declaresApi));
       expect(v.points.some((p) => /declares finished-dose site|Finished-dose site documented/.test(p))).toBe(status("fdf_identity") === "documented");
@@ -120,8 +120,8 @@ describe("verdict", () => {
 
   it("reads as one sentence, and counts only what this build checked", () => {
     const qilu = drugs.find((d) => d.ndc === "67184-1007")!;
-    expect(evidenceVerdict(qilu, evidenceMatrix(qilu, factories, { spl }), spl).text).toMatch(/^\d of 5 evidence items documented — Label declares finished-dose site; API maker undisclosed/);
-    expect(evidenceVerdict(qilu, evidenceMatrix(qilu, factories, { spl, buildMode: "fda_only" }), spl).headline).toMatch(/of 3 evidence items/);
+    expect(evidenceVerdict(qilu, evidenceMatrix(qilu, factories, { spl }), spl).text).toMatch(/^\d of 5 evidence questions answered by public records — Label declares finished-dose site; API maker undisclosed/);
+    expect(evidenceVerdict(qilu, evidenceMatrix(qilu, factories, { spl, buildMode: "fda_only" }), spl).headline).toMatch(/of 3 evidence questions/);
   });
 });
 

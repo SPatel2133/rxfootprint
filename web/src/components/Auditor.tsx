@@ -2,7 +2,7 @@
 
 import { Check, ChevronDown, Copy, Download, FileUp, Lock, RotateCw } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DOCUMENTATION_NOTE, hasOrders, OPTIONS_NOT_COMPARED, optionsLabel, PRESERVE_SUPPLY, type EquivalenceIndex } from "@/lib/alternatives";
+import { DOCUMENTATION_NOTE, hasOrders, OPTIONS_NOT_COMPARED, type EquivalenceIndex } from "@/lib/alternatives";
 import { buildExecutiveBrief } from "@/lib/brief";
 import { CsvError } from "@/lib/csv";
 import { isFdaOnly, type Mode } from "@/lib/buildMode";
@@ -20,7 +20,7 @@ import { letterCoverage, openQuestionSuppliers, type GroupBy } from "@/lib/lette
 import { leaveDrawerEntry, onDrawerEntry, pushDrawerEntry } from "@/lib/drawerHistory";
 import { outsideBsiScope } from "@/lib/tiers";
 import type { Drug, FactoryMap, Meta, SplMap } from "@/lib/types";
-import { ColumnMapping } from "./ColumnMapping";
+import { ColumnMapping, FilterChip, KpiTile } from "./ColumnMapping";
 import { AlternativeList, DrugDrawer } from "./DrugDrawer";
 import { EpaRecord } from "./EpaRecord";
 import { ChangeChecks, EvidenceMatrix, ExpiryNotice, MixedNotice, MixedTag, OverlapNote, SharedApplicationBadge, SupplySafeguard } from "./Evidence";
@@ -42,10 +42,44 @@ interface Input {
   count: number;
   /** Set once the reader corrects a column. */
   columns: ColumnMap | null;
+  /** Counts the audits, so what the reader opened or closed for one list does not carry over to the next. */
+  run: number;
 }
 
-/** Share of matched lines, with the share of all uploaded lines and of volume beside it, each naming what it is a share of. */
-export function Metrics({ s, epaFlagged, elsewhere = 0, buildMode, volume, volumeOf }: {
+const TILE_LABEL: Record<Metric, string> = {
+  certified: "BSI AMR Certified",
+  disclosed: "Company Disclosed",
+  undisclosed: "Undisclosed",
+  flagged: "EPA / regulatory flag",
+  hotspot: "Hotspot-linked",
+  option: "Equivalent with more public evidence",
+};
+const TILES = Object.keys(TILE_LABEL) as Metric[];
+
+/** Which lines the list shows: all, those of one main status, the unmatched, or the ones a summary tile counts. */
+export type LineFilter = RowTier | "all" | "none" | `tile:${Metric}`;
+
+/** Counts a line as one, so the share-of-volume rules also say which lines a tile stands for and the two cannot disagree. */
+const ONE_LINE: FormularyVolume = { basis: "units", of: () => 1, lines: 1, total: 1 };
+
+export function filterLines(rows: AuditRow[], filter: LineFilter, factories: FactoryMap | null): AuditRow[] {
+  if (filter === "all") return rows;
+  if (filter === "none") return rows.filter((r) => r.tier === null);
+  const tile = TILES.find((m) => filter === `tile:${m}`);
+  return rows.filter((r) => (tile ? metricVolume([r], ONE_LINE, factories)[tile] > 0 : r.tier === filter));
+}
+
+const tileCounts = (s: AuditSummary, epaFlagged: number): Record<Metric, number> => ({
+  certified: s.counts.bsi_certified,
+  disclosed: s.counts.company_disclosed,
+  undisclosed: s.counts.undisclosed + s.counts.hotspot_undisclosed,
+  flagged: epaFlagged,
+  hotspot: s.hotspot,
+  option: s.withAlternative,
+});
+
+/** Lines first, then their share of matched lines, of all uploaded lines and of volume, each naming what it is a share of. */
+export function Metrics({ s, epaFlagged, elsewhere = 0, buildMode, volume, volumeOf, filter = "all", onFilter }: {
   s: AuditSummary;
   /** Undisclosed lines whose linked site holds BSI certificates, for other products or stages. */
   elsewhere?: number;
@@ -54,50 +88,61 @@ export function Metrics({ s, epaFlagged, elsewhere = 0, buildMode, volume, volum
   buildMode?: Mode;
   volume?: FormularyVolume | null;
   volumeOf?: Record<Metric, number> | null;
+  filter?: LineFilter;
+  /** Makes each tile a button that shows its lines, or all of them again. */
+  onFilter?: (f: LineFilter) => void;
 }) {
-  const undisclosed = s.counts.undisclosed + s.counts.hotspot_undisclosed;
-  const absent = "source not in this build";
-  /** Null where the build never loaded the source. A 0% there would read as a finding. */
-  const items: [string, number | null, string, Metric?][] = isFdaOnly(buildMode) ? [
-    ["EPA compliance flag", epaFlagged, "a linked US site has public ECHO entries that meet our screening threshold", "flagged"],
-    ["BSI AMR certification", null, absent],
-    ["Company disclosure", null, absent],
-    ["Hotspot region", null, absent],
-    ["More-documented options", null, absent],
-  ] : [
-    ["BSI AMR Certified", s.counts.bsi_certified, "linked to a certified site", "certified"],
-    ["Company Disclosed", s.counts.company_disclosed, "parent company reports", "disclosed"],
-    ["Undisclosed", undisclosed, elsewhere === 0 ? "no public disclosure found, and not in our reviewed BSI set" : `no public disclosure found. On ${plural(elsewhere, "line")}, a linked site holds reviewed BSI certificate(s) for other products or stages`, "undisclosed"],
-    ["EPA / regulatory flag", epaFlagged, "a linked site has public US EPA ECHO entries that meet our screening threshold, or an Indian regulator’s order", "flagged"],
-    ["Hotspot-linked", s.hotspot, `a linked site is in a hotspot region${s.hotspotPossible > 0 ? `. Possible for ${number(s.hotspotPossible)} more matched by name` : ""}`, "hotspot"],
-    ["More-documented AB/AP-rated option", s.withAlternative, "same drug, form, strength, route and code, under another FDA application", "option"],
-  ];
+  const fdaOnly = isFdaOnly(buildMode);
+  const counts = tileCounts(s, epaFlagged);
+  const notes: Record<Metric, string> = {
+    certified: "linked to a certified site",
+    disclosed: "parent company reports",
+    undisclosed: elsewhere === 0 ? "no public disclosure found, and not in our reviewed BSI set" : `no public disclosure found. On ${plural(elsewhere, "line")}, a linked site holds reviewed BSI certificate(s) for other products or stages`,
+    flagged: fdaOnly ? "a linked US site has public ECHO entries that meet our screening threshold" : "a linked site has public US EPA ECHO entries that meet our screening threshold, or an Indian regulator’s order",
+    hotspot: `a linked site is in a hotspot region${s.hotspotPossible > 0 ? `. Possible for ${number(s.hotspotPossible)} more matched by name` : ""}`,
+    option: "same drug, form, strength, route and code, under another FDA application",
+  };
+  const tile = (m: Metric) => (
+    <KpiTile
+      key={m}
+      label={fdaOnly && m === "flagged" ? "EPA compliance flag" : TILE_LABEL[m]}
+      count={counts[m]}
+      of={s.matched}
+      shares={[
+        `${percent(counts[m], s.matched)} of matched lines${s.unmatched > 0 ? `, ${percent(counts[m], s.total)} of all ${number(s.total)} uploaded` : ""}`,
+        ...(volume && volumeOf ? [`${percent(volumeOf[m], volume.total)} of ${VOLUME_LABEL[volume.basis]}`] : []),
+      ]}
+      note={notes[m]}
+      pressed={filter === `tile:${m}`}
+      onToggle={onFilter && (() => onFilter(filter === `tile:${m}` ? "all" : `tile:${m}`))}
+    />
+  );
   return (
-    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-line bg-line md:grid-cols-3">
-      {items.map(([label, n, note, metric], i) => (
-        <div key={label} className={`flex flex-col bg-surface p-4 ${items.length % 2 === 1 && i === items.length - 1 ? "col-span-2 md:col-span-1" : ""}`}>
-          <dt className="text-sm font-medium">{label}</dt>
-          <dd className={n === null ? "mt-1 text-xl font-semibold text-ink-2" : "mt-1"}>
-            {n === null ? "Not checked" : (
-              <>
-                <span className="text-3xl font-semibold tracking-tight">{percent(n, s.matched)}</span> <span className="text-sm">of matched lines</span>
-              </>
-            )}
-          </dd>
-          {n !== null && volume && volumeOf && metric && (
-            <dd className="text-sm">
-              <span className="font-semibold">{percent(volumeOf[metric], volume.total)}</span> of {VOLUME_LABEL[volume.basis]}
-            </dd>
-          )}
-          <dd className="mt-1 text-[13px] text-ink-2">
-            {n !== null && `${number(n)} of ${number(s.matched)}${s.unmatched > 0 ? ` matched (${percent(n, s.total)} of all ${number(s.total)} uploaded)` : ` ${s.matched === 1 ? "line" : "lines"}`}, `}
-            {note}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div role="group" aria-label={onFilter ? "Summary. Press a figure to list its lines" : "Summary"} className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-line bg-line md:grid-cols-3">
+      {fdaOnly ? (
+        <>
+          {tile("flagged")}
+          {/* This build never loaded these sources. A 0 here would read as a finding. */}
+          {["BSI AMR certification", "Company disclosure", "Hotspot region", "Equivalents with more public evidence"].map((label, i) => (
+            <div key={label} className={`flex flex-col bg-surface p-4 ${i === 3 ? "col-span-2 md:col-span-1" : ""}`}>
+              <span className="text-sm font-medium">{label}</span>
+              <span className="mt-1 text-xl font-semibold text-ink-2">Not checked</span>
+              <span className="mt-1 text-[13px] text-ink-2">source not in this build</span>
+            </div>
+          ))}
+        </>
+      ) : (
+        TILES.map(tile)
+      )}
+    </div>
   );
 }
+
+const NO_CHANGE = "No change suggested; ask at renewal";
+
+/** The words on screen. The CSV report keeps its own, so files from earlier audits still compare. */
+export const supplyText = (r: AuditRow): string | null =>
+  r.supply === "has_option" ? `${plural(r.alternatives.length, "equivalent")} with more public evidence` : r.supply === null || r.supply === "certified_site" ? supplyLabel(r) : NO_CHANGE;
 
 /** Lines with no option, split by why. A comparison that found nothing is not the same as no comparison. */
 export function NoOptionNote({ s }: { s: AuditSummary }) {
@@ -114,7 +159,7 @@ export function NoOptionNote({ s }: { s: AuditSummary }) {
           <span className="font-medium text-ink">Not comparable (missing TE / unlinked): {plural(s.notComparable, "line")}.</span> The FDA record gives no equivalence rating, or one other than the AB and AP codes we compare, so we make no claim.
         </li>
       )}
-      <li>{PRESERVE_SUPPLY}.</li>
+      <li>{NO_CHANGE}.</li>
     </ul>
   );
 }
@@ -142,8 +187,8 @@ const PARTS = [
   { id: "audit-register", label: "Register" },
 ] as const;
 
-/** On a phone the three parts are many screens apart. This stays under the header and jumps between them. */
-function MobileSwitcher() {
+/** The three parts are many screens apart at any width. This stays under the header and jumps between them. */
+function SectionSwitcher() {
   const [current, setCurrent] = useState<string>(PARTS[0].id);
   useEffect(() => {
     const read = () => {
@@ -155,21 +200,27 @@ function MobileSwitcher() {
     return () => window.removeEventListener("scroll", read);
   }, []);
   const go = (id: string) => {
-    const el = document.getElementById(id);
+    // With no supplier to write to there is no register. The letters section says why.
+    const el = document.getElementById(id) ?? document.getElementById("audit-letters");
     if (el instanceof HTMLDetailsElement) el.open = true;
     // The register draws its content once open, and until then the page may be too short to scroll to it.
-    requestAnimationFrame(() => requestAnimationFrame(() => el?.scrollIntoView({ block: "start" })));
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        el?.scrollIntoView({ block: "start" });
+        el?.querySelector<HTMLElement>("h2, summary")?.focus({ preventScroll: true });
+      }),
+    );
   };
   return (
-    <nav aria-label="Audit sections" className="sticky top-[89px] z-20 -mx-4 mt-6 border-y border-line bg-surface px-4 py-1.5 md:hidden">
-      <div className="grid grid-cols-3 gap-1">
+    <nav aria-label="Audit sections" className="sticky top-[89px] z-20 -mx-4 mt-6 border-y border-line bg-canvas/95 px-4 py-1.5 backdrop-blur sm:top-14 sm:-mx-6 sm:px-6">
+      <div className="grid grid-cols-3 gap-1 sm:max-w-md">
         {PARTS.map(({ id, label }) => (
           <button
             key={id}
             type="button"
             aria-current={current === id || undefined}
             onClick={() => go(id)}
-            className="min-h-10 rounded-md text-sm font-medium text-ink-2 aria-[current=true]:bg-ink aria-[current=true]:text-white"
+            className="min-h-10 rounded-md text-sm font-medium text-ink-2 hover:text-ink aria-[current=true]:bg-ink aria-[current=true]:text-white"
           >
             {label}
           </button>
@@ -206,7 +257,7 @@ const AuditLine = memo(function AuditLine({ row, factories, spl, meta, equivalen
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(!open)}
-        className="grid w-full items-start gap-x-4 gap-y-2 px-4 py-3.5 text-left hover:bg-canvas focus-visible:-outline-offset-2 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_218px_120px_16px] md:items-center"
+        className="grid w-full items-start gap-x-4 gap-y-2 px-4 py-3.5 text-left hover:bg-canvas focus-visible:-outline-offset-2 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_218px_140px_16px] md:items-center"
       >
         <span className="min-w-0">
           <span className="block font-semibold first-letter:uppercase">{d?.generic_name ?? row.name ?? row.ndc}</span>
@@ -267,7 +318,7 @@ const AuditLine = memo(function AuditLine({ row, factories, spl, meta, equivalen
             </span>
           )}
         </span>
-        <span className="text-sm text-ink-2">{supplyLabel(row)}</span>
+        <span className="text-sm text-ink-2">{supplyText(row)}</span>
         <ChevronDown className={`hidden size-4 text-ink-2 transition-transform md:block ${open ? "rotate-180" : ""}`} aria-hidden="true" />
       </button>
       {open && (
@@ -301,7 +352,7 @@ const AuditLine = memo(function AuditLine({ row, factories, spl, meta, equivalen
               ))}
               {row.alternatives.length > 0 ? (
                 <div>
-                  <h4 className="text-sm font-semibold">{optionsLabel(d)}</h4>
+                  <h4 className="text-sm font-semibold">{row.alternatives.length === 1 ? "Equivalent" : "Equivalents"} with more public evidence</h4>
                   <p className="mt-1 mb-2 text-sm text-ink-2">
                     Same drug, form, strength, route and equivalence code, under a different FDA application, linked only to more fully documented sites. {DOCUMENTATION_NOTE}
                   </p>
@@ -387,12 +438,13 @@ export function Auditor() {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [tier, setTier] = useState<RowTier | "all" | "none">("all");
+  const [filter, setFilter] = useState<LineFilter>("all");
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState<Drug | null>(null);
   const [groupBy, setGroupBy] = useState<GroupBy>("labeler");
   const fileRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLHeadingElement>(null);
+  const linesRef = useRef<HTMLHeadingElement>(null);
 
   const read = useMemo(() => (input && drugs ? readFormulary(input.text, indexesFor(drugs), input.columns) : null), [input, drugs]);
   const rows = useMemo(() => (read && drugs ? auditFormulary(read.lines, indexesFor(drugs, factoryMap)) : null), [read, drugs, factoryMap]);
@@ -422,10 +474,18 @@ export function Auditor() {
         : "",
     [rows, summary, pnecTable, meta, factoryMap, companies],
   );
-  const shown = useMemo(
-    () => (rows ?? []).filter((r) => tier === "all" || (tier === "none" ? r.tier === null : r.tier === tier)),
-    [rows, tier],
-  );
+  const shown = useMemo(() => filterLines(rows ?? [], filter, factoryMap), [rows, filter, factoryMap]);
+  const byTile = summary && tileCounts(summary, epaFlagged);
+
+  const showLines = (f: LineFilter) => {
+    setFilter(f);
+    setLimit(PAGE);
+  };
+  /** From a tile, the list may start below the screen. Bring it up, so the press visibly does something. */
+  const showTile = (f: LineFilter) => {
+    showLines(f);
+    if (f !== "all" && (linesRef.current?.getBoundingClientRect().bottom ?? 0) > window.innerHeight - 120) requestAnimationFrame(() => linesRef.current?.scrollIntoView({ block: "start" }));
+  };
 
   // Leaving this page drops the list, so Back must close the drawer first. The drug never goes into the address.
   const openDrug = useCallback((d: Drug) => {
@@ -451,9 +511,8 @@ export function Auditor() {
     if (count === 0) return setProblem("That list has no rows with an NDC or drug name. Add at least one and run it again.");
     if (count > MAX_LINES) return setProblem(`That list has ${number(count)} rows. Split it into files of ${number(MAX_LINES)} or fewer.`);
     setProblem(null);
-    setTier("all");
-    setLimit(PAGE);
-    setInput({ text: content, from, count, columns: null });
+    showLines("all");
+    setInput((last) => ({ text: content, from, count, columns: null, run: (last?.run ?? 0) + 1 }));
     requestAnimationFrame(() => {
       resultsRef.current?.focus({ preventScroll: true });
       resultsRef.current?.scrollIntoView({ block: "start" });
@@ -574,7 +633,7 @@ export function Auditor() {
 
       {rows && summary && input && read && (
         <>
-          <MobileSwitcher />
+          <SectionSwitcher />
           <section id="audit-results" className="mt-10 scroll-mt-10 md:scroll-mt-4">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
@@ -606,6 +665,7 @@ export function Auditor() {
             </div>
 
             <ColumnMapping
+              key={input.run}
               layout={read.layout}
               inDoubt={columnsInDoubt(read.layout, summary.matched, summary.total)}
               matched={summary.matched}
@@ -642,7 +702,7 @@ export function Auditor() {
                   </p>
                 )}
                 <div className="mt-5">
-                  <Metrics s={summary} epaFlagged={epaFlagged} elsewhere={elsewhere} buildMode={meta?.build_mode} volume={volume} volumeOf={volumeOf} />
+                  <Metrics s={summary} epaFlagged={epaFlagged} elsewhere={elsewhere} buildMode={meta?.build_mode} volume={volume} volumeOf={volumeOf} filter={filter} onFilter={showTile} />
                 </div>
                 <div className="mt-4 max-w-[80ch] space-y-1.5 text-sm text-ink-2">
                   <p>{fdaOnly ? OPTIONS_NOT_COMPARED : DOCUMENTATION_NOTE}</p>
@@ -668,7 +728,7 @@ export function Auditor() {
                   <Term id="bsi-set">reviewed BSI set</Term>.
                 </p>
                 <div className="mt-6">
-                  <p className="mb-2 text-sm font-medium">Each matched line once, by its headline tier (% of matched lines)</p>
+                  <p className="mb-2 text-sm font-medium">Each line’s main status; lines can also carry flags</p>
                   <TierBar counts={summary.counts} label="Formulary lines by accountability tier" />
                   {!fdaOnly && summary.counts.undisclosed > 0 && summary.counts.hotspot_undisclosed > 0 && (
                     <p className="mt-2 text-[13px] text-ink-2">
@@ -681,28 +741,45 @@ export function Auditor() {
             )}
 
             <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-lg font-semibold">Line by line</h3>
-              <label className="flex items-center gap-2 text-sm">
+              <h3 ref={linesRef} tabIndex={-1} className="scroll-mt-10 text-lg font-semibold outline-none md:scroll-mt-4">
+                Line by line
+              </h3>
+              <FilterChip
+                active={filter !== "all"}
+                count={shown.length}
+                onClear={() => {
+                  showLines("all");
+                  linesRef.current?.focus({ preventScroll: true }); // the button that had focus is about to go
+                }}
+              />
+              <label className="flex max-w-full items-center gap-2 text-sm sm:ml-auto">
                 Show
                 <select
-                  className="field w-auto"
-                  value={tier}
-                  onChange={(e) => {
-                    setTier(e.target.value as typeof tier);
-                    setLimit(PAGE);
-                  }}
+                  className="field w-auto min-w-0"
+                  value={filter}
+                  onChange={(e) => showLines(e.target.value as LineFilter)}
                 >
                   <option value="all">All lines ({rows.length})</option>
-                  {ROW_TIERS.filter((t) => summary.counts[t] > 0).map((t) => (
-                    <option key={t} value={t}>
-                      {rowTierLabel(t, meta?.build_mode)} ({summary.counts[t]})
-                    </option>
-                  ))}
+                  <optgroup label="Main status">
+                    {ROW_TIERS.filter((t) => summary.counts[t] > 0 || filter === t).map((t) => (
+                      <option key={t} value={t}>
+                        {rowTierLabel(t, meta?.build_mode)} ({summary.counts[t]})
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Summary figures">
+                    {TILES.filter((m) => (byTile![m] > 0 && (!fdaOnly || m === "flagged")) || filter === `tile:${m}`).map((m) => (
+                      <option key={m} value={`tile:${m}`}>
+                        {TILE_LABEL[m]} ({byTile![m]})
+                      </option>
+                    ))}
+                  </optgroup>
                   {summary.unmatched > 0 && <option value="none">Not matched ({summary.unmatched})</option>}
                 </select>
               </label>
             </div>
-            <ul className="card mt-3 divide-y divide-line overflow-hidden">
+            {shown.length === 0 && <p className="card mt-3 p-5 text-sm text-ink-2">No line fits this filter.</p>}
+            <ul className={`card mt-3 divide-y divide-line overflow-hidden ${shown.length === 0 ? "hidden" : ""}`}>
               {shown.slice(0, limit).map((r) => (
                 <AuditLine key={r.line} row={r} factories={factoryMap} spl={spl} meta={meta} equivalents={indexesFor(drugs!, factoryMap).equivalents} asOf={asOf} onOpen={openDrug} />
               ))}
@@ -729,7 +806,7 @@ export function Auditor() {
             <LetterPanel suppliers={suppliers} asOf={asOf} buildMode={meta.build_mode} basis={volume?.basis ?? null} groupBy={groupBy} onGroupBy={setGroupBy} coverage={coverage} mixedUnits={units.length > 0} />
           ) : (
             factories.state.status !== "error" && metaData.state.status !== "error" && (
-              <p role="status" className="mt-14 text-ink-2">
+              <p id="audit-letters" role="status" className="mt-14 scroll-mt-10 text-ink-2 md:scroll-mt-4">
                 Preparing supplier letters…
               </p>
             )

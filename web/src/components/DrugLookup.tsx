@@ -1,16 +1,17 @@
 "use client";
 
 import { ArrowRight, ChevronRight, Search, X } from "lucide-react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { isFdaOnly } from "@/lib/buildMode";
+import { canadianDinIn } from "@/lib/canada/din";
 import { dataOf, useBuildMode, useDataset } from "@/lib/data";
 import { leaveDrawerEntry, pushDrawerEntry, replaceUrl } from "@/lib/drawerHistory";
 import { number, place, plural, siteName } from "@/lib/format";
 import { indexesFor } from "@/lib/indexes";
 import { ndcKeys } from "@/lib/ndc";
 import { FILTERS, filtersFor, matchesFilter, searchDrugs, suggestQueries, type Filter } from "@/lib/search";
-import { pnecRow } from "@/lib/pnec";
 import { outsideBsiScope } from "@/lib/tiers";
 import type { Drug, FactoryMap, Tier } from "@/lib/types";
 import { DrugDrawer } from "./DrugDrawer";
@@ -22,35 +23,24 @@ import { LoadError, ScopeNote, Skeleton, SkeletonRows, TierBadge, TierBar } from
 
 const QUICK = ["Amoxicillin 500 mg", "Augmentin", "Ciprofloxacin", "Ceftriaxone 1 g", "Metformin"];
 const PAGE = 25;
-const COLUMNS = "md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_16px_minmax(0,1.25fr)_auto_122px_16px]";
+const COLUMNS = "md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_16px_minmax(0,1.25fr)_auto_16px]";
+/** With more labelers than this, a name and a strength do not say which bottle the reader holds. */
+const MANY_LABELERS = 5;
+const LABELER_CHIPS = 8;
 const NO_DRUGS: Drug[] = [];
 
-export function PnecCell({ drug, notLoaded }: { drug: Drug; notLoaded: boolean }) {
-  if (!drug.is_antibiotic) {
-    return (
-      <span className="hidden text-ink-2 md:inline" aria-label="Not an antibiotic">
-        –
-      </span>
-    );
-  }
-  const p = pnecRow(drug);
-  const lines = ([["WHO res", p.whoRes], ["WHO eco", p.whoEco], ["AMRIA", p.amria]] as const).filter(([, n]) => n !== null);
-  return (
-    <span className="block">
-      <span className="text-ink-2 md:hidden">PNEC targets, ng/L</span>
-      {lines.length === 0 && <span className="block text-ink-2">{notLoaded ? "Not in this build" : "Not listed"}</span>}
-      {lines.map(([label, n]) => (
-        <span key={label} className="flex max-w-40 justify-between gap-3">
-          <span className="text-ink-2">{label}</span>
-          <span className={n === p.strictest ? "font-semibold" : ""}>{number(n!)}</span>
-        </span>
-      ))}
-      {p.note && <span className="block font-medium text-amber-900">{p.note}</span>}
-    </span>
-  );
+/** What each filter is called on this page. Exports keep the terms in FILTERS. */
+const filterLabel = (f: { id: Filter; label: string }) => (f.id === "alternative" ? "Equivalent with more public evidence" : f.label);
+
+/** Companies behind a list of products, those with the most products first. */
+export function topLabelers(drugs: Drug[], max = LABELER_CHIPS): { labeler: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const d of drugs) counts.set(d.labeler, (counts.get(d.labeler) ?? 0) + 1);
+  return [...counts].map(([labeler, count]) => ({ labeler, count })).sort((a, b) => b.count - a.count || a.labeler.localeCompare(b.labeler)).slice(0, max);
 }
 
-function ResultRow({ drug: d, factories, fdaOnly, onOpen }: { drug: Drug; factories: FactoryMap | null; fdaOnly: boolean; onOpen: () => void }) {
+/** No discharge target here: beside a factory's name it reads as a measurement from that factory. The drawer explains it. */
+export function ResultRow({ drug: d, factories, onOpen }: { drug: Drug; factories: FactoryMap | null; onOpen: () => void }) {
   const site = d.factories[0];
   const more = d.factories.length - 1;
   return (
@@ -92,14 +82,18 @@ function ResultRow({ drug: d, factories, fdaOnly, onOpen }: { drug: Drug; factor
           <ScopeNote outside={outsideBsiScope(d, factories)} />
           <MixedTag drug={d} />
         </span>
-        <span className="text-[13px]">
-          <PnecCell drug={d} notLoaded={fdaOnly} />
-        </span>
         <ChevronRight className="hidden size-4 text-ink-2 md:block" aria-hidden="true" />
       </button>
     </li>
   );
 }
+
+/** Named by what the reader came to do, never by who they are. */
+const TASKS = [
+  { href: "/audit", label: "Check a hospital list" },
+  { href: "/canada", label: "Look up a Canadian drug (DIN)" },
+  { href: "/hotspots#methodology", label: "How we know" },
+];
 
 const filterFrom = (p: { get(name: string): string | null }): Filter => FILTERS.find((f) => f.id === p.get("filter"))?.id ?? "all";
 
@@ -120,6 +114,8 @@ export function DrugLookup() {
   const filter = filters.some((f) => f.id === chosenFilter) ? chosenFilter : "all";
   const [openNdc, setOpenNdc] = useState(() => params.get("ndc"));
   const [limit, setLimit] = useState(PAGE);
+  const [pickedLabeler, setLabeler] = useState<string | null>(null);
+  const searching = query.trim().length > 0;
   const deferredQuery = useDeferredValue(query);
 
   const address = useCallback((ndc: string | null) => {
@@ -148,10 +144,18 @@ export function DrugLookup() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  const results = useMemo(() => {
-    const ix = indexesFor(drugs, factories);
-    return searchDrugs(ix.search, deferredQuery).filter((d) => matchesFilter(d, filter, (x) => ix.withAlternative.has(x.ndc)));
-  }, [drugs, factories, deferredQuery, filter]);
+  const hits = useMemo(() => searchDrugs(indexesFor(drugs, factories).search, deferredQuery), [drugs, factories, deferredQuery]);
+  const found = useMemo(() => {
+    const { withAlternative } = indexesFor(drugs, factories);
+    return hits.filter((d) => matchesFilter(d, filter, (x) => withAlternative.has(x.ndc)));
+  }, [drugs, factories, hits, filter]);
+  // A company picked for one search means nothing in the next, unless that one finds it too.
+  const labeler = pickedLabeler !== null && deferredQuery.trim() && found.some((d) => d.labeler === pickedLabeler) ? pickedLabeler : null;
+  const results = useMemo(() => (labeler === null ? found : found.filter((d) => d.labeler === labeler)), [found, labeler]);
+  const askLabeler = useMemo(() => deferredQuery.trim().length > 0 && new Set(found.map((d) => d.labeler)).size > MANY_LABELERS, [found, deferredQuery]);
+  const labelers = useMemo(() => (askLabeler ? topLabelers(found) : []), [askLabeler, found]);
+  // Judged before any filter, so a filter that empties the list never sends a US product to Canada.
+  const din = state.status === "ready" && hits.length === 0 ? canadianDinIn(deferredQuery) : null;
 
   const suggestions = useMemo(() => (results.length === 0 ? suggestQueries(indexesFor(drugs).search, deferredQuery) : []), [results, drugs, deferredQuery]);
   const unlinked = useMemo(() => results.filter((d) => d.factories.length === 0).length, [results]);
@@ -177,6 +181,7 @@ export function DrugLookup() {
     [drugs, openNdc],
   );
 
+  const filterText = filterLabel(FILTERS.find((f) => f.id === filter)!);
   const missingNdc = state.status === "ready" && openNdc && !openDrug ? openNdc : null;
 
   const open = (ndc: string) => {
@@ -189,13 +194,15 @@ export function DrugLookup() {
 
   const search = (q: string) => {
     setQuery(q);
+    setLabeler(null);
     setLimit(PAGE);
   };
 
   return (
-    <>
+    // The heading above reads data-searching, and shrinks on a phone so the first result stays on the screen.
+    <div data-searching={searching || undefined}>
       <div className="border-b border-line bg-surface">
-        <div className="shell pt-5 pb-5">
+        <div className={`shell ${searching ? "pt-3 pb-1 sm:pt-5 sm:pb-3" : "pt-5 pb-5"}`}>
           <form role="search" className="relative" onSubmit={(e) => e.preventDefault()}>
             <label htmlFor="q" className="sr-only">
               Search by drug name, brand, strength, form, NDC, labeler or factory
@@ -218,21 +225,34 @@ export function DrugLookup() {
             )}
           </form>
 
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-sm text-ink-2">Try</span>
-            {QUICK.map((q) => (
-              <button key={q} type="button" className="chip" aria-pressed={query.trim().toLowerCase() === q.toLowerCase()} onClick={() => search(q)}>
-                {q}
-              </button>
-            ))}
-          </div>
+          {!searching && (
+            <>
+              <nav aria-label="Other tasks" className="mt-2">
+                <ul className="flex flex-wrap gap-x-5 text-sm font-medium">
+                  {TASKS.map((t) => (
+                    <li key={t.href}>
+                      <Link href={t.href} className="link inline-flex min-h-9 items-center">
+                        {t.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="text-sm text-ink-2">Try</span>
+                {QUICK.map((q) => (
+                  <button key={q} type="button" className="chip" onClick={() => search(q)}>
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           <NdcHelpToggle onExample={search} />
-          {/* Out of the way once there is something to search for, or a phone would show no results. */}
-          {!query.trim() && <FindingsStrip drugs={dataOf(state)} failed={state.status === "error"} />}
         </div>
       </div>
 
-      <section aria-label="Results" className="shell min-h-[1100px] pt-5">
+      <section aria-label="Results" className={`shell min-h-[1100px] ${searching ? "pt-3 sm:pt-5" : "pt-5"}`}>
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <div role="group" aria-label="Filter results" className="flex gap-2 py-0.5 sm:flex-wrap">
             {filters.map((f) => (
@@ -246,11 +266,43 @@ export function DrugLookup() {
                   setLimit(PAGE);
                 }}
               >
-                {f.label}
+                {filterLabel(f)}
               </button>
             ))}
           </div>
         </div>
+
+        {(askLabeler || labeler !== null) && (
+          <div className="mt-3">
+            <p id="labeler-prompt" className="text-sm font-medium">
+              Which company is on your label?
+            </p>
+            <div className="-mx-4 mt-1 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+              <div role="group" aria-labelledby="labeler-prompt" className="flex items-center gap-2 py-0.5 sm:flex-wrap">
+                {labeler !== null && (
+                  <button type="button" className="chip gap-1.5" onClick={() => setLabeler(null)}>
+                    <X className="size-3.5" aria-hidden="true" /> All companies
+                  </button>
+                )}
+                {(labeler === null || labelers.some((l) => l.labeler === labeler) ? labelers : [{ labeler, count: results.length }, ...labelers]).map((l) => (
+                  <button
+                    key={l.labeler}
+                    type="button"
+                    className="chip"
+                    aria-pressed={labeler === l.labeler}
+                    onClick={() => {
+                      setLabeler(labeler === l.labeler ? null : l.labeler);
+                      setLimit(PAGE);
+                    }}
+                  >
+                    {l.labeler} ({number(l.count)})
+                  </button>
+                ))}
+                <span className="text-[13px] whitespace-nowrap text-ink-2">Not here? Add its name to your search.</span>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Always in the page, so a screen reader hears each change and not only the first. */}
         <p role="status" aria-live="polite" className="sr-only">
@@ -276,10 +328,19 @@ export function DrugLookup() {
           </div>
         )}
 
-        <div className="mt-5">
+        {din && (
+          <p role="status" className="mt-4 rounded-card border border-line-strong bg-surface p-4">
+            <span className="font-medium">This looks like a Canadian DIN.</span>{" "}
+            <Link href={`/canada?q=${din}`} className="link inline-flex min-h-8 items-center font-medium">
+              Search Canada →
+            </Link>
+          </p>
+        )}
+
+        <div className={searching ? "mt-3" : "mt-5"}>
           {state.status === "loading" && (
             <>
-              {!query.trim() && filter === "all" && <Skeleton className="mb-6 min-h-[27rem] !rounded-card md:min-h-[13.5rem]" />}
+              {!searching && filter === "all" && <Skeleton className="mb-6 min-h-[27rem] !rounded-card md:min-h-[13.5rem]" />}
               <SkeletonRows label="Loading the drug index" />
             </>
           )}
@@ -288,7 +349,7 @@ export function DrugLookup() {
             <div className="card p-6">
               <p className="font-medium">
                 {query.trim() ? `Nothing matches “${query.trim()}”` : "Nothing matches"}
-                {filter !== "all" && ` with the ${FILTERS.find((f) => f.id === filter)?.label.toLowerCase()} filter on`}.
+                {filter !== "all" && ` with the “${filterText}” filter on`}.
               </p>
               {suggestions.length > 0 && (
                 <div className="mt-3">
@@ -327,43 +388,29 @@ export function DrugLookup() {
           )}
           {results.length > 0 && (
             <>
-              {!query.trim() && filter === "all" && <WorkedExample drugs={drugs} onOpen={open} />}
-              <p className="mb-3">
-                <strong className="font-semibold">{plural(results.length, "product")}</strong> from{" "}
-                {plural(summary.labelers, "labeler")}, linked to {plural(summary.sites, "factory", "factories")} in{" "}
-                {plural(summary.countries, "country", "countries")}.
-                {!query.trim() && filter === "all" && !fdaOnly && total !== undefined && total > drugs.length && (
-                  <span className="text-ink-2"> This search covers antibiotics and common generics out of {number(total)} traced products.</span>
-                )}
+              {!searching && filter === "all" && <WorkedExample drugs={drugs} onOpen={open} />}
+              {/* One line on a phone, where the first result has to share the screen with the search box. */}
+              <p className="mb-2 text-[13px] text-ink-2 sm:text-[15px]">
+                <strong className="font-semibold text-ink">{plural(results.length, "product")}</strong> · {plural(summary.labelers, "labeler")}
+                {unlinked > 0 && ` · ${number(unlinked)} with no factory on record`}
               </p>
-              {unlinked > 0 && (
-                <p className="mb-3 text-sm text-ink-2">
-                  {plural(unlinked, "product")} {unlinked === 1 ? "is" : "are"} listed by FDA with no factory on record. Any maker named on the label is shown as unverified.
-                </p>
-              )}
               {factoryData.state.status === "error" && (
                 <div className="mb-4">
                   <LoadError what="the factory records, so BSI certificate scope is not checked" message={factoryData.state.message} onRetry={factoryData.retry} />
                 </div>
               )}
-              <TierBar counts={summary.counts} label="Products by accountability tier" />
-              <p className="mt-3 text-[13px] text-ink-2">
-                New to this? <Term id="api-fdf">API and FDF</Term>, <Term id="fei">FEI</Term>, <Term id="te-codes">Orange Book codes</Term>,{" "}
-                <Term id="pnec">PNEC targets</Term>, <Term id="bsi-set">reviewed BSI set</Term>
-              </p>
-              <div className="card mt-3 overflow-hidden">
+              <div className="card overflow-hidden">
                 <div aria-hidden="true" className={`hidden gap-x-4 border-b border-line bg-canvas px-4 py-2 text-[13px] text-ink-2 md:grid ${COLUMNS}`}>
                   <span>Drug</span>
                   <span>Bottle label</span>
                   <span />
                   <span>Linked factory</span>
                   <span className="w-[218px]">Accountability</span>
-                  <span>PNEC targets, ng/L</span>
                   <span />
                 </div>
                 <ul className="divide-y divide-line">
                   {results.slice(0, limit).map((d) => (
-                    <ResultRow key={d.ndc} drug={d} factories={factories} fdaOnly={fdaOnly} onOpen={() => open(d.ndc)} />
+                    <ResultRow key={d.ndc} drug={d} factories={factories} onOpen={() => open(d.ndc)} />
                   ))}
                 </ul>
               </div>
@@ -377,12 +424,25 @@ export function DrugLookup() {
                   </span>
                 </div>
               )}
+              <div className="mt-6">
+                <TierBar counts={summary.counts} label="Products by accountability tier" />
+                <p className="mt-3 text-[13px] text-ink-2">
+                  These products link to {plural(summary.sites, "factory", "factories")} in {plural(summary.countries, "country", "countries")}.
+                  {unlinked > 0 && " Where FDA lists a product with no factory on record, any maker named on its label is shown as unverified."}
+                  {!searching && filter === "all" && !fdaOnly && total !== undefined && total > drugs.length && ` This search covers antibiotics and common generics out of ${number(total)} traced products.`}
+                </p>
+                <p className="mt-2 text-[13px] text-ink-2">
+                  New to this? <Term id="api-fdf">API and FDF</Term>, <Term id="fei">FEI</Term>, <Term id="te-codes">Orange Book codes</Term>,{" "}
+                  <Term id="pnec">PNEC targets</Term>, <Term id="bsi-set">reviewed BSI set</Term>
+                </p>
+              </div>
             </>
           )}
+          {!searching && filter === "all" && <FindingsStrip drugs={dataOf(state)} />}
         </div>
       </section>
 
       <DrugDrawer drug={openDrug} drugs={drugs} onSelect={(d) => open(d.ndc)} onClose={close} />
-    </>
+    </div>
   );
 }

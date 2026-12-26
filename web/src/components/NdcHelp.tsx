@@ -1,3 +1,7 @@
+"use client";
+
+import { useRef } from "react";
+
 const EXAMPLES = ["amoxicillin 500 mg capsule", "Augmentin", "ceftriaxone 1 g"];
 
 const KINDS: [string, string][] = [
@@ -6,13 +10,18 @@ const KINDS: [string, string][] = [
   ["Not found", "The product is outside this index. That says nothing about its maker."],
 ];
 
-/** For a reader who holds a bottle with no code on it. */
+/** For a reader who holds a bottle, with or without a code on it. */
 export function NdcHelp({ onExample }: { onExample: (query: string) => void }) {
   return (
     <div className="grid gap-x-10 gap-y-4 text-sm md:grid-cols-2">
       <div>
-        <h3 className="font-semibold">Search by name, strength and form</h3>
-        <p className="mt-1 text-ink-2">Type the generic or brand name, then the strength and form if you know them. For example:</p>
+        <h3 className="font-semibold">Look for the NDC and the company</h3>
+        <p className="mt-1 text-ink-2">
+          The NDC is a number with dashes, such as <span className="font-mono text-[13px]">0781-1852-20</span>, often near the barcode or after “NDC”. The company often follows “Mfg by”, “Mfr” or
+          “Dist by”. Many pharmacy bottles leave the NDC out, and a pharmacist can read it to you from the stock bottle.
+        </p>
+        <h3 className="mt-3 font-semibold">Search by name, strength and form</h3>
+        <p className="mt-1 text-ink-2">With no NDC, type the generic or brand name, then the strength and form if you know them. For example:</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {EXAMPLES.map((q) => (
             <button key={q} type="button" className="chip" onClick={() => onExample(q)}>
@@ -21,8 +30,7 @@ export function NdcHelp({ onExample }: { onExample: (query: string) => void }) {
           ))}
         </div>
         <p className="mt-3 text-ink-2">
-          Then match the company on your bottle, often after “Mfg by” or “Dist by”. Several companies sell the same drug from different factories, so a name alone gives
-          candidates, not your bottle’s factory. A pharmacist can read you the NDC from the stock bottle.
+          Then pick the company on your bottle. Several companies sell the same drug from different factories, so a name alone gives candidates, not your bottle’s factory.
         </p>
       </div>
       <div>
@@ -41,11 +49,18 @@ export function NdcHelp({ onExample }: { onExample: (query: string) => void }) {
 }
 
 export function NdcHelpToggle({ onExample }: { onExample: (query: string) => void }) {
+  const ref = useRef<HTMLDetailsElement>(null);
   return (
-    <details className="mt-2">
-      <summary className="inline-flex min-h-9 items-center text-sm font-medium underline decoration-zinc-400 underline-offset-[3px] hover:decoration-ink">Bottle doesn’t list an NDC?</summary>
+    <details ref={ref} className="mt-1">
+      <summary className="inline-flex min-h-9 items-center text-sm font-medium underline decoration-zinc-400 underline-offset-[3px] hover:decoration-ink">Where do I find this on my bottle?</summary>
       <div className="mt-2 rounded-card border border-line bg-canvas p-4">
-        <NdcHelp onExample={onExample} />
+        <NdcHelp
+          onExample={(q) => {
+            // Left open, the help would push the results it just asked for off the screen.
+            if (ref.current) ref.current.open = false;
+            onExample(q);
+          }}
+        />
       </div>
     </details>
   );

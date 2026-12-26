@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 const ROUTES = [
   { href: "/", label: "Drug lookup", short: "Lookup" },
   { href: "/audit", label: "Formulary audit", short: "Audit" },
-  { href: "/leaderboard", label: "Leaderboard", short: "Leaderboard" },
+  { href: "/leaderboard", label: "Company openness", short: "Company openness" },
   { href: "/hotspots", label: "Hotspots and methods", short: "Hotspots" },
   { href: "/canada", label: "Canada", short: "Canada" },
 ];
@@ -25,16 +25,16 @@ export function SiteHeader() {
           </svg>
           RxFootprint
         </Link>
-        <nav aria-label="Main" className="-mx-1 flex justify-between sm:mx-0 sm:h-full sm:justify-start sm:gap-6">
+        <nav aria-label="Main" className="-mx-1 flex justify-between sm:mx-0 sm:h-full sm:justify-start sm:gap-5 lg:gap-6">
           {ROUTES.map((r) => (
             <Link
               key={r.href}
               href={r.href}
               aria-current={path === r.href ? "page" : undefined}
-              className="flex h-10 items-center border-b-2 border-transparent px-1 text-sm text-ink-2 hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-medium aria-[current=page]:text-ink sm:h-full"
+              className="flex h-10 items-center border-b-2 text-center leading-tight border-transparent px-1 text-sm text-ink-2 hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-medium aria-[current=page]:text-ink sm:h-full"
             >
-              <span className="sm:hidden">{r.short}</span>
-              <span className="hidden sm:inline">{r.label}</span>
+              <span className="lg:hidden">{r.short}</span>
+              <span className="hidden lg:inline">{r.label}</span>
             </Link>
           ))}
         </nav>

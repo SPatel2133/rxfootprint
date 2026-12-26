@@ -4,18 +4,34 @@ import { ArrowRight, Check, CircleDashed, CircleHelp } from "lucide-react";
 import { useMemo } from "react";
 import { isFdaOnly } from "@/lib/buildMode";
 import { dataOf, useDataset } from "@/lib/data";
-import { accountabilityFindings, headline, sharePct } from "@/lib/findings";
+import { accountabilityFindings, sharePct, type Findings } from "@/lib/findings";
 import { number, place, plural, siteName } from "@/lib/format";
 import type { Drug, EvidenceStatus, Meta } from "@/lib/types";
-import { Skeleton } from "./ui";
 
-const FALLBACK = "Manufacturers are held accountable for drug quality, not the pollution generated from it.";
+export type HeroCounts = Pick<Findings, "apiUnknown" | "linked" | "unlinked">;
 
-/** The build's own number at first, then the loaded index's, so the claim always matches the list below it. */
-export function HeroFinding({ initial }: { initial: string | null }) {
+/**
+ * The page's one figure. It is a share of the antibiotics linked to a factory,
+ * and says so, because the unlinked ones were never traced and prove nothing
+ * either way. The build's own count shows first, then the loaded index's, so the
+ * claim always matches the list below it.
+ */
+export function HeroFinding({ initial }: { initial: HeroCounts | null }) {
   const drugs = dataOf(useDataset("search_index").state);
-  const live = useMemo(() => drugs && headline(accountabilityFindings(drugs)), [drugs]);
-  return <>{live ?? initial ?? FALLBACK}</>;
+  const live = useMemo(() => drugs && accountabilityFindings(drugs), [drugs]);
+  const f = live ?? initial;
+  if (!f || f.linked === 0) return <p className="text-lg">Public records rarely say, and we show you what they do.</p>;
+  return (
+    <>
+      <p className="text-lg sm:text-xl">
+        For <strong className="font-semibold">{sharePct(f.apiUnknown, f.linked)}</strong> of the products we traced to a factory, we found no public record.
+      </p>
+      <p className="mt-1.5 text-[13px] text-ink-2">
+        That is {number(f.apiUnknown)} of {number(f.linked)} US antibiotic products linked to a factory.
+        {f.unlinked > 0 && ` Another ${number(f.unlinked)} have no factory on record and are not counted.`}
+      </p>
+    </>
+  );
 }
 
 /** What the index shows about accountability. Shares are of antibiotics linked to a factory, unless the label says otherwise. */
@@ -35,23 +51,26 @@ export function findingTiles(drugs: Drug[], meta: Meta | null): [string, string]
   ];
 }
 
-export function FindingsStrip({ drugs, failed }: { drugs: Drug[] | null; failed: boolean }) {
+/** The figures behind the headline. They sit below the results, so the page opens on one number and a search box. */
+export function FindingsStrip({ drugs }: { drugs: Drug[] | null }) {
   const meta = dataOf(useDataset("meta").state);
   const tiles = useMemo(() => (drugs ? findingTiles(drugs, meta) : null), [drugs, meta]);
   const linked = useMemo(() => (drugs ? accountabilityFindings(drugs).linked : null), [drugs]);
-  if (failed) return null; // the results panel below reports load failures
+  if (!tiles) return null; // the results panel above reports load failures
   return (
-    <div className="mt-4 min-h-[15.5rem] border-t border-line pt-4 sm:min-h-31">
-      <p className="text-sm text-ink-2">{linked === null ? <Skeleton className="h-5 w-64" /> : `Of ${plural(linked, "antibiotic product")} linked to a factory:`}</p>
-      <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-        {(tiles ?? Array.from({ length: 4 }, (_, i) => [null, String(i)] as const)).map(([value, label]) => (
+    <section aria-labelledby="findings" className="mt-8 border-t border-line pt-5">
+      <h2 id="findings" className="text-base font-semibold">
+        Of {plural(linked ?? 0, "antibiotic product")} linked to a factory:
+      </h2>
+      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+        {tiles.map(([value, label]) => (
           <div key={label} className="flex flex-col-reverse justify-end">
-            <dt className="text-[13px] text-ink-2">{value === null ? <Skeleton className="h-9 w-full" /> : label}</dt>
-            <dd className="text-xl font-semibold">{value ?? <Skeleton className="my-1.5 h-5 w-16" />}</dd>
+            <dt className="text-[13px] text-ink-2">{label}</dt>
+            <dd className="text-xl font-semibold">{value}</dd>
           </div>
         ))}
       </dl>
-    </div>
+    </section>
   );
 }
 

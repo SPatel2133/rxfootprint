@@ -1,46 +1,26 @@
 "use client";
 
 import { ChevronRight, Search, X } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useCanadaDataset } from "@/lib/canada/data";
-import { normalizeDin, RESTORED_DIN_NOTE } from "@/lib/canada/din";
-import { brandName, canadaPnecs, formText, ingredientList, ownerName, routeText, strengthList } from "@/lib/canada/product";
+import { normalizeDin, RESTORED_DIN_NOTE, usNdcIn } from "@/lib/canada/din";
+import { brandName, formText, ingredientList, ownerName, routeText, strengthList } from "@/lib/canada/product";
 import { CANADA_FILTERS, canadaIndex, codeExplanation, matchesCanadaFilter, searchCanada, suggestCanada, type CanadaFilter } from "@/lib/canada/search";
 import type { CanadaDrugRecord } from "@/lib/canada/types";
-import { dataOf, useDataset } from "@/lib/data";
+import { dataOf } from "@/lib/data";
 import { leaveDrawerEntry, pushDrawerEntry, replaceUrl } from "@/lib/drawerHistory";
 import { date, number, plural } from "@/lib/format";
-import type { Pnec } from "@/lib/types";
 import { CanadaDrugDrawer, SupplyStatusBadges } from "./CanadaDrugDrawer";
 import { LoadError, SkeletonRows } from "./ui";
 
 const QUICK = ["Ceftriaxone 1 g", "02292270", "Clavulin", "Vancomycin 500 mg", "Pip-tazo 4.5 g"];
 const PAGE = 25;
-const COLUMNS = "md:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1fr)_150px_16px]";
+const COLUMNS = "md:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_16px]";
 const NONE: CanadaDrugRecord[] = [];
 
-function Pnecs({ drug, table }: { drug: CanadaDrugRecord; table: Pnec[] | null }) {
-  if (drug.pnec_keys.length === 0) return <span className="text-ink-2">Not listed</span>;
-  const items = canadaPnecs(drug, table);
-  const low = (values: (number | null)[]) => {
-    const known = values.filter((v): v is number => v !== null);
-    return known.length > 0 ? number(Math.min(...known)) : "none";
-  };
-  if (items.length === 0) return <span className="text-ink-2">Loading…</span>;
-  return (
-    <>
-      <span className="text-ink-2 md:hidden">PNEC targets, ng/L</span>
-      <span className="flex max-w-40 justify-between gap-3">
-        <span className="text-ink-2">WHO lowest</span> {low(items.flatMap((p) => [p.who_pnec_res_ng_l, p.who_pnec_eco_ng_l]))}
-      </span>
-      <span className="flex max-w-40 justify-between gap-3">
-        <span className="text-ink-2">AMRIA lowest</span> {low(items.flatMap((p) => [p.amria_pnec_mic_ng_l, p.amria_pnec_env_ng_l]))}
-      </span>
-    </>
-  );
-}
-
-function DinRow({ drug: d, table, onOpen }: { drug: CanadaDrugRecord; table: Pnec[] | null; onOpen: () => void }) {
+/** No discharge target here. Canada names no factory, so a figure in this row could only be misread as one from the DIN owner. */
+export function DinRow({ drug: d, onOpen }: { drug: CanadaDrugRecord; onOpen: () => void }) {
   return (
     <li>
       <button type="button" onClick={onOpen} className={`grid w-full items-start gap-x-4 gap-y-2.5 px-4 py-3.5 text-left hover:bg-canvas focus-visible:-outline-offset-2 md:items-center ${COLUMNS}`}>
@@ -61,9 +41,6 @@ function DinRow({ drug: d, table, onOpen }: { drug: CanadaDrugRecord; table: Pne
           <span className="mt-1 block">
             <SupplyStatusBadges drug={d} />
           </span>
-        </span>
-        <span className="text-[13px]">
-          <Pnecs drug={d} table={table} />
         </span>
         <ChevronRight className="hidden size-4 text-ink-2 md:block" aria-hidden="true" />
       </button>
@@ -114,7 +91,6 @@ const readAddress = () => {
 export function DinLookup() {
   const { state, retry } = useCanadaDataset("drugs");
   const meta = dataOf(useCanadaDataset("meta").state);
-  const table = dataOf(useDataset("pnec_table").state);
   const drugs = dataOf(state) ?? NONE;
 
   // The first render matches the prerendered page. The address is read right after it.
@@ -155,7 +131,9 @@ export function DinLookup() {
 
   const index = useMemo(() => canadaIndex(drugs), [drugs]);
   const found = useMemo(() => searchCanada(index, deferred), [index, deferred]);
-  const results = useMemo(() => found.drugs.filter((d) => matchesCanadaFilter(d, filter)), [found, filter]);
+  // Read from the text as typed, dashes and all. A US NDC never lists the DINs that happen to share its digits.
+  const usNdc = usNdcIn(deferred) ?? (openDin ? usNdcIn(openDin) : null);
+  const results = useMemo(() => (usNdcIn(deferred) ? [] : found.drugs.filter((d) => matchesCanadaFilter(d, filter))), [found, filter, deferred]);
   const suggestions = useMemo(() => (state.status === "ready" && found.drugs.length === 0 ? suggestCanada(index, deferred) : []), [state.status, found, index, deferred]);
   const owners = useMemo(() => new Set(results.map(ownerName)).size, [results]);
 
@@ -173,7 +151,7 @@ export function DinLookup() {
   };
   const close = () => void (leaveDrawerEntry() || setOpenDin(null));
   const restored = found.reading?.kind === "din" && found.reading.restoredLeadingZeros ? found.reading.din : null;
-  const explanation = found.drugs.length === 0 ? codeExplanation(found.reading) : null;
+  const explanation = usNdc === null && found.drugs.length === 0 ? codeExplanation(found.reading) : null;
 
   return (
     <section id="din-lookup" aria-label="DIN lookup" className="shell scroll-mt-28">
@@ -235,6 +213,15 @@ export function DinLookup() {
         <p role="status" aria-live="polite" className="sr-only">
           {state.status !== "ready" ? "" : results.length === 0 ? "No results" : plural(results.length, "result")}
         </p>
+
+        {usNdc && (
+          <p role="status" className="mt-5 rounded-card border border-line-strong bg-surface p-4">
+            <span className="font-medium">This looks like a US NDC.</span>{" "}
+            <Link href={`/?q=${encodeURIComponent(usNdc)}`} className="link inline-flex min-h-8 items-center font-medium">
+              Search US drugs →
+            </Link>
+          </p>
+        )}
 
         {missing && (
           <div role="status" className="mt-5 flex items-start justify-between gap-4 rounded-card border border-line-strong bg-surface p-4">
@@ -306,12 +293,11 @@ export function DinLookup() {
                   <span>Product</span>
                   <span>DIN owner</span>
                   <span>Form and route</span>
-                  <span>PNEC targets, ng/L</span>
                   <span />
                 </div>
                 <ul className="divide-y divide-line">
                   {results.slice(0, limit).map((d) => (
-                    <DinRow key={d.din} drug={d} table={table} onOpen={() => open(d.din)} />
+                    <DinRow key={d.din} drug={d} onOpen={() => open(d.din)} />
                   ))}
                 </ul>
               </div>

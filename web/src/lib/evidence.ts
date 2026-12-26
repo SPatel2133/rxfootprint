@@ -1,9 +1,10 @@
 import { isFdaOnly, type Mode } from "./buildMode";
-import { date, isoDay, plural, siteName } from "./format";
+import { date, isoDay, place, plural, siteName } from "./format";
 import { orderedSites, orderDate } from "./orders";
-import { apiDeclarations, declaredNames, declaredOnLabel, directDeclarations, fdfDeclarations, isRepackLabel, labelCited, operationNames, sourceDeclarations, splFor } from "./spl";
+import { strictest } from "./pnec";
+import { apiDeclarations, declarationName, declaredNames, declaredOnLabel, directDeclarations, fdfDeclarations, isRepackLabel, labelCited, operationNames, sourceDeclarations, splFor } from "./spl";
 import { bsiScope, CERTIFIED_ELSEWHERE, holdsBsiCertificate, isDocumented, namesDrug } from "./tiers";
-import type { BsiCertificate, CertifiedStage, Drug, EvidenceKey, EvidenceStatus, Factory, FactoryLink, FactoryMap, LifecycleStatus, SplDeclaration, SplMap } from "./types";
+import type { BsiCertificate, CertifiedStage, Drug, EvidenceKey, EvidenceStatus, Factory, FactoryLink, FactoryMap, IngredientPnec, LifecycleStatus, Pnec, SplDeclaration, SplMap } from "./types";
 
 export const STATUS_LABEL: Record<EvidenceStatus, string> = {
   documented: "Documented",
@@ -19,6 +20,9 @@ export const EVIDENCE_LABEL: Record<EvidenceKey, string> = {
   company_reporting: "Company wastewater reporting",
   regulatory_record: "Facility regulatory record",
 };
+
+/** The same questions in plain words, for the page. Letters and exports keep the exact terms above. */
+export const PLAIN_EVIDENCE_LABEL: Record<EvidenceKey, string> = { ...EVIDENCE_LABEL, api_identity: "Active ingredient maker (API)" };
 
 export interface EvidenceRow {
   key: EvidenceKey;
@@ -110,6 +114,18 @@ export function certificatesOf(factory: Factory | null | undefined): BsiCertific
       dosage_form_scope: only?.dosage_form_scope ?? b.dosage_form_scope,
     },
   ];
+}
+
+/**
+ * A site can hold many certificates, and few may concern the product on screen.
+ * Those whose own text names the drug come first. The rest are kept apart, so a
+ * long list cannot pass for evidence about this product.
+ */
+export function certificatesFor(drug: Drug, factory: Factory | null | undefined): { naming: BsiCertificate[]; other: BsiCertificate[] } {
+  const naming: BsiCertificate[] = [];
+  const other: BsiCertificate[] = [];
+  for (const c of certificatesOf(factory)) (namesDrug(drug, `${c.scope} ${c.certified_products_note ?? ""}`) ? naming : other).push(c);
+  return { naming, other };
 }
 
 export const certificateEdition = (c: BsiCertificate): string | null => c.standard_version?.trim() || c.standard_edition?.trim() || null;
@@ -349,7 +365,7 @@ export interface Verdict {
   documented: number;
   /** Items this build could check. */
   checked: number;
-  /** "2 of 5 evidence items documented" */
+  /** "2 of 5 evidence questions answered by public records" */
   headline: string;
   /** What was found and what is missing, most telling first. */
   points: string[];
@@ -357,7 +373,7 @@ export interface Verdict {
   text: string;
 }
 
-/** The matrix in one sentence, for the top of the drawer. Built from the same rows, so it cannot say more than they do. */
+/** The matrix as a count, for the top of the drawer. Built from the same rows, so it cannot say more than they do. */
 export function evidenceVerdict(drug: Drug, rows: EvidenceRow[], spl: SplMap | null | undefined): Verdict {
   const label = splFor(spl, drug.ndc);
   const status = (key: EvidenceKey) => rows.find((r) => r.key === key && !r.unchecked)?.status;
@@ -381,9 +397,126 @@ export function evidenceVerdict(drug: Drug, rows: EvidenceRow[], spl: SplMap | n
     certificate === "partially_documented" && "certificate scope partly confirmed",
     status("regulatory_record") === "compliance_flag" && "compliance record at a linked site",
   ].filter((p): p is string => typeof p === "string");
-  const headline = `${documented} of ${checked.length} evidence items documented`;
+  const headline = `${documented} of ${checked.length} evidence questions answered by public records`;
   return { documented, checked: checked.length, headline, points, text: `${headline} — ${points.join("; ")}` };
 }
+
+const closed = (s: string) => s.replace(/\.?$/, ".");
+
+/** "X in Kundl, Austria", or a count with the first one named. */
+const sitesText = (sites: string[]) =>
+  sites.length === 1 ? sites[0]! : sites.length === 2 ? `2 sites, ${sites[0]} and ${sites[1]}` : `${sites.length} sites, including ${sites[0]}`;
+
+/**
+ * What the record says about this product, in one or two plain sentences. A link
+ * is only ever a link: a site is called a manufacturer where an FDA label
+ * declares it, and the sentence then says that the label is the source.
+ */
+export function plainAnswer(drug: Drug, rows: EvidenceRow[], spl: SplMap | null | undefined): string {
+  const label = splFor(spl, drug.ndc);
+  const status = (key: EvidenceKey) => rows.find((r) => r.key === key)?.status ?? "unresolved";
+  const linked = (sites: FactoryLink[]) => sitesText([...new Set(sites.map((f) => `${siteName(f)} in ${place(f)}`))]);
+  const declared = (list: SplDeclaration[]) =>
+    sitesText([...new Map(list.map((d) => {
+      const link = drug.factories.find((f) => sameFei(d.fei, f.fei));
+      return [d.fei?.replace(/^0+/, "") || declarationName(d), `${declarationName(d)}${link ? ` in ${place(link)}` : ""}`] as const;
+    })).values()]);
+  const found = (list: SplDeclaration[]) => ({ matched: list.filter((d) => d.fei), unmatched: list.filter((d) => !d.fei) });
+  const own = { fdf: found(label ? fdfDeclarations(label) : []), api: found(label ? apiDeclarations(label) : []) };
+  const source = { fdf: found(label ? fdfDeclarations(label, "source") : []).matched, api: found(label ? apiDeclarations(label, "source") : []).matched };
+  const history = drug.factories.filter(declaresApi);
+  const sentences: string[] = [];
+
+  let makerKnown = true;
+  if (own.fdf.matched.length > 0) {
+    sentences.push(`The FDA label names ${declared(own.fdf.matched)}, for the manufacture of this product`);
+  } else if (source.fdf.length > 0) {
+    sentences.push(`This label names the product it was repacked from, and that product’s label names ${declared(source.fdf)}, for manufacture`);
+  } else {
+    if (drug.factories.length > 0) sentences.push(`Public records link this product to ${linked(drug.factories)}`);
+    else sentences.push("No public record we found links this product to a factory");
+    makerKnown = status("fdf_identity") !== "unresolved";
+    if (makerKnown) sentences.push("An FDA label declaration of its manufacturer is on record, but we do not hold its detail");
+    else if (own.fdf.unmatched.length > 0) {
+      sentences.push(`The FDA label names ${declaredNames(own.fdf.unmatched)} for manufacture, with no FDA facility ID we could match`);
+      makerKnown = true;
+    }
+  }
+
+  let apiKnown = true;
+  if (own.api.matched.length > 0) {
+    const same = declared(own.api.matched) === declared(own.fdf.matched);
+    const names = same ? (new Set(own.api.matched.map((d) => d.fei)).size === 1 ? "the same site" : "the same sites") : `${declared(own.api.matched)},`;
+    sentences.push(`${own.fdf.matched.length > 0 ? "It also" : "The FDA label"} names ${names} for the active ingredient`);
+  }
+  else if (source.api.length > 0) sentences.push(`The source product’s label names ${declared(source.api)}, for the active ingredient`);
+  else if (history.length > 0) {
+    sentences.push(`Older FDA label data names ${linked(history)}, for the active ingredient${status("api_identity") === "unresolved" ? ", and no current label we hold confirms it" : ""}`);
+  } else if (status("api_identity") !== "unresolved") sentences.push("A record of who made the active ingredient exists, but we do not hold its detail");
+  else if (own.api.unmatched.length > 0) sentences.push(`The FDA label names ${declaredNames(own.api.unmatched)} for the active ingredient, with no FDA facility ID we could match`);
+  else apiKnown = false;
+
+  if (makerKnown && !apiKnown) sentences.push("No public record we found says who made the active ingredient");
+  if (!makerKnown && apiKnown) sentences.push("No public record we found says who made the finished product");
+  if (!makerKnown && !apiKnown) {
+    sentences.push(
+      label && isRepackLabel(label) ? "The FDA label declares only repacking or relabeling, so we do not know who made the product or its active ingredient"
+        : label && declaredOnLabel(label) ? "The FDA label declares other work but no manufacture, so we do not know who made the product or its active ingredient"
+          : drug.factories.length === 0 ? "We do not know who made it, or who made the active ingredient"
+            : `They do not say what ${drug.factories.length === 1 ? "that site" : "each site"} did, or who made the active ingredient`,
+    );
+  }
+  return sentences.map(closed).join(" ");
+}
+
+/** The first thing to doubt about the answer above. Null when every link rests on an ID, or the label itself declares the site. */
+export function linkCaveat(drug: Drug): string | null {
+  const weak = drug.factories.filter((f) => f.unconfirmed_address_match);
+  if (weak.length === 0) return null;
+  const which = drug.factories.length === 1 ? "This link rests" : weak.length === drug.factories.length ? "These links rest" : `${weak.length} of these ${drug.factories.length} links ${weak.length === 1 ? "rests" : "rest"}`;
+  return `${which} on an address match that nobody has confirmed.${weak.some((f) => f.address_match_contradicted) ? " The label’s own text names another place." : ""}`;
+}
+
+export const SAFETY_LINE = "A gap in the record is not evidence of pollution. Don’t stop or switch a medicine because of this page.";
+
+// ---------- discharge targets in plain words ----------
+
+export interface PnecScale {
+  min: number;
+  max: number;
+  median: number;
+  count: number;
+}
+
+/** The published table's own range. Used until the table loads. */
+export const PNEC_SCALE: PnecScale = { min: 16, max: 210_000, median: 500, count: 134 };
+
+/** The strictest target of every antibiotic in the table. */
+export function pnecScale(table: Pnec[] | null | undefined): PnecScale {
+  const values = (table ?? [])
+    .map((p) => strictest({ ingredient: p.generic_name, who_pnec_res_ng_l: p.who_pnec_res_ng_l ?? null, who_pnec_eco_ng_l: p.who_pnec_eco_ng_l ?? null, amria_pnec_mic_ng_l: p.pnec_mic_ng_l, amria_pnec_env_ng_l: p.pnec_env_ng_l }))
+    .filter((v): v is number => v !== null && v > 0)
+    .sort((a, b) => a - b);
+  if (values.length < 2) return PNEC_SCALE;
+  const mid = values.length / 2;
+  return { min: values[0]!, max: values.at(-1)!, median: values.length % 2 ? values[Math.floor(mid)]! : (values[mid - 1]! + values[mid]!) / 2, count: values.length };
+}
+
+/** Where a value sits between the ends of a log scale, from 0 to 1. */
+export function logPosition(value: number, { min, max }: Pick<PnecScale, "min" | "max">): number {
+  if (!(value > 0) || max <= min) return 0;
+  return Math.min(1, Math.max(0, Math.log(value / min) / Math.log(max / min)));
+}
+
+/** The strictest target, and what it protects. Ecology only where its target is the lower of the two. */
+export function governingTarget(p: IngredientPnec): { value: number; endpoint: "resistance" | "ecology" } | null {
+  const value = strictest(p);
+  if (value === null) return null;
+  return { value, endpoint: value === p.who_pnec_res_ng_l || value === p.amria_pnec_mic_ng_l ? "resistance" : "ecology" };
+}
+
+export const targetMeaning = (endpoint: "resistance" | "ecology"): string =>
+  `Below this, the antibiotic is not expected to ${endpoint === "ecology" ? "harm aquatic life" : "promote resistant bacteria"}. This is a target, not a measurement from any factory.`;
 
 export const openGaps = (rows: EvidenceRow[]): EvidenceRow[] => rows.filter((r) => r.status !== "documented");
 
@@ -411,4 +544,18 @@ export function mixedEvidence(d: Drug, mode?: Mode): string[] {
     undisclosed.length > 0 && !fdaOnly && `${of(undisclosed.length, total)} ${undisclosed.length === 1 ? "has" : "have"} no public disclosure we found: ${namesEnd(undisclosed)}`,
   ].filter((r): r is string => typeof r === "string");
   return reasons.length > 0 ? reasons : ["The linked records do not agree with each other."];
+}
+
+/** The disagreement as a count, short enough for a badge. Null when the evidence agrees. */
+export function mixedLabel(d: Drug, mode?: Mode): string | null {
+  if (mixedEvidence(d, mode).length === 0) return null;
+  const total = d.factories.length;
+  const has = (n: number, one: string, many = one) => (total === 1 ? `Linked site ${one}` : `${n} of ${total} sites ${n === 1 ? one : many}`);
+  const flagged = d.factories.filter(isFlagged).length;
+  const documented = d.factories.filter((f) => isDocumented(f.tier)).length;
+  const studied = d.factories.filter((f) => f.hotspot_id != null).length;
+  if (flagged > 0) return has(flagged, "has an EPA compliance flag", "have an EPA compliance flag");
+  if (documented > 0 && documented < total) return has(documented, "is certified or company disclosed", "are certified or company disclosed");
+  if (studied > 0 && (total === 1 || studied < total)) return has(studied, "is in a study region", "are in a study region");
+  return total > 1 ? "Evidence differs across sites" : "Records differ for the linked site";
 }

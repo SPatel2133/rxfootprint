@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { validateCanada } from "../canada/datasets";
-import { normalizeDin } from "../canada/din";
+import { normalizeDin, US_NDC_REASON } from "../canada/din";
 import { canadaPnecs, strengthList } from "../canada/product";
 import { canadaIndex, codeExplanation, matchesCanadaFilter, searchCanada, suggestCanada } from "../canada/search";
 import { ndcKeys } from "../ndc";
@@ -12,7 +12,7 @@ const find = (q: string) => searchCanada(index, q).drugs.map((d) => d.din);
 const read = (s: string) => normalizeDin(s, index.byDin);
 
 describe("normalizeDin", () => {
-  it.each(["02292270", "DIN 02292270", "DIN: 02292270", "din02292270", "0229-2270", "0229 2270", "02 292 270", "'02292270", "02292270.0", "\u200902292270", "０２２９２２７０"])("reads %j as an eight-digit DIN", (s) => {
+  it.each(["02292270", "DIN 02292270", "DIN: 02292270", "din02292270", "DIN 0229-2270", "0229 2270", "02 292 270", "'02292270", "02292270.0", "\u200902292270", "０２２９２２７０"])("reads %j as an eight-digit DIN", (s) => {
     expect(read(s)).toMatchObject({ kind: "din", din: "02292270", restoredLeadingZeros: false, padded: false });
   });
 
@@ -35,12 +35,14 @@ describe("normalizeDin", () => {
     expect(normalizeDin("09857123", new Set(["09857123"]))).toMatchObject({ kind: "din", din: "09857123" });
   });
 
-  it.each(["", "123", "1234", "123456789", "0245-0860-06", "50090-1648-0", "2.29227E+06", "0229227X", "229-2270", "ceftriaxone", "-2292270", "DIN", "0229-"])("refuses %j", (s) => {
+  it.each(["", "123", "1234", "123456789", "0245-0860-06", "50090-1648-0", "0229-2270", "0245-0860", "0781-1852", "50090-164", "50090-1648", "2.29227E+06", "0229227X", "229-2270", "ceftriaxone", "-2292270", "DIN", "0229-"])("refuses %j", (s) => {
     expect(read(s).kind).toBe("invalid");
   });
 
-  it("flags a DIN written with the dash of a US NDC", () => {
-    expect(read("0245-0860")).toMatchObject({ kind: "din", din: "02450860", ndcShaped: true });
+  it("reads a number dashed like a US NDC as one, unless the reader calls it a DIN", () => {
+    // The index holds 02292270, and even so the dash is not dropped to reach it.
+    for (const s of ["0229-2270", "0245-0860", "0781-1852", "0781\u20111852"]) expect(read(s)).toMatchObject({ kind: "invalid", reason: US_NDC_REASON });
+    expect(read("DIN 0245-0860")).toMatchObject({ kind: "din", din: "02450860", ndcShaped: true });
   });
 });
 

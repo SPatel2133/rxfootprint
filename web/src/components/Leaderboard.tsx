@@ -81,10 +81,10 @@ export function BenchmarkCallout({ b }: { b: BenchmarkContext }) {
     [of(b.report_who_stringent_prerelease), "report WHO Stringent compliance before release"],
   ];
   return (
-    <section aria-label="2026 AMR Benchmark context" className="card mb-6 p-4 text-sm sm:p-5">
+    <section aria-label="2026 AMR Benchmark context" className="card mt-10 p-4 text-sm sm:p-5">
       <h2 className="text-base font-semibold">What the 2026 AMR Benchmark found</h2>
       <p className="mt-1 text-ink-2">
-        {b.assessed_companies} large companies assessed. The list below is a different group that overlaps with it.
+        {b.assessed_companies} large companies assessed. The list above is a different group that overlaps with it.
       </p>
       <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-5">
         {facts.map(([n, label]) => (
@@ -248,8 +248,8 @@ export function Leaderboard() {
     return map;
   }, [factoryMap]);
 
-  // Waits for both, so the Benchmark panel does not push the list down after it is drawn.
-  if (state.status === "loading" || (state.status === "ready" && meta.status === "loading")) {
+  // An empty list means one thing in an FDA-only build and another elsewhere, so that case waits for the build mode.
+  if (state.status === "loading" || (state.status === "ready" && state.data.length === 0 && meta.status === "loading")) {
     return (
       <div className="shell min-h-[1100px]">
         <SkeletonRows label="Loading companies" rows={14} />
@@ -294,13 +294,7 @@ export function Leaderboard() {
 
   return (
     <div className="shell">
-      {benchmark && <BenchmarkCallout b={benchmark} />}
-      <p className="text-lg font-medium">{headline.lead}</p>
-      <p className="mt-1 max-w-[80ch] text-ink-2">
-        {headline.rest} <Term id="bsi-set">What the reviewed set means</Term>
-      </p>
-
-      <div className="mt-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="relative lg:w-72">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-2" aria-hidden="true" />
           <input className="field pl-9" type="text" aria-label="Find a company" placeholder="Find a company" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -455,12 +449,17 @@ export function Leaderboard() {
           </ul>
         </>
       )}
+      <p className="mt-8 text-lg font-medium">{headline.lead}</p>
+      <p className="mt-1 max-w-[80ch] text-ink-2">
+        {headline.rest} <Term id="bsi-set">What the reviewed set means</Term>
+      </p>
       <p className="mt-4 max-w-[75ch] text-sm text-ink-2">
         This list covers companies we reviewed by hand, not every maker. It starts with companies that publish their results, then those that
         report to the Benchmark alone, then the rest. Within each group, verified BSI certificates at US-linked sites come first, then
         certificates held worldwide, then the name. The order describes openness, not emissions. Site counts include factories
         that make no antibiotics and historical links. The line under each name says how many sites FDA registers today.
       </p>
+      {benchmark && <BenchmarkCallout b={benchmark} />}
     </div>
   );
 }

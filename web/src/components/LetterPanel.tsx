@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, Copy, Download } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Check, ChevronDown, Copy, Download } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useDataset } from "@/lib/data";
 import { download, slug } from "@/lib/download";
 import { date, isoDay, number, plural } from "@/lib/format";
@@ -57,6 +57,51 @@ export function CoverageNote({ c, groupBy }: { c: LetterCoverage; groupBy: Group
     </p>
   );
 }
+
+/**
+ * The different placeholders still in a letter, such as [Organization name].
+ * One that stands in three places is one thing to fill in. The draft note is an
+ * instruction, not a blank, and tables, reference numbers and lots do not count.
+ */
+export const unfilledBlanks = (letter: string): string[] => [...new Set(letter.match(/\[(?!DRAFT\b)\p{Lu}[^[\]\n]*\p{Ll}[^[\]\n]*\]/gu) ?? [])];
+
+/** What the sender still has to do. A letter that carries the draft note is not ready, even with every blank filled. */
+export function letterStatus(letter: string): string {
+  const n = unfilledBlanks(letter).length;
+  if (n > 0) return `${plural(n, "blank")} to fill`;
+  return letter.includes("[DRAFT") ? "Confirm the recipient, then delete the draft note" : "Ready to send";
+}
+
+/** The secondary exports, in one menu that closes on Escape or a press elsewhere. */
+function Downloads({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (e: PointerEvent) => {
+      if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false;
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, []);
+  return (
+    <details
+      ref={ref}
+      className="group relative ml-auto"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !ref.current?.open) return;
+        ref.current.open = false;
+        ref.current.querySelector("summary")?.focus();
+      }}
+    >
+      <summary className="btn">
+        <Download className="size-4" aria-hidden="true" /> Downloads
+        <ChevronDown className="size-4 text-ink-2 transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="absolute top-full right-0 z-10 mt-1 flex w-max max-w-[calc(100vw-4rem)] flex-col rounded-md border border-line-strong bg-surface p-1 shadow-lg">{children}</div>
+    </details>
+  );
+}
+
+const MENU_ITEM = "min-h-10 rounded px-3 text-left text-sm hover:bg-canvas focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Rendered only after an audit has run in the browser, so reading today's date here is safe. */
 export function LetterPanel({ suppliers, asOf, buildMode, basis = null, groupBy = "labeler", onGroupBy, coverage = null, mixedUnits = false }: {
@@ -119,7 +164,7 @@ export function LetterPanel({ suppliers, asOf, buildMode, basis = null, groupBy 
 
   return (
     <section id="audit-letters" className="mt-14 scroll-mt-10 md:scroll-mt-4">
-      <h2 className="text-2xl font-semibold">Ask suppliers for evidence</h2>
+      <h2 tabIndex={-1} className="text-2xl font-semibold outline-none">Ask suppliers for evidence</h2>
       <p className="mt-2 max-w-[70ch] text-ink-2">
         One request for each supplier with a question public records leave open. Each letter starts from what we found,{" "}
         {buildMode === "fda_only" ? "such as a label declaration or an EPA record." : "whether that is a certificate, company reporting, an EPA record or a gap in our reviewed sources."}{" "}
@@ -253,51 +298,56 @@ export function LetterPanel({ suppliers, asOf, buildMode, basis = null, groupBy 
                     {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
                     {copied ? "Copied" : "Copy letter"}
                   </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={!letter}
-                    onClick={() => download(`evidence-request-${fileName}.txt`, letter, "text/plain")}
-                  >
-                    <Download className="size-4" aria-hidden="true" /> Download letter
-                  </button>
-                  {supplier.items.length > 1 && (
+                  {letter && (
+                    <span className={`rounded border px-2 py-0.5 text-[13px] leading-5 ${unfilledBlanks(letter).length > 0 ? "border-amber-300 bg-amber-50 text-amber-950" : "border-line text-ink-2"}`}>{letterStatus(letter)}</span>
+                  )}
+                  <Downloads>
                     <button
                       type="button"
-                      className="btn"
-                      disabled={!table}
-                      onClick={() => table && download(`product-schedule-${fileName}.csv`, `\uFEFF${productScheduleCsv(supplier, table, current)}`, "text/csv")}
+                      className={MENU_ITEM}
+                      disabled={!letter}
+                      onClick={() => download(`evidence-request-${fileName}.txt`, letter, "text/plain")}
                     >
-                      <Download className="size-4" aria-hidden="true" /> Download product schedule (.csv)
+                      Download letter (.txt)
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={!table}
-                    onClick={() => table && download(`technical-annex-${fileName}.txt`, technicalAnnex(supplier, table, current), "text/plain")}
-                  >
-                    Technical annex
-                  </button>
-                  {suppliers.length > 1 && (
+                    {supplier.items.length > 1 && (
+                      <button
+                        type="button"
+                        className={MENU_ITEM}
+                        disabled={!table}
+                        onClick={() => table && download(`product-schedule-${fileName}.csv`, `\uFEFF${productScheduleCsv(supplier, table, current)}`, "text/csv")}
+                      >
+                        Download product schedule (.csv)
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="btn"
+                      className={MENU_ITEM}
                       disabled={!table}
-                      onClick={() =>
-                        table &&
-                        download(
-                          `evidence-requests-${options.date}.txt`,
-                          suppliers.map((s) => disclosureLetter(s, table, optionsFor(s))).join(`\n\n${"=".repeat(72)}\n\n\n`),
-                          "text/plain",
-                        )
-                      }
+                      onClick={() => table && download(`technical-annex-${fileName}.txt`, technicalAnnex(supplier, table, current), "text/plain")}
                     >
-                      Download all {number(suppliers.length)}
+                      Download technical annex (.txt)
                     </button>
-                  )}
-                  <span role="status" className="text-sm text-ink-2">
-                    {copied === false && "Your browser blocked copying. Use Download instead."}
+                    {suppliers.length > 1 && (
+                      <button
+                        type="button"
+                        className={MENU_ITEM}
+                        disabled={!table}
+                        onClick={() =>
+                          table &&
+                          download(
+                            `evidence-requests-${options.date}.txt`,
+                            suppliers.map((s) => disclosureLetter(s, table, optionsFor(s))).join(`\n\n${"=".repeat(72)}\n\n\n`),
+                            "text/plain",
+                          )
+                        }
+                      >
+                        Download all {number(suppliers.length)} letters (.txt)
+                      </button>
+                    )}
+                  </Downloads>
+                  <span role="status" className={copied === false ? "basis-full text-sm text-ink-2" : "sr-only"}>
+                    {copied === false ? "Your browser blocked copying. Use Downloads instead." : copied ? "Letter copied" : ""}
                   </span>
                 </div>
                 {expiring.length > 0 && (

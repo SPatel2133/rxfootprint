@@ -12,7 +12,7 @@ import type { CanadaDrugRecord, CanadaMeta, Lang } from "@/lib/canada/types";
 import { dataOf, useDataset } from "@/lib/data";
 import { date, isoDay, titleCase } from "@/lib/format";
 import { CanadaLetter } from "./CanadaLetter";
-import { PnecTables } from "./Evidence";
+import { PnecSection } from "./Evidence";
 import { Term } from "./Term";
 import { CLINICAL_NOTE, Fact, LoadError, Skeleton, Source } from "./ui";
 
@@ -53,9 +53,12 @@ export function DisclosureBanner() {
         This is true of every DIN from every company. It is a gap in the Canadian system, not a failing of this supplier.
       </p>
       <p className="mt-2 text-ink-2">
-        The Drug Product Database and Product Monographs identify only the DIN owner, the firm that holds the authorization or imports the drug. Health Canada receives
-        the factory names in <Source href={REQUEST_REFERENCES.cpid.en}>CPID sections 2.3.S.2.1 (API) and 2.3.P.3.1 (finished dose)</Source> and in the{" "}
-        <Source href={REQUEST_REFERENCES.del.en}>foreign building annexes</Source> of Drug Establishment Licences. It does not publish them for a DIN.
+        Health Canada’s confidential product file holds the factory names, and so do the <Source href={REQUEST_REFERENCES.del.en}>foreign building annexes</Source> of Drug
+        Establishment Licences. Health Canada does not publish them for a DIN. Its public database and Product Monographs identify only the DIN owner, the firm that holds
+        the authorization or imports the drug.
+      </p>
+      <p className="mt-1.5 text-[13px] text-ink-2">
+        To ask for that file by name: <Source href={REQUEST_REFERENCES.cpid.en}>CPID sections 2.3.S.2.1 &amp; 2.3.P.3.1</Source>, for the active ingredient (API) and the finished dose.
       </p>
     </section>
   );
@@ -146,7 +149,7 @@ export function CanadaDrugDetails({ drug: d, meta }: { drug: CanadaDrugRecord; m
         {pnec.state.status === "error" && <LoadError what="the discharge targets" message={pnec.state.message} onRetry={pnec.retry} />}
         {pnec.state.status === "ready" && (
           <>
-            {targets.length > 0 && <PnecTables items={targets} />}
+            {targets.length > 0 && <PnecSection items={targets} table={dataOf(pnec.state)} />}
             {missing.length > 0 && (
               <p className="mt-3 text-sm text-ink-2">
                 No WHO 2024 or AMRIA 2026 target for {missing.join(", ")} in our table.

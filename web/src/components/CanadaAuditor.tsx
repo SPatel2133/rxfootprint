@@ -19,6 +19,7 @@ import { leaveDrawerEntry, onDrawerEntry, pushDrawerEntry } from "@/lib/drawerHi
 import { isoDay, number, percent, plural } from "@/lib/format";
 import { CanadaDrugDrawer, SupplyStatusBadges } from "./CanadaDrugDrawer";
 import { CanadaLetter, TextActions } from "./CanadaLetter";
+import { FilterChip, KpiTile } from "./ColumnMapping";
 import { RegisterPanel } from "./RegisterPanel";
 import { LoadError } from "./ui";
 
@@ -35,40 +36,45 @@ interface Input {
   columns: CanadaColumns | null;
 }
 
-/** Four figures and no more. Canada publishes nothing that would let one product be called better documented than another. */
-export function CanadaMetrics({ s }: { s: CanadaSummary }) {
-  const volume = (m: CanadaMetric, whole: number | null, of: string) => (whole && m.units !== null ? `${percent(m.units, whole)} of ${of}` : null);
-  const items: { label: string; value: string; of: string; volume: string | null; note: string }[] = [
-    {
-      label: "Matched antibiotic DINs", value: number(s.matched.lines), of: `of ${plural(s.total, "line")}`, volume: volume(s.matched, s.totalUnits, "formulary volume"),
-      note: `${plural(s.uniqueDins, "distinct DIN")} from ${plural(s.owners, "DIN owner")}`,
-    },
-    {
-      label: "Publicly named manufacturing sites", value: "0%", of: "of matched lines", volume: null,
-      note: "Not public in Canada, for any DIN from any company",
-    },
-    {
-      label: "WHO or AMRIA PNEC target", value: percent(s.pnec.lines, s.matched.lines), of: "of matched lines", volume: volume(s.pnec, s.matched.units, "matched volume"),
-      note: `${number(s.pnec.lines)} of ${number(s.matched.lines)} have a published discharge target for an ingredient`,
-    },
-    {
-      label: "Critical and Vulnerable Drug List", value: percent(s.critical.lines, s.matched.lines), of: "of matched lines", volume: volume(s.critical, s.matched.units, "matched volume"),
-      note: `${number(s.critical.lines)} of ${number(s.matched.lines)} are on Health Canada’s list. ${s.soleOwner.lines > 0 ? `${number(s.soleOwner.lines)} have a sole DIN owner, listed or not. ` : ""}Protect their supply`,
-    },
+type Show = "all" | "matched" | "pnec" | "critical" | "sole" | "name" | "none";
+
+const SHOWS: Record<Show, (r: CanadaRow) => boolean> = {
+  all: () => true,
+  matched: (r) => r.drug !== null,
+  pnec: (r) => r.drug !== null && hasPnec(r.drug),
+  critical: (r) => r.drug !== null && r.drug.critical_vulnerable,
+  sole: (r) => r.drug !== null && isSoleOwner(r.drug),
+  name: (r) => r.match === "name",
+  none: (r) => r.match === "none",
+};
+
+export const filterCanadaLines = (rows: CanadaRow[], show: Show): CanadaRow[] => rows.filter(SHOWS[show]);
+
+/** These figures and no more. Canada publishes nothing that would let one product be called better documented than another. */
+export function CanadaMetrics({ s, show = "all", onShow }: {
+  s: CanadaSummary;
+  show?: Show;
+  /** Makes each figure a button that shows its lines, or all of them again. The one that is zero for everybody stays plain. */
+  onShow?: (show: Show) => void;
+}) {
+  const share = (m: CanadaMetric): string[] => [
+    `${percent(m.lines, s.matched.lines)} of matched lines`,
+    ...(s.matched.units && m.units !== null ? [`${percent(m.units, s.matched.units)} of matched volume`] : []),
   ];
+  const tile = (id: Show, m: CanadaMetric, label: string, note: string, shares = share(m), of = s.matched.lines, className = "") => (
+    <KpiTile key={id} label={label} count={m.lines} of={of} shares={shares} note={note} pressed={show === id} onToggle={onShow && (() => onShow(show === id ? "all" : id))} className={className} />
+  );
   return (
-    <dl className="grid gap-px overflow-hidden rounded-card border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
-      {items.map((i) => (
-        <div key={i.label} className="flex flex-col bg-surface p-4">
-          <dt className="text-sm font-medium">{i.label}</dt>
-          <dd className="mt-1">
-            <span className="text-3xl font-semibold tracking-tight">{i.value}</span> <span className="text-sm">{i.of}</span>
-          </dd>
-          {i.volume && <dd className="text-sm">{i.volume}</dd>}
-          <dd className="mt-1 text-[13px] text-ink-2">{i.note}</dd>
-        </div>
-      ))}
-    </dl>
+    <div role="group" aria-label={onShow ? "Summary. Press a figure to list its lines" : "Summary"} className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-line bg-line lg:grid-cols-5">
+      {tile("matched", s.matched, "Matched antibiotic DINs", `${plural(s.uniqueDins, "distinct DIN")} from ${plural(s.owners, "DIN owner")}`, [
+        `${percent(s.matched.lines, s.total)} of all lines`,
+        ...(s.totalUnits && s.matched.units !== null ? [`${percent(s.matched.units, s.totalUnits)} of formulary volume`] : []),
+      ], s.total)}
+      <KpiTile label="Publicly named manufacturing sites" count={0} of={s.matched.lines} shares={["0% of matched lines"]} note="Not public in Canada, for any DIN from any company" />
+      {tile("pnec", s.pnec, "WHO or AMRIA PNEC target", "A discharge target is published for an ingredient")}
+      {tile("critical", s.critical, "Critical and Vulnerable Drug List", "On Health Canada’s list. Protect their supply")}
+      {tile("sole", s.soleOwner, "Sole DIN owner", "Products with a sole DIN owner, listed or not. No change suggested; ask at renewal", undefined, undefined, "col-span-2 lg:col-span-1")}
+    </div>
   );
 }
 
@@ -286,21 +292,29 @@ export function CanadaAuditor() {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [show, setShow] = useState<"all" | "matched" | "critical" | "sole" | "name" | "none">("all");
+  const [show, setShow] = useState<Show>("all");
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState<CanadaDrugRecord | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLHeadingElement>(null);
+  const linesRef = useRef<HTMLHeadingElement>(null);
 
   const read = useMemo(() => (input && drugs ? readCanadaFormulary(input.text, canadaIndex(drugs).byDin, input.columns) : null), [input, drugs]);
   const rows = useMemo(() => (read && drugs ? auditCanada(read.lines, canadaIndex(drugs)) : null), [read, drugs]);
   const summary = useMemo(() => (rows ? summariseCanada(rows) : null), [rows]);
   const suppliers = useMemo(() => (rows ? dinOwners(rows) : []), [rows]);
   const brief = useMemo(() => (rows && summary ? canadaBrief({ rows, summary, table, meta, preparedOn: isoDay() }) : ""), [rows, summary, table, meta]);
-  const shown = useMemo(
-    () => (rows ?? []).filter((r) => show === "all" || (show === "matched" ? r.match === "din" : show === "critical" ? Boolean(r.drug?.critical_vulnerable) : show === "sole" ? r.drug !== null && isSoleOwner(r.drug) : r.match === show)),
-    [rows, show],
-  );
+  const shown = useMemo(() => filterCanadaLines(rows ?? [], show), [rows, show]);
+
+  const showLines = (next: Show) => {
+    setShow(next);
+    setLimit(PAGE);
+  };
+  /** From a tile, the list may start below the screen. Bring it up, so the press visibly does something. */
+  const showTile = (next: Show) => {
+    showLines(next);
+    if (next !== "all" && (linesRef.current?.getBoundingClientRect().bottom ?? 0) > window.innerHeight - 120) requestAnimationFrame(() => linesRef.current?.scrollIntoView({ block: "start" }));
+  };
 
   // Back closes the drawer and keeps the list. The product never goes into the address.
   const openDrug = useCallback((d: CanadaDrugRecord) => {
@@ -326,8 +340,7 @@ export function CanadaAuditor() {
     if (count === 0) return setProblem("That list has no rows with a DIN or drug name. Add at least one and run it again.");
     if (count > MAX_LINES) return setProblem(`That list has ${number(count)} rows. Split it into files of ${number(MAX_LINES)} or fewer.`);
     setProblem(null);
-    setShow("all");
-    setLimit(PAGE);
+    showLines("all");
     setInput({ text: content, from, count, columns: null });
     requestAnimationFrame(() => {
       resultsRef.current?.focus({ preventScroll: true });
@@ -364,7 +377,8 @@ export function CanadaAuditor() {
   }
 
   const filters = summary && ([
-    ["all", "All lines", summary.total], ["matched", "Matched by DIN", summary.matched.lines], ["critical", "Critical and Vulnerable Drug List", summary.critical.lines], ["sole", "Sole DIN owner", summary.soleOwner.lines],
+    ["all", "All lines", summary.total], ["matched", "Matched by DIN", summary.matched.lines], ["pnec", "WHO or AMRIA PNEC target", summary.pnec.lines],
+    ["critical", "Critical and Vulnerable Drug List", summary.critical.lines], ["sole", "Sole DIN owner", summary.soleOwner.lines],
     ["name", "Name only", summary.nameOnly], ["none", "Not matched", summary.unmatched],
   ] as const);
 
@@ -498,7 +512,7 @@ export function CanadaAuditor() {
 
             <div className="mt-5">
               {summary.matched.lines > 0 ? (
-                <CanadaMetrics s={summary} />
+                <CanadaMetrics s={summary} show={show} onShow={showTile} />
               ) : (
                 <div className="card p-5">
                   <p className="font-medium">None of these lines matched a DIN in the index.</p>
@@ -530,18 +544,25 @@ export function CanadaAuditor() {
             </ul>
 
             <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-lg font-semibold">Line by line</h3>
-              <label className="flex items-center gap-2 text-sm">
+              <h3 ref={linesRef} tabIndex={-1} className="scroll-mt-10 text-lg font-semibold outline-none">
+                Line by line
+              </h3>
+              <FilterChip
+                active={show !== "all"}
+                count={shown.length}
+                onClear={() => {
+                  showLines("all");
+                  linesRef.current?.focus({ preventScroll: true }); // the button that had focus is about to go
+                }}
+              />
+              <label className="flex max-w-full items-center gap-2 text-sm sm:ml-auto">
                 Show
                 <select
                   className="field w-auto max-w-64"
                   value={show}
-                  onChange={(e) => {
-                    setShow(e.target.value as typeof show);
-                    setLimit(PAGE);
-                  }}
+                  onChange={(e) => showLines(e.target.value as Show)}
                 >
-                  {filters.filter(([id, , n]) => id === "all" || n > 0).map(([id, label, n]) => (
+                  {filters.filter(([id, , n]) => id === "all" || n > 0 || id === show).map(([id, label, n]) => (
                     <option key={id} value={id}>
                       {label} ({n})
                     </option>
@@ -549,7 +570,8 @@ export function CanadaAuditor() {
                 </select>
               </label>
             </div>
-            <ul className="card mt-3 divide-y divide-line overflow-hidden">
+            {shown.length === 0 && <p className="card mt-3 p-5 text-sm text-ink-2">No line fits this filter.</p>}
+            <ul className={`card mt-3 divide-y divide-line overflow-hidden ${shown.length === 0 ? "hidden" : ""}`}>
               {shown.slice(0, limit).map((r) => (
                 <CanadaAuditLine key={r.line} row={r} onOpen={openDrug} />
               ))}

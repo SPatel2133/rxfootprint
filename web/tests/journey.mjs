@@ -32,6 +32,8 @@ const EXPIRING_SOON_DAYS = 30;
 const MAX_CLS = 0.05;
 /** Smallest side of a control on the hotspots and Canada pages, in CSS pixels. Links inside a sentence are exempt, as in WCAG 2.5.8. */
 const MIN_TARGET = 32;
+/** The first search result starts above this line on both screens, in CSS pixels. */
+const FOLD = 800;
 
 const args = process.argv.slice(2);
 const shots = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : null;
@@ -358,7 +360,8 @@ const smallControls = (page) =>
 /** The queries that used to find nothing, a typo, the NDC help and the worked example. */
 async function searchLikeAPerson(page) {
   await page.goto("/");
-  check(/No public record names the API maker for [\d.]+% of US-linked antibiotics/.test(await page.text("h1")), "The headline does not lead with the finding");
+  check((await page.text("h1")).trim() === "Who made the active ingredient in your antibiotic?", "The headline does not ask the page's question");
+  check(/For [\d.]+% of the products we traced to a factory, we found no public record/.test(await page.text("main")), "The finding is missing under the headline");
   const row = "section[aria-label='Results'] li > button";
   const results = (test) => page.waitFor(`results for ${test}`, (s, t) => {
     const rows = [...document.querySelectorAll(s)].map((r) => r.textContent.toLowerCase());
@@ -366,6 +369,17 @@ async function searchLikeAPerson(page) {
   }, row, test);
   await page.type("#q", "ciprofloxacin 500 mg");
   await results("cipro.*500 mg");
+  await page.click("button", { text: "Clear search" });
+  // The heading and the search panel give up their space, so the first answer needs no scrolling.
+  await page.type("#q", "amoxicillin 500 mg");
+  await results("amoxicillin.*500 mg");
+  const firstResult = await page.evaluate((s) => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    return document.querySelector(s).getBoundingClientRect().top;
+  }, row);
+  check(firstResult > 0 && firstResult < FOLD, `The first result starts at y ${Math.round(firstResult)}, limit ${FOLD}`);
+  await page.clean("First result");
+  await page.shot("search-first-result");
   await page.click("button", { text: "Clear search" });
   await page.type("#q", "augmentin");
   await results("amoxicillin.*clav");
@@ -377,14 +391,14 @@ async function searchLikeAPerson(page) {
   await page.click("section[aria-label='Results'] button", { text: "ciprofloxacin 500 mg" });
   await results("cipro.*500 mg");
   await page.click("button", { text: "Clear search" });
-  await page.click("summary", { text: "Bottle doesn’t list an NDC?" });
+  await page.click("summary", { text: "Where do I find this on my bottle?" });
   await page.waitFor("the NDC help", () => Boolean(window.__find("h3", "Search by name, strength and form") && window.__find("dt", "FDA-listed, no factory on record")));
   await page.clean("NDC help");
   await page.shot("ndc-help");
 
   // The worked example opens a product whose label declares every linked site.
   await page.click("section[aria-label='Results'] button", { text: "Worked example" });
-  await page.waitFor("the verdict", () => /\d of 5 evidence items documented/.test(document.querySelector("dialog[open] [aria-label=Verdict]")?.textContent ?? ""));
+  await page.waitFor("the verdict", () => /\d of 5 evidence questions answered by public records/.test(document.querySelector("dialog[open] [aria-label=Verdict]")?.textContent ?? ""));
   await page.waitFor("the roles from the label", () => document.querySelector("dialog[open]").textContent.includes("The current FDA label declares this FEI for"));
   const drawer = await page.text("dialog[open]");
   includesAll(drawer, ["Label declares finished-dose site", "API maker undisclosed", "BSI"], "The worked example");
@@ -392,9 +406,12 @@ async function searchLikeAPerson(page) {
   check(!denied, "A site card says its role is not specified although the label above declares it");
   const site = "dialog[open] button[aria-controls^='site-']";
   const open = () => page.evaluate((s) => document.querySelectorAll(`${s}[aria-expanded=true]`).length, site);
-  const before = await open();
+  check((await open()) === 0, "A site card starts open");
   await page.click(site);
-  check((await open()) === before - 1, "A site card did not fold");
+  check((await open()) === 1, "A site card did not open");
+  await page.clean("Open site card");
+  await page.click(site);
+  check((await open()) === 0, "A site card did not fold");
   await page.clean("Worked example");
   await page.shot("worked-example");
 }
@@ -407,13 +424,15 @@ async function lookUpDrug(page) {
     const rows = document.querySelectorAll(s);
     return rows.length === 1 && rows[0].textContent.includes("50090-1648");
   }, row);
-  includesAll(await page.text(row), ["WHO res", "AMRIA", "A-S Medication Solutions"], "The result row");
+  includesAll(await page.text(row), ["A-S Medication Solutions"], "The result row");
+  check(!/WHO res|AMRIA|ng\/L/.test(await page.text(row)), "The result row repeats the discharge targets, which belong in the drawer");
   await page.click(row);
   await page.waitFor("the label declarations in the drawer", () => {
     const drawer = document.querySelector("dialog[open]");
     return drawer?.textContent.includes("Declared on FDA label") && !drawer.querySelector("[role=status]");
   });
-  includesAll(await page.text("dialog[open]"), ["Label declarations", "WHO 2024", "AMRIA", "A-S Medication Solutions"], "The drawer");
+  includesAll(await page.text("dialog[open]"), ["Label declarations", "WHO 2024", "AMRIA", "A-S Medication Solutions", "Target level in water", "The scale is logarithmic"], "The drawer");
+  check(await page.evaluate(() => [...document.querySelectorAll("dialog[open] [role=img][aria-label^='On a log scale']")].some((el) => el.getBoundingClientRect().width > 200)), "The drawer does not draw the discharge target on its scale");
   await page.clean("Drug drawer");
   await page.shot("drawer");
 
@@ -469,9 +488,62 @@ async function searchMisses(page) {
   await page.clean("No results");
 }
 
+/** Opens a term's note, which must fit on the screen and leave the page as it was. */
+async function openTerm(page, text) {
+  const before = await page.evaluate(() => location.href);
+  await page.click("button.term", { text });
+  await page.waitFor(`the meaning of ${text}`, () => {
+    const b = window.__find("[role=note]", "Read full glossary →")?.getBoundingClientRect();
+    return b && b.top >= 0 && b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight;
+  });
+  check((await page.evaluate(() => location.href)) === before, `The term "${text}" left the page`);
+  await page.clean(`Term "${text}"`);
+}
+
+/** A code from the other country gets a link across the border, and never a guess. */
+async function crossTheBorder(page) {
+  const lookFor = async (route, input, code, link, href) => {
+    await page.goto(route);
+    await page.type(input, code);
+    await page.waitFor(`${link} for ${code}`, (l, h) => window.__find("main a", l)?.getAttribute("href") === h, link, href);
+  };
+  await lookFor("/", "#q", "02292270", "Search Canada", "/canada?q=02292270");
+  await page.clean("Canadian code on the US page");
+  await page.shot("border-us");
+  await page.click("main a", { text: "Search Canada" });
+  await page.waitFor("the Canadian product", () => location.pathname === "/canada" && document.querySelector("[data-results] li > button")?.textContent.includes("DIN 02292270"));
+
+  await lookFor("/canada", "#din-q", "0781-1852", "Search US", "/?q=0781-1852");
+  check(!(await page.text("main")).includes("07811852"), "A US NDC was read as DIN 07811852");
+  check(!(await page.evaluate(() => document.querySelector("[data-results] li > button"))), "A US NDC lists Canadian products");
+  await page.clean("US code on the Canadian page");
+  await page.shot("border-canada");
+  await page.click("main a", { text: "Search US" });
+  await page.waitFor("the US product", () => location.pathname === "/" && document.querySelector("section[aria-label='Results'] li > button")?.textContent.includes("0781-1852"));
+  await page.clean("Across the border");
+}
+
+/** Site cards start closed, so what a reader must not miss has to stand on the closed header. */
+async function readClosedCards(page, examples) {
+  for (const { ndc, fei, text } of examples) {
+    await page.goto(`/?ndc=${ndc}`);
+    await page.waitFor(`"${text}" on the closed card of ${fei}`, (f, t) => {
+      const card = document.querySelector(`dialog[open] button[aria-controls='site-${f}']`);
+      return card?.getAttribute("aria-expanded") === "false" && Boolean(window.__find("span", t, `dialog[open] button[aria-controls='site-${f}']`));
+    }, fei, text);
+    await page.clean(`Closed card, ${text}`);
+  }
+}
+
 async function readExplainers(page) {
   await page.goto("/");
-  await page.click("a.term", { text: "PNEC targets" });
+  // The meaning opens beside the word, and the page stays where it is.
+  await openTerm(page, "PNEC targets");
+  await page.shot("term");
+  await page.press("Escape");
+  await page.waitFor("Escape to close the term", () => !document.querySelector("[role=note]"));
+  await openTerm(page, "PNEC targets");
+  await page.click("[role=note] a", { text: "Read full glossary →" });
   await page.waitFor("the PNEC entry on screen", () => {
     const top = document.getElementById("glossary-pnec")?.getBoundingClientRect().top;
     return location.pathname === "/hotspots" && top !== undefined && top >= 0 && top < innerHeight;
@@ -644,6 +716,28 @@ async function checkStaticHtml(origin) {
   check(sitemap.match(/<loc>/g)?.length === ROUTES.length, "The sitemap does not list every page");
 }
 
+/** Each summary figure lists exactly the lines it counts, says so, and can be undone. */
+async function filterByTile(page) {
+  const lines = "#audit-results li > button[aria-controls^='line-']";
+  const count = () => page.evaluate((s) => document.querySelectorAll(s).length, lines);
+  const all = await count();
+  const tiles = await page.evaluate(() => [...document.querySelectorAll("#audit-results [aria-label^='Summary'] button:enabled")].map((b) => ({ label: b.firstElementChild.textContent, n: Number(b.textContent.match(/(\d+) of \d+ lines/)[1]) })));
+  check(tiles.some(({ n }) => n > 0 && n < all), "No summary figure narrows the list");
+  for (const { label, n } of tiles) {
+    await page.click("#audit-results [aria-label^='Summary'] button", { text: label });
+    await page.waitFor(`the ${n} lines behind "${label}"`, (s, l, c) =>
+      window.__find("#audit-results [aria-label^='Summary'] button", l)?.getAttribute("aria-pressed") === "true"
+      && document.querySelectorAll(s).length === c
+      && Boolean(window.__find("#audit-results [role=status]", `Showing ${c} ${c === 1 ? "line" : "lines"}`)), lines, label, n);
+    if (label === tiles[0].label) {
+      await page.clean("Filtered lines");
+      await page.shot("audit-filtered");
+    }
+    await page.click("#audit-results [role=status] button", { text: "Clear filter" });
+    await page.waitFor("the filter to clear", (s, c) => document.querySelectorAll(s).length === c && !window.__find("#audit-results [role=status]", "Showing"), lines, all);
+  }
+}
+
 async function auditFormulary(page) {
   await page.goto("/audit");
   await page.click("button", { text: "Load Sample Hospital Formulary" });
@@ -657,11 +751,18 @@ async function auditFormulary(page) {
   const suppliersIn = () => page.evaluate(() => [...document.querySelectorAll("#audit-letters label select option")].map((o) => o.textContent).join("|"));
   const labelers = await suppliersIn();
   await page.click("button", { text: "Linked factory", root: groups });
+  // Apart from the list below, so a timeout says whether the press or the letters went missing.
+  await page.waitFor("the factory view to be chosen", (g) => window.__find("button", "Linked factory", g)?.getAttribute("aria-pressed") === "true", groups);
   await page.waitFor("the letters by factory", (before) => [...document.querySelectorAll("#audit-letters label select option")].map((o) => o.textContent).join("|") !== before, labelers);
   await page.click("button", { text: "Awarded labeler", root: groups });
   await page.waitFor("the letters by labeler", (before) => [...document.querySelectorAll("#audit-letters label select option")].map((o) => o.textContent).join("|") === before, labelers);
 
   includesAll(await page.text("#audit-results"), ["EPA / regulatory flag", "of formulary volume", "Comparable, no more-documented option", "Not comparable (missing TE / unlinked)"], "The audit summary");
+  await filterByTile(page);
+  await openTerm(page, "PNEC");
+  check(await page.evaluate(() => window.__find("[role=note] a", "Read full glossary →").target === "_blank"), "The glossary link on the audit page would drop the reader's list");
+  await page.press("Escape");
+  await page.waitFor("the term to close", () => !document.querySelector("[role=note]"));
   check((await page.text(letter)).length < 8000, "The letter is longer than a page or two");
   check(await page.evaluate(() => Boolean(window.__find("button", "Download product schedule (.csv)"))), "A supplier with several products has no product schedule");
   if (page.size.mobile) {
@@ -811,6 +912,33 @@ function expiringExample() {
   return null;
 }
 
+/** One product for each warning that a closed card must show. Read from the data too. */
+function warningExamples() {
+  const read = (n) => JSON.parse(readFileSync(path.join(WEB, `public/data/${n}.json`), "utf8"));
+  const factories = read("factories");
+  const cutoff = new Date(Date.now() + (EXPIRING_SOON_DAYS - 1) * 86_400_000).toISOString().slice(0, 10);
+  const wanted = {
+    "EPA Compliance Flag": (f) => f.epa_violation_flag,
+    // An order is never shown for a site matched only by an unconfirmed address.
+    "Indian regulator": (f, site) => !f.unconfirmed_address_match && site?.regulatory_orders?.length > 0,
+    "verify renewal": (f, site) => (site?.bsi_amr?.certificates ?? []).some((c) => c.valid_until && c.valid_until.slice(0, 10) <= cutoff && c.valid_until.slice(0, 10) >= new Date().toISOString().slice(0, 10)),
+    // No certificate at the site so much as mentions the drug.
+    "Certificate names other drugs": (f, site, drug) => site?.bsi_amr?.certified && site.bsi_amr.certificates?.length > 0
+      && !JSON.stringify(site.bsi_amr.certificates).toLowerCase().includes(drug.generic_name.toLowerCase().split(/[^a-z]+/)[0]),
+  };
+  const found = [];
+  for (const [text, test] of Object.entries(wanted)) {
+    search: for (const drug of read("search_index")) {
+      for (const f of drug.factories) {
+        if (!test(f, factories[f.fei], drug)) continue;
+        found.push({ ndc: drug.ndc, fei: f.fei, text });
+        break search;
+      }
+    }
+  }
+  return found;
+}
+
 async function checkExpiry(page, { ndc, number }) {
   const BADGE = "Expires .{6,14} — verify renewal|Expired — renewal unverified";
   await page.goto(`/?ndc=${ndc}`);
@@ -888,11 +1016,15 @@ async function main() {
     }
 
     const expiring = expiringExample();
+    const warnings = warningExamples();
+    console.log(`  info  closed-card warnings with an example in the data: ${warnings.map((w) => `${w.text} (${w.ndc})`).join(", ") || "none"}`);
     for (const size of SIZES) {
       for (const route of ROUTES) await step(`visit ${route}`, size, (p) => visitRoute(p, route));
       await step("look up 50090-1648 and read its label", size, lookUpDrug);
       await step("search the way people type", size, searchLikeAPerson);
       await step("search for what is not there", size, searchMisses);
+      await step("follow a code across the border", size, crossTheBorder);
+      await step("see every warning on closed site cards", size, (p) => readClosedCards(p, warnings));
       await step("follow a term to the explainers", size, readExplainers);
       await step("audit the sample formulary and follow up", size, auditFormulary);
       await step("audit a wholesaler export and correct a column", size, auditWholesaler);

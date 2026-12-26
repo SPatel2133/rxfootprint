@@ -3,13 +3,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CertificateScope, EvidenceMatrix, MixedNotice, PnecTargets } from "@/components/Evidence";
 import { Metrics } from "@/components/Auditor";
-import { PnecCell } from "@/components/DrugLookup";
+import { ResultRow } from "@/components/DrugLookup";
 import { LabelDeclarations, LotNote } from "@/components/LabelDeclarations";
 import { StudyContext } from "@/components/HotspotExplorer";
 import { BenchmarkCallout } from "@/components/Leaderboard";
 import { supplyReason } from "../alternatives";
 import { parseCsv } from "../csv";
-import { certificatesOf, certificateStandard, declaresApi, evidenceMatrix, mixedEvidence, operationsOf, rowStatusLabel } from "../evidence";
+import { certificatesOf, certificateStandard, declaresApi, evidenceMatrix, mixedEvidence, mixedLabel, operationsOf, rowStatusLabel } from "../evidence";
 import { auditFormulary, auditReportCsv, parseFormulary, summarise } from "../formulary";
 import { indexesFor } from "../indexes";
 import { filtersFor } from "../search";
@@ -94,8 +94,8 @@ describe("FDA-only build", () => {
     const matrix = text(EvidenceMatrix, { drug: bare, factories: {}, buildMode: "fda_only" });
     expect(matrix.match(/Not checked/g)).toHaveLength(2);
     expect(text(PnecTargets, { drug: bare, table: [], buildMode: "fda_only" })).toContain("does not load discharge targets");
-    expect(text(PnecCell, { drug: bare, notLoaded: true })).toContain("Not in this build");
-    expect(text(PnecCell, { drug: bare, notLoaded: false })).toContain("Not listed");
+    // A row carries no target at all, so it can neither deny one nor pass one off as a measurement.
+    expect(text(ResultRow, { drug: bare, factories: {}, onOpen: () => {} })).not.toMatch(/PNEC|ng\/L|WHO|AMRIA/);
 
     const rows = auditFormulary(parseFormulary(bare.ndc), indexesFor([bare]));
     const tiles = text(Metrics, { s: summarise(rows), epaFlagged: 0, buildMode: "fda_only" });
@@ -133,9 +133,21 @@ describe("mixed evidence", () => {
 
   it("keeps a flagged or hotspot site visible behind a better sibling", () => {
     const html = renderToStaticMarkup(createElement(MixedNotice, { drug: make(disclosed, site({ fei: "2", tier: "epa_flagged" })) }));
-    expect(html).toContain("Mixed / Conflicting site evidence");
+    expect(html).toContain("1 of 2 sites has an EPA compliance flag</p>");
     expect(html).toContain("1 of 2 linked sites has an EPA compliance flag from public ECHO records: Factory 2.");
     expect(mixedEvidence(make(disclosed, site({ fei: "2", tier: "hotspot_undisclosed" }))).join(" ")).toMatch(/hotspot region: Factory 2.*regional context/);
+  });
+
+  it("puts the disagreement in numbers, and always has words for it", () => {
+    const flagged = site({ fei: "2", tier: "epa_flagged" });
+    expect(mixedLabel(make(disclosed, flagged, { ...flagged, fei: "3" }))).toBe("2 of 3 sites have an EPA compliance flag");
+    expect(mixedLabel(make(disclosed, site({ fei: "2", tier: "undisclosed" })))).toBe("1 of 2 sites is certified or company disclosed");
+    expect(mixedLabel(make({ ...disclosed, epa_violation_flag: true }))).toBe("Linked site has an EPA compliance flag");
+    expect(mixedLabel(make({ ...disclosed, hotspot_id: "x" }))).toBe("Linked site is in a study region");
+    const pipeline = { ...make(disclosed, { ...disclosed, fei: "2" }), evidence_summary: { has_conflicting_evidence: true } };
+    expect(mixedEvidence(pipeline)).not.toEqual([]);
+    expect(mixedLabel(pipeline)).toBe("Evidence differs across sites");
+    expect(mixedLabel(make(disclosed))).toBeNull();
   });
 
   it("shows a flag or hotspot link hidden by the site's own tier", () => {
@@ -170,6 +182,20 @@ describe("BSI certificates", () => {
     expect(html).toContain("AMRIA June 2022 certification — not WHO Good");
     expect(html).toContain("Stage covered: Active ingredient (API)");
     expect(html).toContain("Two addresses.");
+  });
+
+  it("puts the certificate that names the drug first, and folds the rest away with their number", () => {
+    const three = factory({ certificates: [{ number: "KM 1", scope: "Covers cefazolin" }, { number: "KM 2", scope: "Covers amoxicillin" }, { number: "KM 3", scope: "Covers meropenem", valid_until: "2026-12-30" }] as never });
+    const render = (d: Drug) =>
+      renderToStaticMarkup(createElement(CertificateScope, { drug: d, asOf: "2026-12-25", link: site({ fei: "1", tier: "bsi_certified" }), factory: three })).replace(/<(?!\/?details)[^>]+>/g, "");
+    const html = render(drug({ ndc: "1111-1111", best_tier: "bsi_certified" }));
+    expect(html.indexOf("KM 2")).toBeLessThan(html.indexOf("<details"));
+    for (const n of ["KM 1", "KM 3"]) expect(html.indexOf(n)).toBeGreaterThan(html.indexOf("<details"));
+    expect(html).toContain("Show 2 other certificates at this site");
+    expect(html).toContain("1 of them needs a renewal check");
+    const none = render(drug({ ndc: "1111-1111", best_tier: "bsi_certified", generic_name: "tobramycin" }));
+    expect(none).toContain("No certificate at this site names this drug.");
+    expect(none).toContain("Show 3 other certificates at this site");
   });
 
   it("does not assume an edition for older records", () => {

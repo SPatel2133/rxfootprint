@@ -24,10 +24,13 @@ export type DinReading =
   | { kind: "npn"; number: string }
   /** Product Identification Number, given by a drug plan and not by Health Canada. */
   | { kind: "pin"; number: string }
-  | { kind: "invalid"; reason: string };
+  /** `usNdc` is set when the number is written the way a US NDC is. */
+  | { kind: "invalid"; reason: string; usNdc?: string };
 
 export const RESTORED_DIN_NOTE = "Restored leading zero(s) stripped by Excel";
 export const NDC_SHAPE_NOTE = "This number is dashed like a US NDC. We read it as a DIN, so check that it is one";
+
+export const US_NDC_REASON = "This looks like a US NDC, not a DIN. A DIN has eight digits and no dashes.";
 
 export const NPN_NOTE = "This is a Natural Product Number (NPN) or DIN-HM, not a DIN. Natural and homeopathic products are outside this index.";
 export const PIN_NOTE = "This is a Product Identification Number (PIN), which a drug plan assigns for its own claims. Health Canada does not issue it. Find the product’s DIN on its label.";
@@ -44,6 +47,27 @@ const clean = (input: string): string =>
 
 const PREFIX = /^#?\s*(?:(din[\s-]*hm|din|npn|pin)(?![a-z])[\s.:#-]*)?/i;
 
+/**
+ * A US NDC by its dashes: labeler, product and, sometimes, package. "8001-2345"
+ * is the exception. It is a Natural Product Number, and no four-digit US labeler
+ * code starts with 80.
+ */
+const US_NDC = /^(?:(?!80)\d{4}|\d{5})-\d{3,4}(?:-\d{1,2})?$/;
+
+/** The NDC in a search, or null. Read before any dash is dropped, or 0781-1852 would become DIN 07811852. */
+export function usNdcIn(input: string): string | null {
+  const text = clean(clean(input).replace(/^ndc\b[\s:#]*/i, "")).replace(/\s*-\s*/g, "-");
+  return US_NDC.test(text) ? text : null;
+}
+
+/** An eight-digit DIN, or one that lost its first zero, typed where a US drug was expected. Null for a number with dashes, which is an NDC. */
+export function canadianDinIn(input: string): string | null {
+  const body = clean(input).replace(PREFIX, "").replace(/\s+/g, "");
+  if (!/^\d{7,8}$/.test(body)) return null;
+  const reading = normalizeDin(body);
+  return reading.kind === "din" ? reading.din : null;
+}
+
 /** Any number with a wrong digit count must fail here, because padding or cutting it could name another drug. */
 export function normalizeDin(input: string, index?: DinIndex | null): DinReading {
   const text = clean(input);
@@ -55,9 +79,9 @@ export function normalizeDin(input: string, index?: DinIndex | null): DinReading
   }
   // Excel exports: "2292270.0" and "2,292,270".
   const plain = body.replace(/^(\d+)\.0+$/, "$1").replace(/^\d{1,3}(?:,\d{3})+$/, (n) => n.replaceAll(",", ""));
-  if (/^\d{4,5}-\d{3,4}-\d{1,2}$/.test(plain)) {
-    return { kind: "invalid", reason: "This looks like a US NDC, not a DIN. A DIN has eight digits." };
-  }
+  // A reader who writes "DIN 0229-2270" has said which it is. Nobody else has, and dropping the dash would name another drug.
+  const usNdc = usNdcIn(plain);
+  if (usNdc && (!label || plain.split("-").length > 2)) return { kind: "invalid", reason: US_NDC_REASON, usNdc };
   if (!/^\d[\d\s-]*$/.test(plain) || /[\s-]$/.test(plain)) return { kind: "invalid", reason: "Not a valid DIN. A DIN has eight digits." };
   const digits = plain.replace(/[\s-]/g, "");
   const split = digits !== plain;

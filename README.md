@@ -4,9 +4,9 @@
 
 Manufacturers are held accountable for drug quality, not the pollution generated from it. RxFootprint shows where the public record on that pollution stops. It holds no antibiotic discharge measurements for any factory and gives no pollution score.
 
-![RxFootprint v7.0.0 home screen showing headline API transparency findings (96.6% of US-linked antibiotics have no named API maker), drug/brand/dose search, and the worked ceftriaxone 67184-1007 evidence chain.](docs/images/drug-lookup.png)
+![RxFootprint v7.1.0 home screen showing the plain-English active-ingredient transparency finding (96.6%), task shortcuts (hospital list, Canada DIN, how we know), search, and the worked ceftriaxone 67184-1007 chain.](docs/images/drug-lookup.png)
 
-*Live screenshot from version 7.0.0.*
+*Live screenshot from version 7.1.0.*
 
 Every record follows one chain: **product label → declared operation → establishment → certificate or regulatory record → what is still left to ask.**
 
@@ -23,7 +23,7 @@ Every record follows one chain: **product label → declared operation → estab
    - **letters to the labelers you buy from.** Every labeler with an evidence gap gets one, including the labelers of products with no linked factory. A toggle groups the letters by linked factory instead. Each comes with a technical annex and a product schedule (CSV)
    - **optional contract columns:** `contract_number`, `award_tier`, `contract_expiry`, `unit_price` and `unit_of_measure`. Contracts that end within 180 days are marked and their letters come first. Cartons are never added to vials
    - a **Follow-Up Register** kept in this browser's local storage, with CSV and JSON export. It tells a firm that `refused` or `claimed_confidential` from one that was never asked
-3. **Compare companies (`/leaderboard`).** Shows each company's reporting, its linked sites, how many FDA registers today, and its BSI certificates worldwide. For example, 10 of Teva's 19 linked sites have a current FDA registration. It also gives the 2026 AMR Benchmark's 17 companies in context: 10 report on their own sites, 8 on suppliers, and none reports meeting WHO's Stringent level before release.
+3. **Company openness (`/leaderboard`).** Shows each company's reporting, its linked sites, how many FDA registers today, and its BSI certificates worldwide. For example, 10 of Teva's 19 linked sites have a current FDA registration. It also gives the 2026 AMR Benchmark's 17 companies in context: 10 report on their own sites, 8 on suppliers, and none reports meeting WHO's Stringent level before release.
 4. **Read the studies and methods (`/hotspots`).** Covers published water studies around Patancheru–Bollaram and Baddi, India, and the Pearl River Delta, China. No finding is attributed to a particular factory. The page also has a pathway diagram, WHO's Good and Stringent rules side by side, a policy timeline, a glossary, license terms by source and a citation box.
 
 **Certificate expiry warnings.** A certificate with 30 days or fewer left is marked `expiring_soon`, and one past its date `expired`. The browser rechecks the date on the day you look. Two certificates at Mylan's Waluj site, KM 788566 and KM 814095, expire on 9 January 2027. Neither credits a product in the index.
@@ -153,13 +153,13 @@ Set `NEXT_PUBLIC_SITE_URL` when you build for a public address. Canonical links,
 
 | Step | What it does |
 |---|---|
-| Unit tests | 137 Python tests and 569 web tests (Vitest) |
+| Unit tests | 137 Python tests and 630 web tests (Vitest) |
 | Property fuzzers | `tests/fuzz_rxfootprint.py` and `web/tests/fuzz_web.mjs`, each with seeds 42, 1337 and 99999: 28,638 trials, 0 failures |
 | Type check and production build | Next.js |
-| Browser journey | `npm run test:journey` checks the prerendered HTML and headers, then drives headless Chrome through the production build: 31 steps, one for the HTML and 15 each at 1280×900 and 390×844 |
+| Browser journey | `npm run test:journey` checks the prerendered HTML and headers, then drives headless Chrome through the production build: 35 steps, one for the HTML and 17 each at 1280×900 and 390×844 |
 
 - The journey **skips** if Chrome is not installed. Run `npm run test:journey -- --require-browser` to make that a failure.
-- Two of the 31 steps test the expiry warning. They run only while a certificate is near or past its end date.
+- Two of the 35 steps test the expiry warning. They run only while a certificate is near or past its end date.
 - Lint is skipped if Ruff is not installed.
 - GitHub CI runs the unit tests, both fuzzers, lint, type check and build. It does not run the browser journey.
 
