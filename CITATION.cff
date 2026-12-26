@@ -2,14 +2,15 @@ cff-version: 1.2.0
 message: If you use this dataset or software, please cite it as below and follow the licenses of its sources.
 title: "RxFootprint: antibiotic products, factories and environmental evidence"
 type: dataset
-version: 6.0.0
+version: 6.1.0
 date-released: "2026-12-25"
 authors:
   - name: RxFootprint contributors
 abstract: >-
   Links US drug products to manufacturing sites and to public evidence on antibiotic discharge:
   FDA registrations and labels, EPA compliance records, WHO 2024 and AMR Industry Alliance discharge
-  targets, and BSI certificates. Company and regional evidence is kept separate from site evidence.
+  targets, and BSI certificates. Also lists marketed Canadian antibiotics by DIN, for which Canada
+  publishes no factory. Company and regional evidence is kept separate from site evidence.
   Input licenses vary by file and are listed in web/public/data/datapackage.json.
 keywords:
   - antimicrobial resistance
@@ -24,6 +25,12 @@ references:
       - name: ProPublica
     url: https://github.com/propublica/rx-inspector-data
     license: CC-BY-NC-4.0
+  - type: data
+    title: Drug Product Database extract
+    authors:
+      - name: Health Canada
+    url: https://www.canada.ca/content/dam/hc-sc/documents/services/drug-product-database/allfiles.zip
+    license-url: https://open.canada.ca/en/open-government-licence-canada
   - type: report
     title: Guidance on wastewater and solid waste management for manufacturing of antibiotics
     authors:

@@ -22,6 +22,7 @@ The reviewed references in `reference_data.py` are fixed to their recorded revie
 | `equivalence.py` | Orange Book groups and more-documented options |
 | `medicaid.py` | National Medicaid volume by product code |
 | `indian_orders.py` | Hand-reviewed Indian orders and wastewater routing |
+| `canada.py` | Canadian DIN files from Health Canada. Run `python3 -m pipeline.canada` |
 | `quality.py` | Self-checks published in `meta.quality_metrics` |
 | `accuracy_audit.py` | Sampled audit against raw inputs. See [accuracy-audit.md](../docs/accuracy-audit.md) |
 

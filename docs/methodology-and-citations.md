@@ -6,7 +6,7 @@ RxFootprint follows one chain of evidence for each US drug product code:
 
 It reports what each record establishes and what it leaves open. It holds no antibiotic discharge measurements for any factory, and it does not score pollution.
 
-**Data snapshot:** sources retrieved 25 and 26 December 2026. [`meta.json`](../web/public/data/meta.json) is the authority on counts, and holds SHA-256 values for the bulk downloads. If a number here disagrees with it, trust `meta.json`. This page describes version 6.0.0. How well the data repeats its sources is tested in the [accuracy audit](accuracy-audit.md). Build rules are in the [pipeline README](../pipeline/README.md).
+**Data snapshot:** sources retrieved 25 and 26 December 2026. [`meta.json`](../web/public/data/meta.json) is the authority on counts, and holds SHA-256 values for the bulk downloads. If a number here disagrees with it, trust `meta.json`. Sections 1 to 12 describe the US data, unchanged since version 6.0.0. [Section 13](#13-canada-methodology-and-sources) covers Canada, added in version 6.1.0. How well the data repeats its sources is tested in the [accuracy audit](accuracy-audit.md). Build rules are in the [pipeline README](../pipeline/README.md).
 
 ## Contents
 
@@ -22,6 +22,7 @@ It reports what each record establishes and what it leaves open. It holds no ant
 10. [Primary sources](#10-primary-sources)
 11. [Indian pollution board orders](#11-indian-pollution-board-orders)
 12. [Medicaid volume](#12-medicaid-volume)
+13. [Canada methodology and sources](#13-canada-methodology-and-sources)
 
 ## 1. Evidence and attribution rules
 
@@ -558,6 +559,7 @@ The published dataset mixes sources with different terms:
 |---|---|
 | ProPublica `rx-inspector-data` | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): noncommercial use, credit ProPublica, link to [Rx Inspector](https://projects.propublica.org/rx-inspector/), and note changes |
 | openFDA | Public domain (CC0) unless marked otherwise, per [openFDA](https://open.fda.gov/license/) |
+| Health Canada Drug Product Database extract | [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada): reuse allowed with attribution |
 | CMS Medicaid data | US government data, generally public domain |
 | Indian tribunal filing | Facts summarized and linked. The document is not redistributed |
 | WHO 2024 guidance, including the PNEC table | [CC BY-NC-SA 3.0 IGO](https://creativecommons.org/licenses/by-nc-sa/3.0/igo/). **Not public domain** |
@@ -699,3 +701,45 @@ The 66.7% includes products with no linked site, which are 13.7% of prescription
 - **Not the whole market.** Medicare, commercial and cash prescriptions are missing.
 - **Not zero when blank.** CMS withholds small counts, so a missing value is unknown. Two products that share a billing code also get none.
 - **Not evidence about a site.** It never changes a tier.
+
+## 13. Canada methodology and sources
+
+**No public Canadian record we found names the factory for a DIN.** The `/canada` page reports that gap and helps a hospital ask about it. It links no DIN to a factory, certificate or pollution source.
+
+### Which products are included
+
+- **Source:** Health Canada's Drug Product Database extract, [`allfiles.zip`](https://www.canada.ca/content/dam/hc-sc/documents/services/drug-product-database/allfiles.zip), dated 1 December 2026. *Contains information licensed under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).*
+- **Rule:** human products whose current status is Marketed, and which have an ATC J01 code or an ingredient in our PNEC table. That gives 567 DINs from 69 DIN owners.
+- **Discharge targets:** ingredient names are matched whole, after removing salt names and applying reviewed spellings. Of 455 J01 products, 445 (97.8%) match. No target is guessed for the other 10.
+- **DIN owner:** the company named in the DPD. It is often an importer or brand owner, so we never call it the manufacturer.
+
+### Critical and Vulnerable Drug List
+
+Health Canada's [list](https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/drug-shortages/critical-vulnerable-list.html), modified 13 April 2026, names ingredients and routes, not DINs. We flag a DIN only when its exact set of active ingredients and its route group (oral or parenteral) match an entry. A combination matches only an entry for that combination. This flags 224 DINs. It is our match, not Health Canada's, and a listing does not mean a current shortage.
+
+### Where the factory names are kept
+
+| Record | What it holds | Public by DIN? |
+|---|---|---|
+| [Certified Product Information Document (CPID)](https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/applications-submissions/templates/certified-product-information-document-chemical-entities-cpid-applications-submissions-drug-products.html) | Section 2.3.S.2.1 names the active ingredient makers. Section 2.3.P.3.1 names the finished-dose makers | No |
+| [Foreign building annexes](https://www.canada.ca/en/health-canada/services/drugs-health-products/compliance-enforcement/good-manufacturing-practices/guidance-documents/guidance-evidence-demonstrate-drug-compliance-foreign-sites-0080/listing-foreign-buildings-del.html) of a Drug Establishment Licence (DEL) | Foreign sites an importer uses, for finished products and for active ingredients | No |
+| [Drug and Health Product Inspections Database](https://www.canada.ca/en/health-canada/services/inspecting-monitoring-drug-health-products/drug-health-product-inspections.html) | Inspections and licensed establishments. Health Canada's page, dated 18 December 2026, says it is temporarily offline for cybersecurity reasons | No |
+
+The letters and the RFP insert ask for the first two records by section number.
+
+**Interchangeability.** Ontario's [Drug Interchangeability and Dispensing Fee Act](https://www.ontario.ca/laws/statute/90p23), s. 2, does not apply to drugs that a public hospital dispenses to its patients or outpatients. The [Ontario Drug Benefit Act](https://www.ontario.ca/laws/statute/90o10), s. 3, does not apply to insured services. We therefore use no ODB group to suggest a substitute.
+
+### Canadian water and policy evidence
+
+| Source | What it supports | What it does not |
+|---|---|---|
+| Kleywegt S, et al. *Science of the Total Environment*. 2019;646:257–264. [doi:10.1016/j.scitotenv.2018.07.240](https://doi.org/10.1016/j.scitotenv.2018.07.240) | Five Ontario drug plants discharged active ingredients directly to sewers. The highest reported penicillin concentration was 14,300 ng/L | It is a sewer maximum, before treatment and dilution, so it must not be divided by a PNEC. We do not guess the plants, and link no DIN to them |
+| Taing L, Whitelaw H, Wilson MG. [Rapid synthesis of environmental AMR knowledge and surveillance in Canada](https://www.mcmasterforum.org/docs/default-source/product-documents/rapid-responses/rapid-synthesis-of-environmental-antimicrobial-resistance-(amr)-knowledge-and-surveillance-in-canada.pdf?sfvrsn=55203084_3). McMaster Health Forum, 6 February 2025 | Oversight of manufacturing pollution "remains limited in Canada and globally" | It measures no factory |
+| ECCC, National Pollutant Release Inventory: [2016 deletions (archived)](https://web.archive.org/web/20200414142905/https://www.canada.ca/en/environment-climate-change/services/national-pollutant-release-inventory/public-consultations/proposals-changes/proposed-substances-deletions-2016.html) and [current list](https://www.canada.ca/en/environment-climate-change/services/national-pollutant-release-inventory/substances-list/threshold.html) | Tetracycline hydrochloride was removed for 2016. No antibiotic is reportable now | A missing report is not a zero release |
+| [CARSS](https://health-infobase.canada.ca/carss/amu-community-sector.html), 2024 | Retail pharmacies dispensed 24.4 million **antimicrobial** prescriptions | The count is not limited to antibiotics, and leaves out hospitals |
+
+### Limits
+
+- The index is a snapshot. Rebuild it with `python3 -m pipeline.canada --refresh`. The transparency notices are reviewed by hand and do not refresh.
+- A valid DIN for another kind of drug, or for a product no longer marketed, is reported as "not in this index".
+- The French letters and RFP insert use Health Canada's French terms, but no procurement lawyer or professional translator has reviewed them.

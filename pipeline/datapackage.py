@@ -7,7 +7,7 @@ import re
 
 PROFILE = "https://datapackage.org/profiles/2.0/datapackage.json"
 TABLE_SCHEMA = "https://datapackage.org/profiles/2.0/tableschema.json"
-VERSION = "6.0.0"
+VERSION = "6.1.0"
 FILENAME = "datapackage.json"
 
 GOVERNMENT = {
@@ -26,7 +26,13 @@ WHO = {
     "path": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
     "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance)",
 }
-LICENSES = {"government": GOVERNMENT, "propublica": PROPUBLICA, "who": WHO}
+CANADA = {
+    "name": "OGL-Canada-2.0",
+    "path": "https://open.canada.ca/en/open-government-licence-canada",
+    "title": "Open Government Licence - Canada (Health Canada Drug Product Database). "
+    "Contains information licensed under the Open Government Licence - Canada.",
+}
+LICENSES = {"government": GOVERNMENT, "propublica": PROPUBLICA, "who": WHO, "canada": CANADA}
 
 # file: title, description, layout, licenses, source IDs in meta.json
 FILES = {
@@ -93,6 +99,34 @@ FILES = {
         ("openfda_ndc", "propublica_rx_inspector"),
     ),
 }
+# Written by pipeline.canada. Source IDs are the ones in canada_sources().
+CANADA_FILES = {
+    "canada/drugs.json": (
+        "Canadian antibiotic DINs",
+        (
+            "Marketed human antibiotics in Health Canada's Drug Product Database, keyed by DIN, with the DIN owner, "
+            "ingredients, Critical and Vulnerable Drug List flag and matching names in pnec_table.json. "
+            "Canada publishes no factory for a DIN, so there is none here."
+        ),
+        "rows",
+        ("canada",),
+        ("hc_dpd", "hc_cvdl"),
+    ),
+    "canada/meta.json": (
+        "Canadian build metadata",
+        "Extract date, counts, list-matching method, sources and hand-reviewed transparency notices.",
+        "object",
+        ("canada",),
+        ("hc_dpd", "hc_cvdl"),
+    ),
+    "canada/sample_formulary.csv": (
+        "Sample Canadian formulary",
+        "Real DINs with illustrative annual volumes. Two lack their leading zeros on purpose, as spreadsheets often save them.",
+        "rows",
+        ("canada",),
+        ("hc_dpd",),
+    ),
+}
 # These describe results that the government-only build leaves empty.
 REFERENCE_FILES = {"companies.json", "hotspots.json", "pnec_table.json"}
 DESCRIPTIONS = {
@@ -124,6 +158,19 @@ DESCRIPTIONS = {
     "studies": "Published regional measurements",
     "annual_units": "Illustrative volume, not a real purchase quantity",
 }
+CANADA_DESCRIPTIONS = {
+    "din": "Drug Identification Number, eight digits. Store it as text. The sample leaves two unpadded on purpose",
+    "drug_code": "Health Canada's internal product code, used in dpd_url",
+    "din_owner": "Holder of the DIN. Not necessarily the manufacturer",
+    "din_owner_city": "Address of the DIN owner. Not a manufacturing site",
+    "din_owner_province": "Address of the DIN owner. Not a manufacturing site",
+    "din_owner_country": "Address of the DIN owner. Not a manufacturing site",
+    "ingredients": "Active ingredients with strength. pnec_key is null when neither WHO nor AMRIA gives a target",
+    "pnec_keys": "Matching generic_name values in pnec_table.json",
+    "is_systemic_j01": "Whether the product has an ATC J01 code (antibacterials for systemic use)",
+    "critical_vulnerable": "Ingredient and route match Health Canada's Critical and Vulnerable Drug List. Not a sign of a current shortage",
+    "site_link_status": "Always not_public_in_canada",
+}
 
 
 def field_type(values):
@@ -142,20 +189,34 @@ def field_type(values):
     return "any"
 
 
-def fields(records):
+def fields(records, descriptions):
     names = dict.fromkeys(name for row in records for name in row)
     return [
         dict(
             name=name,
             type=field_type([row.get(name) for row in records]),
-            **({"description": DESCRIPTIONS[name]} if name in DESCRIPTIONS else {}),
+            **({"description": descriptions[name]} if name in descriptions else {}),
         )
         for name in names
     ]
 
 
-def resource(path, sources, fda_only):
-    title, description, layout, licenses, ids = FILES[path.name]
+def canada_sources(folder):
+    meta = json.loads((folder / "canada/meta.json").read_bytes())
+    return [
+        {"id": "hc_dpd", "name": "Health Canada Drug Product Database extract", "url": meta["dpd_source_url"]},
+        {
+            "id": "hc_cvdl",
+            "name": "Health Canada Critical and Vulnerable Drug List",
+            "url": meta["critical_list_source_url"],
+        },
+    ]
+
+
+def resource(folder, name, sources, fda_only):
+    canadian = name in CANADA_FILES
+    title, description, layout, licenses, ids = (CANADA_FILES if canadian else FILES)[name]
+    path = folder / name
     raw = path.read_bytes()
     if path.suffix == ".csv":
         records = list(csv.DictReader(raw.decode().splitlines()))
@@ -166,12 +227,12 @@ def resource(path, sources, fda_only):
         records = data if layout == "rows" else [data] if layout == "object" else list(data.values())
     if fda_only:
         licenses = ("government",)
-        if path.name in REFERENCE_FILES:
+        if name in REFERENCE_FILES:
             description = "Empty in a government-only build."
     used = [s for s in sources if ids is None or s["id"] in ids]
     return {
-        "name": path.stem.replace("_", "-"),
-        "path": path.name,
+        "name": name.removesuffix(path.suffix).replace("_", "-").replace("/", "-"),
+        "path": name,
         "title": title,
         "description": description,
         # Tabular tools can load arrays of records. The other files are nested JSON.
@@ -186,7 +247,7 @@ def resource(path, sources, fda_only):
         "schema": {
             "$schema": TABLE_SCHEMA,
             # The profile requires at least one field, even for an empty table.
-            "fields": fields(records) or [{"name": "id", "type": "any"}],
+            "fields": fields(records, {**DESCRIPTIONS, **CANADA_DESCRIPTIONS} if canadian else DESCRIPTIONS) or [{"name": "id", "type": "any"}],
             "missingValues": [""],
         },
         "licenses": [LICENSES[key] for key in licenses],
@@ -197,24 +258,33 @@ def resource(path, sources, fda_only):
 def descriptor(folder, meta):
     fda_only = meta["build_mode"] == "fda_only"
     sources = [s for s in meta["sources"] if s["url"].startswith("https://")]
+    licenses = [k for k in (("government",) if fda_only else LICENSES) if k != "canada"]
+    resources = [resource(folder, name, sources, fda_only) for name in FILES]
+    # A build into another folder, and the US government-only build, hold no Canadian files.
+    if not fda_only and (folder / "canada").is_dir():
+        canadian = canada_sources(folder)
+        resources += [resource(folder, name, canadian, fda_only) for name in CANADA_FILES]
+        sources += canadian
+        licenses.append("canada")
     return {
         "$schema": PROFILE,
         "profile": PROFILE,  # The v1 name for $schema, kept for older readers.
         "name": "rxfootprint-government" if fda_only else "rxfootprint",
         "title": "RxFootprint: antibiotic products, factories and environmental evidence",
-        "description": "Links US drug products to manufacturing sites and to public evidence on antibiotic "
-        "discharge. Each resource lists the licenses of its inputs. Where several apply, meet all of them.",
+        "description": "Links US drug products to manufacturing sites and to public evidence on antibiotic discharge. "
+        + ("The canada/ files list Canadian DINs, for which no factory is public. " if "canada" in licenses else "")
+        + "Each resource lists the licenses of its inputs. Where several apply, meet all of them.",
         "version": VERSION,
         "created": meta["generated_at"],
         "keywords": ["antimicrobial resistance", "antibiotics", "pharmaceutical manufacturing", "NDC", "FEI", "PNEC"],
         "contributors": [{"title": "RxFootprint contributors", "roles": ["creator"]}],
-        "licenses": [LICENSES[key] for key in (("government",) if fda_only else LICENSES)],
+        "licenses": [LICENSES[key] for key in licenses],
         "sources": [{"title": s["name"], "path": s["url"]} for s in sources],
-        "resources": [resource(folder / name, sources, fda_only) for name in FILES],
+        "resources": resources,
     }
 
 
 def write(folder, meta):
-    """Run last. Every hash describes the file as published."""
+    """Run last, after the US or the Canadian build. Every hash describes the file as published."""
     text = json.dumps(descriptor(folder, meta), indent=1, ensure_ascii=False, allow_nan=False)
     (folder / FILENAME).write_text(text + "\n", encoding="utf-8")

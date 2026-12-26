@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { validateCanada } from "./canada/datasets";
+import type { CanadaMeta } from "./canada/types";
 import type { CitedMeta } from "./dataset";
 import { accountabilityFindings, headline } from "./findings";
 import type { Drug } from "./types";
@@ -22,6 +24,15 @@ export function readMeta(): CitedMeta {
 export function readHeadline(): string | null {
   try {
     return headline(accountabilityFindings(JSON.parse(readFileSync(path.join(DATA, "search_index.json"), "utf8")) as Drug[]));
+  } catch {
+    return null;
+  }
+}
+
+/** Null when the Canadian files are missing or malformed. The page then leaves those figures out. */
+export function readCanadaMeta(): CanadaMeta | null {
+  try {
+    return validateCanada("meta", JSON.parse(readFileSync(path.join(DATA, "canada", "meta.json"), "utf8")));
   } catch {
     return null;
   }

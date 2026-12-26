@@ -9,7 +9,7 @@ export const DEFAULT_PNEC_NG_L = 50;
 
 export const ngl = (n: number | null | undefined): string => (n == null ? "not listed" : `${number(n)} ng/L`);
 
-const fromTable = (p: Pnec): IngredientPnec => ({
+export const fromTable = (p: Pnec): IngredientPnec => ({
   ingredient: p.generic_name,
   who_pnec_res_ng_l: p.who_pnec_res_ng_l ?? null,
   who_pnec_eco_ng_l: p.who_pnec_eco_ng_l ?? null,

@@ -8,6 +8,7 @@ const ROUTES = [
   { href: "/audit", label: "Formulary audit", short: "Audit" },
   { href: "/leaderboard", label: "Leaderboard", short: "Leaderboard" },
   { href: "/hotspots", label: "Hotspots and methods", short: "Hotspots" },
+  { href: "/canada", label: "Canada", short: "Canada" },
 ];
 
 export function SiteHeader() {

@@ -9,7 +9,7 @@ import {
 } from "@/lib/evidence";
 import { date, plural, siteName } from "@/lib/format";
 import { AMRIA_PNEC_URL, ingredientPnecs, ngl, pnecNotes, strictest, WHO_GUIDANCE_URL } from "@/lib/pnec";
-import type { Drug, EvidenceStatus, Factory, FactoryLink, FactoryMap, LifecycleStatus, Pnec, SplMap } from "@/lib/types";
+import type { Drug, EvidenceStatus, Factory, FactoryLink, FactoryMap, IngredientPnec, LifecycleStatus, Pnec, SplMap } from "@/lib/types";
 import { Source } from "./ui";
 
 const STATUS_STYLE: Record<EvidenceStatus, { icon: typeof Check; style: string }> = {
@@ -79,6 +79,11 @@ export function PnecTargets({ drug, table, buildMode }: { drug: Drug; table: Pne
   }
   const items = ingredientPnecs(drug, table);
   if (items.length === 0) return <p className="text-sm text-ink-2">We have no WHO or AMR Industry Alliance target for this antibiotic.</p>;
+  return <PnecTables items={items} />;
+}
+
+/** Both frameworks side by side, one table per ingredient. */
+export function PnecTables({ items }: { items: IngredientPnec[] }) {
   return (
     <div className="space-y-3">
       {items.map((p) => {

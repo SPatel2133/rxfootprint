@@ -1,0 +1,177 @@
+"use client";
+
+import { TriangleAlert, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useCanadaDataset } from "@/lib/canada/data";
+import { ownerOf, REQUEST_REFERENCES } from "@/lib/canada/letter";
+import {
+  brandName, canadaPnecs, CRITICAL_NOTE, formText, ingredientList, ingredientName, OWNER_NOTE, ownerAddress, ownerName, routeText, strengthList, strengthOf, TRANSPARENCY_HEADLINE, withoutPnec,
+} from "@/lib/canada/product";
+import type { CanadaDrugRecord, CanadaMeta, Lang } from "@/lib/canada/types";
+import { dataOf, useDataset } from "@/lib/data";
+import { date, isoDay, titleCase } from "@/lib/format";
+import { CanadaLetter } from "./CanadaLetter";
+import { PnecTables } from "./Evidence";
+import { Term } from "./Term";
+import { CLINICAL_NOTE, Fact, LoadError, Skeleton, Source } from "./ui";
+
+export function CriticalBadge() {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[13px] leading-5 font-medium text-amber-950">
+      <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+      Critical / Vulnerable list
+    </span>
+  );
+}
+
+/** The same words for every DIN, because the gap is in the public system and says nothing about one supplier. */
+export function DisclosureBanner() {
+  return (
+    <section aria-label="What Canada publishes" className="rounded-card border border-ink bg-canvas p-4 text-sm">
+      <p className="text-lg leading-snug font-semibold">{TRANSPARENCY_HEADLINE}</p>
+      <p className="mt-2">
+        This is true of every DIN from every company. It is a gap in the Canadian system, not a failing of this supplier.
+      </p>
+      <p className="mt-2 text-ink-2">
+        The Drug Product Database and Product Monographs identify only the DIN owner, the firm that holds the authorization or imports the drug. Health Canada receives
+        the factory names in <Source href={REQUEST_REFERENCES.cpid.en}>CPID sections 2.3.S.2.1 (API) and 2.3.P.3.1 (finished dose)</Source> and in the{" "}
+        <Source href={REQUEST_REFERENCES.del.en}>foreign building annexes</Source> of Drug Establishment Licences. It does not publish them for a DIN.
+      </p>
+    </section>
+  );
+}
+
+/** Kept apart from the dialog, so a test can render it. */
+export function CanadaDrugDetails({ drug: d, meta }: { drug: CanadaDrugRecord; meta: CanadaMeta | null }) {
+  const pnec = useDataset("pnec_table");
+  const [lang, setLang] = useState<Lang>("en");
+  const supplier = useMemo(() => ownerOf(d), [d]);
+  const options = useMemo(() => ({ lang, organization: "", contact: "", date: isoDay(), replyBy: isoDay(30) }), [lang]);
+  const targets = canadaPnecs(d, dataOf(pnec.state));
+  const missing = withoutPnec(d);
+
+  return (
+    <div className="space-y-8 px-4 py-6 sm:px-6">
+      <DisclosureBanner />
+
+      {d.critical_vulnerable && (
+        <section aria-label="Continuity of supply" className="rounded-card border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+          <p className="flex items-center gap-2 font-semibold">
+            <TriangleAlert className="size-4 shrink-0" aria-hidden="true" /> Critical and Vulnerable Drug List
+          </p>
+          <p className="mt-1">{CRITICAL_NOTE}</p>
+          <p className="mt-1">
+            Health Canada lists ingredients and routes, not DINs. We matched this one by both.
+            {meta && (
+              <>
+                {" "}
+                <Source href={meta.critical_list_source_url}>List checked {date(meta.critical_list_checked_at)}</Source>.
+              </>
+            )}
+          </p>
+        </section>
+      )}
+
+      <section aria-label="Health Canada record">
+        <h3 className="text-lg font-semibold">Health Canada record</h3>
+        <dl className="mt-2 border-t border-line pt-2">
+          <Fact term="DIN">
+            <span className="font-mono text-[13px]">{d.din}</span>
+          </Fact>
+          <Fact term="Brand name">{brandName(d)}</Fact>
+          <Fact term="DIN owner">
+            <span className="font-medium">{ownerName(d)}</span>
+            {ownerAddress(d) && <span className="block">{ownerAddress(d)}</span>}
+            <span className="block text-[13px] text-ink-2">{OWNER_NOTE}.</span>
+          </Fact>
+          <Fact term={d.ingredients.length === 1 ? "Active ingredient" : "Active ingredients"}>
+            <ul>
+              {d.ingredients.map((i, n) => (
+                <li key={n}>
+                  <span className="inline-block first-letter:uppercase">{ingredientName(i.name)}</span> {strengthOf(i)}
+                </li>
+              ))}
+            </ul>
+          </Fact>
+          <Fact term="Dosage form">{titleCase(d.dosage_form) || "Not listed"}</Fact>
+          <Fact term="Route">{titleCase(d.route) || "Not listed"}</Fact>
+          <Fact term="ATC code">{d.atc_code ? `${d.atc_code}${d.atc_name ? `, ${d.atc_name.toLowerCase()}` : ""}${d.is_systemic_j01 ? " (systemic antibacterial)" : ""}` : "Not listed"}</Fact>
+          <Fact term="Schedule">{d.schedule || "Not listed"}</Fact>
+          <Fact term="Factory">Not public in Canada</Fact>
+          <Fact term="Source">
+            <Source href={d.dpd_url}>Health Canada Drug Product Database, DIN {d.din}</Source>
+            {meta && <span className="block text-[13px] text-ink-2">Extract of {date(meta.dpd_extract_date)}</span>}
+          </Fact>
+        </dl>
+      </section>
+
+      <section>
+        <h3 className="mb-3 text-lg font-semibold">
+          Discharge targets (<Term id="pnec">PNEC</Term>)
+        </h3>
+        {pnec.state.status === "loading" && <Skeleton className="h-40 w-full" />}
+        {pnec.state.status === "error" && <LoadError what="the discharge targets" message={pnec.state.message} onRetry={pnec.retry} />}
+        {pnec.state.status === "ready" && (
+          <>
+            {targets.length > 0 && <PnecTables items={targets} />}
+            {missing.length > 0 && (
+              <p className="mt-3 text-sm text-ink-2">
+                No WHO 2024 or AMRIA 2026 target for {missing.join(", ")} in our table.
+              </p>
+            )}
+          </>
+        )}
+      </section>
+
+      <section>
+        <h3 className="text-lg font-semibold">Ask the DIN owner</h3>
+        <p className="mt-1 mb-3 text-sm text-ink-2">
+          A request to {ownerName(d)} for the sites, licence entries and effluent evidence behind this DIN. Fill in the bracketed parts before you send it.
+        </p>
+        <CanadaLetter supplier={supplier} options={options} onLang={setLang} compact />
+        <p className="mt-4 rounded-md border border-line bg-canvas p-3 text-sm">{CLINICAL_NOTE}</p>
+      </section>
+    </div>
+  );
+}
+
+export function CanadaDrugDrawer({ drug, onClose }: { drug: CanadaDrugRecord | null; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const meta = dataOf(useCanadaDataset("meta").state);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (drug && !el.open) el.showModal();
+    if (!drug && el.open) el.close();
+    if (drug) el.scrollTop = 0;
+  }, [drug]);
+
+  return (
+    <dialog
+      ref={ref}
+      className="drawer"
+      aria-label={drug ? `${brandName(drug)}, DIN ${drug.din}` : undefined}
+      // This event also follows a close that came from the page itself, and can arrive after the drawer has opened again.
+      onClose={() => drug && !ref.current?.open && onClose()}
+      onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
+    >
+      {drug && (
+        <div className="min-h-full">
+          <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-line bg-surface px-4 py-4 sm:px-6">
+            <div className="min-w-0">
+              <h2 className="text-xl font-semibold break-words">{brandName(drug)}</h2>
+              <p className="mt-0.5 text-sm text-ink-2">
+                <span className="inline-block first-letter:uppercase">{ingredientList(drug)}</span> {strengthList(drug)}, {formText(drug)}, {routeText(drug)}
+              </p>
+            </div>
+            <button type="button" aria-label="Close" className="btn size-10 shrink-0 px-0" onClick={() => ref.current?.close()}>
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+          <CanadaDrugDetails key={drug.din} drug={drug} meta={meta} />
+        </div>
+      )}
+    </dialog>
+  );
+}

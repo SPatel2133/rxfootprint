@@ -1,6 +1,6 @@
 # RxFootprint
 
-**Hospital pharmacists and buyers can enter a US drug code and see which factories are linked to it, what is public about their antibiotic wastewater, and what to ask the supplier next.**
+**Hospital pharmacists and buyers can enter a US drug code and see which factories are linked to it, what is public about their antibiotic wastewater, and what to ask the supplier next.** For [Canadian products](#canada-canada), where no factory is public, it shows the gap and writes the request.
 
 Manufacturers are held accountable for drug quality, not the pollution generated from it. RxFootprint shows where the public record on that pollution stops. It holds no antibiotic discharge measurements for any factory and gives no pollution score.
 
@@ -27,9 +27,33 @@ Every record follows one chain: **product label → declared operation → estab
 
 **Certificate expiry warnings.** A certificate with 30 days or fewer left is marked `expiring_soon`, and one past its date `expired`. The browser rechecks the date on the day you look. The warning also appears in the audit, the brief and the letter, which asks about renewal. Two certificates at Mylan's Waluj site, KM 788566 and KM 814095, expire on 9 January 2027. Neither credits a product in the index.
 
-## What the data covers
+## Canada (`/canada`)
 
-Version 6.0.0, built 26 December 2026 (UTC). Counts come from [`meta.json`](web/public/data/meta.json) and the files beside it.
+**Canada publishes no link from a DIN to a factory.** The Drug Product Database (DPD) and product monographs name only the DIN owner, which is often not the manufacturer. So this page shows no factory, certificate or company ranking, and no "better documented" product. It offers three things:
+
+1. **DIN lookup.** Search by DIN, brand, ingredient, strength or owner. Each result shows the Health Canada record, WHO and AMRIA discharge targets, and whether the drug is on the Critical and Vulnerable Drug List. Zeros that Excel stripped are restored: `2292270` finds `02292270`.
+2. **Formulary audit.** Measures the transparency gap in a hospital list, in the browser. It writes a CSV report, a P&T brief and a disclosure request to each DIN owner in English or French.
+3. **GPO RFP insert.** Four scored tender questions, in English or French, with rules that protect supply. It is a draft that no purchasing group has endorsed.
+
+| Measure | Count |
+|---|---:|
+| Marketed antibiotic DINs | 567, from 69 DIN owners |
+| Systemic antibiotics (ATC J01) | 455, of which 445 (97.8%) match a PNEC |
+| On the Critical and Vulnerable Drug List, by ingredient and route | 224 |
+| DINs with a public factory | 0 |
+| Index size | 26.5 KB gzipped, loaded only on `/canada` |
+
+Why there is nothing more to show:
+
+- Health Canada holds the factory names, in each product's Certified Product Information Document and in the annexes of importers' licences. It does not publish them by DIN.
+- Its Drug and Health Product Inspections Database was temporarily offline as of 18 December 2026. It covers inspections and licensed establishments, not the factory for a DIN.
+- Ontario's interchangeability law excludes public hospitals ([Drug Interchangeability and Dispensing Fee Act, s. 2](https://www.ontario.ca/laws/statute/90p23)). Ontario Drug Benefit (ODB) groups therefore cannot tell a hospital which products are interchangeable, and this page does not either.
+
+Rebuild with `python3 -m pipeline.canada`. Add `--refresh` to download the sources again. It also updates `datapackage.json`. The quarterly refresh workflow does not cover Canada. Sources are in the [methodology](docs/methodology-and-citations.md#13-canada-methodology-and-sources).
+
+## What the US data covers
+
+Version 6.1.0 adds Canada. The US data is unchanged from 6.0.0, built 26 December 2026 (UTC). Counts come from [`meta.json`](web/public/data/meta.json) and the files beside it.
 
 **No public record names the maker of the active ingredient for 96.5% of US-linked antibiotics** (3,187 of 3,303).
 
@@ -85,6 +109,9 @@ cd web && npm install && npm run dev
 # Rebuild the data (standard library only). Add --refresh for new downloads.
 python3 pipeline/build_data.py
 
+# Rebuild the Canadian files
+python3 -m pipeline.canada
+
 # Run every check
 ./scripts/verify_all.sh
 ```
@@ -95,13 +122,13 @@ Set `NEXT_PUBLIC_SITE_URL` when you build for a public address. Canonical links,
 
 | Step | What it does |
 |---|---|
-| Unit tests | 103 Python and 385 web tests |
+| Unit tests | 123 Python and 488 web tests |
 | Property fuzzers | `tests/fuzz_rxfootprint.py` and `web/tests/fuzz_web.mjs`, each with seeds 42, 1337 and 99999: 27,438 trials, 0 failures |
 | Type check and production build | Next.js |
-| Browser journey | `npm run test:journey` checks the prerendered HTML and headers, then drives headless Chrome through the production build: 24 steps, 12 each at 1280×900 and 390×844 |
+| Browser journey | `npm run test:journey` checks the prerendered HTML and headers, then drives headless Chrome through the production build: 28 steps, 14 each at 1280×900 and 390×844 |
 
 - The journey **skips** if Chrome is not installed. Run `npm run test:journey -- --require-browser` to make that a failure.
-- Two of the 24 steps test the expiry warning. They run only while a certificate is near or past its end date.
+- Two of the 28 steps test the expiry warning. They run only while a certificate is near or past its end date.
 - Lint is skipped if Ruff is not installed.
 - GitHub CI runs the unit tests, both fuzzers, lint, type check and build. It does not run the browser journey.
 
@@ -131,7 +158,7 @@ The web app recognizes this build. A banner on every page says which sources are
 
 ## Licensing
 
-The main dataset is for **noncommercial use**. ProPublica's [`rx-inspector-data`](https://github.com/propublica/rx-inspector-data) is CC BY-NC 4.0, and WHO's 2024 guidance, including its PNEC table, is CC BY-NC-SA 3.0 IGO. FDA, EPA and CMS data are generally public domain, though label text may carry separate rights. BSI, AMRIA and Access to Medicine Foundation material is under their own terms.
+The main dataset is for **noncommercial use**. ProPublica's [`rx-inspector-data`](https://github.com/propublica/rx-inspector-data) is CC BY-NC 4.0, and WHO's 2024 guidance, including its PNEC table, is CC BY-NC-SA 3.0 IGO. FDA, EPA and CMS data are generally public domain, though label text may carry separate rights. Health Canada's Drug Product Database extract is under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada). BSI, AMRIA and Access to Medicine Foundation material is under their own terms.
 
 ## Project structure
 
@@ -140,6 +167,6 @@ The main dataset is for **noncommercial use**. ProPublica's [`rx-inspector-data`
 - [web/](web/): Next.js app, with unit tests in `src/lib/__tests__/` and the fuzzer and browser journey in `tests/`
 - `web/public/data/`: the prebuilt dataset
 - [docs/](docs/): [methodology and sources](docs/methodology-and-citations.md), [practitioner test protocol](docs/practitioner-validation-protocol.md), [outreach playbook](docs/outreach-playbook.md), [accuracy audit](docs/accuracy-audit.md) and [break report](docs/break-report.md)
-- [SPEC.md](SPEC.md): version 6 design and data contracts
+- [SPEC.md](SPEC.md): version 6.1 design and data contracts
 - [CITATION.cff](CITATION.cff) and [`datapackage.json`](web/public/data/datapackage.json): how to cite the data, and each file's fields, sources and licenses
 - [.github/workflows/](.github/workflows/): CI, and a quarterly data refresh that opens a pull request

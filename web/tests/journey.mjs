@@ -20,7 +20,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const WEB = path.resolve(import.meta.dirname, "..");
-const ROUTES = ["/", "/audit", "/leaderboard", "/hotspots"];
+const ROUTES = ["/", "/audit", "/leaderboard", "/hotspots", "/canada"];
 const SIZES = [
   { name: "desktop", width: 1280, height: 900, mobile: false },
   { name: "mobile", width: 390, height: 844, mobile: true },
@@ -30,7 +30,7 @@ const STEP_TIMEOUT = 20_000;
 const EXPIRING_SOON_DAYS = 30;
 /** Largest layout shift a page may show while it loads. "Good" is 0.1. */
 const MAX_CLS = 0.05;
-/** Smallest side of a control on the hotspots page, in CSS pixels. Links inside a sentence are exempt, as in WCAG 2.5.8. */
+/** Smallest side of a control on the hotspots and Canada pages, in CSS pixels. Links inside a sentence are exempt, as in WCAG 2.5.8. */
 const MIN_TARGET = 32;
 
 const args = process.argv.slice(2);
@@ -341,8 +341,19 @@ async function visitRoute(page, route) {
   await page.clean(route);
   const cls = await page.evaluate(() => window.__cls);
   check(cls < MAX_CLS, `${route} moved while it loaded: CLS ${cls.toFixed(3)}, limit ${MAX_CLS}`);
+  // US pages must not pay for the Canadian index, not even through a prefetched link.
+  const canadian = await page.evaluate(() => performance.getEntriesByType("resource").filter((e) => e.name.includes("/data/canada/")).length);
+  check((canadian > 0) === (route === "/canada"), `${route} made ${canadian} requests for Canadian data`);
   await page.shot(`route-${route.slice(1) || "home"}`);
 }
+
+/** Visible controls below MIN_TARGET, each with its size. */
+const smallControls = (page) =>
+  page.evaluate((min) => [...document.querySelectorAll("button, select, input, textarea, summary, a.btn, nav a, [role=button]")]
+    .filter((el) => el.getClientRects().length > 0 && !el.closest("footer, svg, .sr-only") && !el.classList.contains("sr-only"))
+    .map((el) => ({ el, b: el.getBoundingClientRect() }))
+    .filter(({ b }) => b.height < min || b.width < min)
+    .map(({ el, b }) => `${el.textContent.trim().slice(0, 30) || el.getAttribute("aria-label")} (${Math.round(b.width)}×${Math.round(b.height)})`), MIN_TARGET);
 
 /** The queries that used to find nothing, a typo, the NDC help and the worked example. */
 async function searchLikeAPerson(page) {
@@ -485,11 +496,7 @@ async function readExplainers(page) {
       const panels = [...document.querySelectorAll("[role=tabpanel]")].filter((p) => !p.hidden);
       return panels.length === 1 && document.getElementById(panels[0].getAttribute("aria-labelledby")).textContent === t;
     }, tab);
-    small.push(...await page.evaluate((min) => [...document.querySelectorAll("button, select, input, summary, a.btn, nav a, [role=button]")]
-      .filter((el) => el.getClientRects().length > 0 && !el.closest("footer, svg, .sr-only") && !el.classList.contains("sr-only"))
-      .map((el) => ({ el, b: el.getBoundingClientRect() }))
-      .filter(({ b }) => b.height < min || b.width < min)
-      .map(({ el, b }) => `${el.textContent.trim().slice(0, 30) || el.getAttribute("aria-label")} (${Math.round(b.width)}×${Math.round(b.height)})`), MIN_TARGET));
+    small.push(...await smallControls(page));
     await page.clean(`${tab} tab`);
     await page.shot(`tab-${tab.split(" ")[0].toLowerCase()}`);
   }
@@ -525,6 +532,81 @@ async function readExplainers(page) {
   includesAll(await page.text("#policy"), ["121 antibiotics", "National Green Tribunal", "stays the tribunal’s order"], "The policy timeline");
 }
 
+/** Canada: a DIN that Excel shortened, the hospital list, a letter in both languages, and the tender questions. */
+async function useCanada(page) {
+  const small = [];
+  const stage = async (name, shot) => {
+    small.push(...await smallControls(page));
+    await page.clean(`Canada, ${name}`);
+    await page.shot(`canada-${shot}`);
+  };
+  const row = "[data-results] li > button";
+  const drawer = "dialog[open]";
+  await page.goto("/canada");
+  await stage("DIN lookup", "lookup");
+
+  await page.type("#din-q", "2292270");
+  await page.waitFor("one result for 2292270", (s) => {
+    const rows = document.querySelectorAll(s);
+    return rows.length === 1 && rows[0].textContent.includes("DIN 02292270");
+  }, row);
+  includesAll(await page.text("[data-results]"), ["Restored leading zero(s) stripped by Excel", "SANDOZ CANADA", "Critical / Vulnerable list"], "The DIN result");
+  await page.click(row);
+  await page.waitFor("the discharge targets in the DIN drawer", (s) => document.querySelector(`${s} table`)?.textContent.includes("AMRIA 2026"), drawer);
+  includesAll(await page.text(drawer), [
+    "Canada’s public records do not name the factory for this DIN", "SANDOZ CANADA", "02292270", "WHO 2024", "PNEC-MIC", "Critical and Vulnerable Drug List", "Protect continuity of supply",
+    "not necessarily the manufacturing site", "Not public in Canada",
+  ], "The DIN drawer");
+  check(!/more-documented|BSI-certified|leaderboard|safe to switch/i.test(await page.text(drawer)), "The DIN drawer makes a claim that Canadian records cannot support");
+  await stage("DIN drawer", "drawer");
+  await page.press("Escape");
+  await page.waitFor("Escape to close the DIN drawer", () => !document.querySelector("dialog[open]") && !location.search.includes("din="));
+
+  // The same digits are a US NDC for metronidazole. In Canada they are another drug, outside this index.
+  await page.click("button", { text: "Clear search" });
+  await page.type("#din-q", "02450860");
+  await page.waitFor("02450860 to find nothing", (s) => !document.querySelector(s) && document.querySelector("[data-results]").textContent.includes("DIN 02450860 is not in this antibiotic index"), row);
+  check(!/metronidazole/i.test(await page.text("[data-results]")), "A Canadian DIN was read as a US product code");
+  await stage("DIN outside the index", "missing");
+
+  await page.click("[role=tab]", { text: "DIN formulary audit" });
+  await page.click("button", { text: "Load sample Canadian hospital formulary" });
+  await page.waitFor("the sample Canadian audit", () => document.querySelector("#din-results")?.textContent.includes("Matched 18 of 18 lines"));
+  includesAll(await page.text("#din-results"), [
+    "Restored leading zeros on 2 DINs", "Read as DIN 02292270", "Read as DIN 00406716", "Publicly named manufacturing sites", "Not public in Canada, for any DIN from any company",
+  ], "The Canadian audit");
+
+  const letter = "#din-letters pre[aria-label^='Letter to']";
+  const language = "#din-letters [aria-label='Letter language']";
+  // Letters start with the largest owner by volume. Ask for the ceftriaxone owner instead.
+  const sandoz = await page.evaluate(() => [...document.querySelectorAll("#din-letters select option")].find((o) => o.textContent.startsWith("SANDOZ CANADA"))?.value);
+  check(sandoz, "The letters do not offer the DIN owner of 02292270");
+  await page.set("#din-letters select", sandoz);
+  await page.waitFor("the English letter", (s) => document.querySelector(s)?.textContent.includes("To: SANDOZ CANADA"), letter);
+  includesAll(await page.text(letter), ["WHAT WE ARE ASKING FOR", "To: SANDOZ CANADA", "DIN 02292270", "2.3.S.2.1", "2.3.P.3.1", "CONTINUITY OF SUPPLY"], "The English letter");
+  await page.click("button", { text: "Français", root: language });
+  await page.waitFor("the French letter", (s) => {
+    const el = document.querySelector(s);
+    return el.lang === "fr-CA" && el.textContent.includes("CE QUE NOUS DEMANDONS");
+  }, letter);
+  includesAll(await page.text(letter), ["À : SANDOZ CANADA", "DIN 02292270", "2.3.S.2.1", "CONTINUITÉ DE L’APPROVISIONNEMENT"], "The French letter");
+  await page.click("#din-letters button", { text: "Copy letter" });
+  await page.waitFor("the French letter to be copied", () => window.__copied?.includes("Bonjour,") && !window.__copied.includes("\r"));
+  await stage("DIN formulary audit", "audit");
+  await page.click("button", { text: "English", root: language });
+  await page.waitFor("the letter to return to English", (s) => document.querySelector(s).lang === "en-CA" && document.querySelector(s).textContent.includes("Hello,"), letter);
+
+  await page.click("[role=tab]", { text: "GPO RFP insert & policy" });
+  const insert = "article[aria-label='RFP insert']";
+  await page.waitFor("the RFP insert", (s) => document.querySelector(s)?.getClientRects().length > 0, insert);
+  includesAll(await page.text(insert), ["not endorsed by HealthPRO", "Manufacturing sites", "Do not rank bidders on what is missing from public records"], "The RFP insert");
+  await page.click("button", { text: "Français", root: "[aria-label='RFP insert language']" });
+  await page.waitFor("the French RFP insert", (s) => document.querySelector(s).textContent.includes("non approuvé par HealthPRO"), insert);
+  includesAll(await page.text("#water-evidence"), ["24.4 million antimicrobial prescriptions", "Drug and Health Product Inspections Database", "Do not divide this figure by a PNEC"], "The Canadian water evidence");
+  await stage("GPO RFP insert and policy", "gpo");
+  check(small.length === 0, `Controls smaller than ${MIN_TARGET}px: ${[...new Set(small)].join(", ")}`);
+}
+
 /** What a crawler, or a reader without JavaScript, gets. */
 async function checkStaticHtml(origin) {
   for (const route of ROUTES) {
@@ -542,7 +624,7 @@ async function checkStaticHtml(origin) {
   check(data["@type"] === "Dataset" && data.distribution.length > 0, "/hotspots has no Dataset structured data");
   check((await (await fetch(`${origin}/robots.txt`)).text()).includes("Sitemap:"), "robots.txt does not name the sitemap");
   const sitemap = await (await fetch(`${origin}/sitemap.xml`)).text();
-  check(sitemap.match(/<loc>/g)?.length === ROUTES.length, "The sitemap does not list the four pages");
+  check(sitemap.match(/<loc>/g)?.length === ROUTES.length, "The sitemap does not list every page");
 }
 
 async function auditFormulary(page) {
@@ -762,6 +844,7 @@ async function main() {
       await step("audit the sample formulary and follow up", size, auditFormulary);
       await step("audit a wholesaler export and correct a column", size, auditWholesaler);
       await step("audit while the company file is down", size, auditWithoutCompanies);
+      await step("look up a DIN, audit in two languages and open the RFP insert", size, useCanada);
       if (expiring) await step(`warn that ${expiring.number} needs renewal`, size, (p) => checkExpiry(p, expiring));
     }
     if (!expiring) console.log("  skip  certificate renewal warning: no certificate in the data is near its end date");

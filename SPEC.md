@@ -1,10 +1,10 @@
-# RxFootprint v6: design and data contracts
+# RxFootprint v6.1: design and data contracts
 
 ## Mission
 
 Every record follows one chain: **product label → declared operation → establishment → certificate or regulatory record → what is still left to ask.**
 
-Four routes (`/`, `/audit`, `/leaderboard`, `/hotspots`), static JSON, no backend and no accounts. A formulary pasted into `/audit` stays in the browser. There is no pollution score.
+Five routes (`/`, `/audit`, `/leaderboard`, `/hotspots`, `/canada`), static JSON, no backend and no accounts. A formulary pasted into `/audit` stays in the browser. There is no pollution score.
 
 ## Evidence rules
 
@@ -35,12 +35,13 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 | `bsi.py` | Snapshots BSI's full directory to `bsi_directory.csv`. The build reads it offline |
 | `reference_data.py` | Hand-reviewed site matches (`BSI_SITES`), near misses (`BSI_NOT_MATCHED`), companies and studies |
 | `who_rules.py` | WHO and AMRIA effluent rules |
+| `canada.py` | Builds `web/public/data/canada/` and updates `datapackage.json`. Run `python3 -m pipeline.canada` |
 | `datapackage.py` | Writes `datapackage.json` |
 | `coverage_guard.py` | Fails a refresh if label coverage drops by more than 5% |
 
 ## Data contracts (`web/public/data/`)
 
-`datapackage.json` is a [Data Package v2](https://datapackage.org) descriptor at version 6.0.0, listing each published file with its fields, size, SHA-256, licenses and sources. [`CITATION.cff`](CITATION.cff) says how to cite the dataset.
+`datapackage.json` is a [Data Package v2](https://datapackage.org) descriptor at version 6.1.0, listing each published file, `canada/` included, with its fields, size, SHA-256, licenses and sources. [`CITATION.cff`](CITATION.cff) says how to cite the dataset.
 
 | File | Contents |
 |---|---|
@@ -93,7 +94,29 @@ Read a missing flag as false. Read missing Medicaid volume as unknown, not zero,
 - **Certificate expiry:** `lifecycle_status` is `expiring_soon` at 30 days or fewer and `expired` after the date. The browser rechecks on the day.
 - **Regions:** Patancheru–Bollaram, Baddi–Barotiwala–Nalagarh and the Pearl River Delta. Global context studies change no tier.
 
-### `--fda-only` mode
+## Canada (`/canada`)
+
+**No public Canadian record links a DIN to a factory.** The DPD and product monographs name only the DIN owner. The route is therefore a DIN lookup, a transparency-gap audit, and a bilingual disclosure-request and GPO RFP toolkit. It is not a Canadian copy of the US site search.
+
+| File in `canada/` | Contents |
+|---|---|
+| `drugs.json` | 567 marketed human antibiotic DINs: `din` (eight-digit text), `din_owner` and address, `ingredients[]`, `pnec_keys[]`, `is_systemic_j01` (455, of which 445 or 97.8% match a PNEC), `critical_vulnerable` (224) and `site_link_status`, always `not_public_in_canada`. 69 DIN owners |
+| `meta.json` | Extract date, sources, counts, list-matching method and `transparency_status` |
+| `sample_formulary.csv` | 18 real DINs with made-up quantities. Two lack their leading zeros on purpose |
+
+Rules:
+
+- **No US evidence crosses over.** The build and the browser both reject a record with a factory, FEI, certificate, tier or manufacturer field. No corporate BSI certificate is credited to a DIN.
+- **A DIN is never read as an NDC.** `02450860` is quetiapine in Canada, and the same digits are a US metronidazole NDC. The Canadian search returns nothing for it.
+- **Zeros are restored, digits are never guessed.** `2292270` becomes `02292270`, and `15547` becomes `00015547`. NPNs and PINs are set apart.
+- **The DIN owner is never called the manufacturer**, and its address is never shown as a site.
+- **No ranking and no substitution advice.** Ontario's interchangeability law excludes public hospitals, so the hospital's P&T committee decides.
+- **Letters and RFP inserts exist in English and French.** Typed and registry text is reduced to one line, so it cannot add lines to a letter.
+- `drugs.json` is 26.5 KB gzipped and loads only on `/canada`. The browser journey checks this.
+
+The `--fda-only` build and its descriptor leave Canada out. The quarterly refresh does not rebuild it.
+
+## US government-only build (`--fda-only`)
 
 Reads the FDA NDC Directory, DailyMed, DECRS, the Orange Book, EPA ECHO and CMS Medicaid data. It loads no ProPublica rows, WHO product export, Indian orders, BSI, company, region or PNEC data. It leaves out `medicaid_summary` and `quality_metrics`, and sets `meta.build_mode` to `fda_only`. The web app then shows a banner and says "not checked" wherever a source is missing. It removes the noncommercial sources but is not legal clearance.
 
@@ -103,7 +126,8 @@ Reads the FDA NDC Directory, DailyMed, DECRS, the Orange Book, EPA ECHO and CMS 
 - **`/audit`:** column mapping, CSV report, P&T brief, supplier letters (recipient: contract supplier, repackager or unconfirmed), each with a technical annex and product schedule, and a follow-up register exported as CSV or JSON.
 - **`/leaderboard`:** disclosure gap by company, US-linked and worldwide certificates, and the 2026 AMR Benchmark figures.
 - **`/hotspots`:** study regions, global river and policy explainers, pathway diagram, policy timeline, glossary, methodology, WHO Good and Stringent levels, sources, data package download and BibTeX.
+- **`/canada`:** three tabs: DIN lookup, DIN formulary audit, and GPO RFP insert with a Canada, US and EU comparison and Canadian water evidence.
 
 ## Verification
 
-`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. At version 6.0.0 that is 103 Python tests, 385 web tests and 27,438 fuzzer trials, with 0 failures. CI omits the journey. A quarterly workflow refreshes the data and opens a pull request.
+`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. At version 6.1.0 that is 123 Python tests, 488 web tests and 27,438 fuzzer trials, with 0 failures. CI omits the journey. A quarterly workflow refreshes the data and opens a pull request.

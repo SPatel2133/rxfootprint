@@ -15,7 +15,7 @@ export interface SectionTab {
  * Three panels in place of one very long page. All of them stay in the HTML, so
  * a link to any anchor still works: the tab that holds it opens first.
  */
-export function SectionTabs({ tabs }: { tabs: SectionTab[] }) {
+export function SectionTabs({ tabs, label = "Hotspots and methods" }: { tabs: SectionTab[]; label?: string }) {
   const [active, setActive] = useState(tabs[0]!.id);
   const [target, setTarget] = useState<{ hash: string } | null>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -58,7 +58,7 @@ export function SectionTabs({ tabs }: { tabs: SectionTab[] }) {
     <>
       <div ref={top} />
       <div className="sticky top-[89px] z-20 mb-6 border-y border-line bg-surface sm:top-14">
-        <div role="tablist" aria-label="Hotspots and methods" className="shell flex gap-1 sm:gap-6" onKeyDown={move}>
+        <div role="tablist" aria-label={label} className="shell flex gap-1 sm:gap-6" onKeyDown={move}>
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -78,7 +78,7 @@ export function SectionTabs({ tabs }: { tabs: SectionTab[] }) {
       </div>
       {tabs.map((t) => (
         <div key={t.id} id={`panel-${t.id}`} data-tab={t.id} role="tabpanel" aria-labelledby={`tab-${t.id}`} hidden={active !== t.id}>
-          <nav aria-label="On this page" className="shell">
+          {t.sections.length > 1 && <nav aria-label="On this page" className="shell">
             <ul className="flex flex-wrap gap-x-5 text-sm">
               {t.sections.map(([id, label]) => (
                 <li key={id}>
@@ -88,7 +88,7 @@ export function SectionTabs({ tabs }: { tabs: SectionTab[] }) {
                 </li>
               ))}
             </ul>
-          </nav>
+          </nav>}
           <div className="mt-4 [&>section:first-child]:mt-8">{t.content}</div>
         </div>
       ))}

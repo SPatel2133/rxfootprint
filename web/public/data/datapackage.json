@@ -3,8 +3,8 @@
  "profile": "https://datapackage.org/profiles/2.0/datapackage.json",
  "name": "rxfootprint",
  "title": "RxFootprint: antibiotic products, factories and environmental evidence",
- "description": "Links US drug products to manufacturing sites and to public evidence on antibiotic discharge. Each resource lists the licenses of its inputs. Where several apply, meet all of them.",
- "version": "6.0.0",
+ "description": "Links US drug products to manufacturing sites and to public evidence on antibiotic discharge. The canada/ files list Canadian DINs, for which no factory is public. Each resource lists the licenses of its inputs. Where several apply, meet all of them.",
+ "version": "6.1.0",
  "created": "2026-12-26T00:00:00Z",
  "keywords": [
   "antimicrobial resistance",
@@ -37,6 +37,11 @@
    "name": "CC-BY-NC-SA-3.0-IGO",
    "path": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
    "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance)"
+  },
+  {
+   "name": "OGL-Canada-2.0",
+   "path": "https://open.canada.ca/en/open-government-licence-canada",
+   "title": "Open Government Licence - Canada (Health Canada Drug Product Database). Contains information licensed under the Open Government Licence - Canada."
   }
  ],
  "sources": [
@@ -111,6 +116,14 @@
   {
    "title": "TSPCB report of 11 October 2023, NGT O.A. 24/2023 (Southern Zone)",
    "path": "https://www.greentribunal.gov.in/sites/default/files/news_updates/2423_2.pdf"
+  },
+  {
+   "title": "Health Canada Drug Product Database extract",
+   "path": "https://www.canada.ca/content/dam/hc-sc/documents/services/drug-product-database/allfiles.zip"
+  },
+  {
+   "title": "Health Canada Critical and Vulnerable Drug List",
+   "path": "https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/drug-shortages/critical-vulnerable-list.html"
   }
  ],
  "resources": [
@@ -1355,6 +1368,276 @@
     {
      "title": "FDA NDC Directory",
      "path": "https://download.open.fda.gov/drug/ndc/drug-ndc-0001-of-0001.json.zip"
+    }
+   ]
+  },
+  {
+   "name": "canada-drugs",
+   "path": "canada/drugs.json",
+   "title": "Canadian antibiotic DINs",
+   "description": "Marketed human antibiotics in Health Canada's Drug Product Database, keyed by DIN, with the DIN owner, ingredients, Critical and Vulnerable Drug List flag and matching names in pnec_table.json. Canada publishes no factory for a DIN, so there is none here.",
+   "type": "table",
+   "format": "json",
+   "mediatype": "application/json",
+   "encoding": "utf-8",
+   "bytes": 440104,
+   "hash": "sha256:22e08f7f230a6313b2a2ba68795660544d97c8e907d6de41ea55558f6831d406",
+   "layout": "rows",
+   "record_count": 567,
+   "schema": {
+    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "fields": [
+     {
+      "name": "din",
+      "type": "string",
+      "description": "Drug Identification Number, eight digits. Store it as text. The sample leaves two unpadded on purpose"
+     },
+     {
+      "name": "drug_code",
+      "type": "integer",
+      "description": "Health Canada's internal product code, used in dpd_url"
+     },
+     {
+      "name": "brand_name",
+      "type": "string",
+      "description": "Proprietary name, when it differs from the generic name"
+     },
+     {
+      "name": "din_owner",
+      "type": "string",
+      "description": "Holder of the DIN. Not necessarily the manufacturer"
+     },
+     {
+      "name": "din_owner_city",
+      "type": "string",
+      "description": "Address of the DIN owner. Not a manufacturing site"
+     },
+     {
+      "name": "din_owner_province",
+      "type": "string",
+      "description": "Address of the DIN owner. Not a manufacturing site"
+     },
+     {
+      "name": "din_owner_country",
+      "type": "string",
+      "description": "Address of the DIN owner. Not a manufacturing site"
+     },
+     {
+      "name": "atc_code",
+      "type": "string"
+     },
+     {
+      "name": "atc_name",
+      "type": "string"
+     },
+     {
+      "name": "schedule",
+      "type": "string"
+     },
+     {
+      "name": "dosage_form",
+      "type": "string"
+     },
+     {
+      "name": "route",
+      "type": "string"
+     },
+     {
+      "name": "ingredients",
+      "type": "array",
+      "description": "Active ingredients with strength. pnec_key is null when neither WHO nor AMRIA gives a target"
+     },
+     {
+      "name": "pnec_keys",
+      "type": "array",
+      "description": "Matching generic_name values in pnec_table.json"
+     },
+     {
+      "name": "is_systemic_j01",
+      "type": "boolean",
+      "description": "Whether the product has an ATC J01 code (antibacterials for systemic use)"
+     },
+     {
+      "name": "critical_vulnerable",
+      "type": "boolean",
+      "description": "Ingredient and route match Health Canada's Critical and Vulnerable Drug List. Not a sign of a current shortage"
+     },
+     {
+      "name": "critical_vulnerable_note",
+      "type": "string"
+     },
+     {
+      "name": "site_link_status",
+      "type": "string",
+      "description": "Always not_public_in_canada"
+     },
+     {
+      "name": "dpd_url",
+      "type": "string"
+     }
+    ],
+    "missingValues": [
+     ""
+    ]
+   },
+   "licenses": [
+    {
+     "name": "OGL-Canada-2.0",
+     "path": "https://open.canada.ca/en/open-government-licence-canada",
+     "title": "Open Government Licence - Canada (Health Canada Drug Product Database). Contains information licensed under the Open Government Licence - Canada."
+    }
+   ],
+   "sources": [
+    {
+     "title": "Health Canada Drug Product Database extract",
+     "path": "https://www.canada.ca/content/dam/hc-sc/documents/services/drug-product-database/allfiles.zip"
+    },
+    {
+     "title": "Health Canada Critical and Vulnerable Drug List",
+     "path": "https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/drug-shortages/critical-vulnerable-list.html"
+    }
+   ]
+  },
+  {
+   "name": "canada-meta",
+   "path": "canada/meta.json",
+   "title": "Canadian build metadata",
+   "description": "Extract date, counts, list-matching method, sources and hand-reviewed transparency notices.",
+   "format": "json",
+   "mediatype": "application/json",
+   "encoding": "utf-8",
+   "bytes": 3032,
+   "hash": "sha256:5b0ebb131aae3239fa64523a27c15048b22f48ddafb6e6c02c86033aacbce433",
+   "layout": "object",
+   "record_count": 1,
+   "schema": {
+    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "fields": [
+     {
+      "name": "generated_at",
+      "type": "string"
+     },
+     {
+      "name": "version",
+      "type": "string"
+     },
+     {
+      "name": "dpd_extract_date",
+      "type": "date"
+     },
+     {
+      "name": "dpd_source_url",
+      "type": "string"
+     },
+     {
+      "name": "dpd_license",
+      "type": "string"
+     },
+     {
+      "name": "critical_list_source_url",
+      "type": "string"
+     },
+     {
+      "name": "critical_list_checked_at",
+      "type": "date"
+     },
+     {
+      "name": "critical_list_modified",
+      "type": "date"
+     },
+     {
+      "name": "critical_list_basis",
+      "type": "string"
+     },
+     {
+      "name": "critical_list_match_method",
+      "type": "string"
+     },
+     {
+      "name": "critical_list_entries_matched",
+      "type": "array"
+     },
+     {
+      "name": "counts",
+      "type": "object"
+     },
+     {
+      "name": "transparency_status",
+      "type": "object"
+     },
+     {
+      "name": "sample_formulary_note",
+      "type": "string"
+     }
+    ],
+    "missingValues": [
+     ""
+    ]
+   },
+   "licenses": [
+    {
+     "name": "OGL-Canada-2.0",
+     "path": "https://open.canada.ca/en/open-government-licence-canada",
+     "title": "Open Government Licence - Canada (Health Canada Drug Product Database). Contains information licensed under the Open Government Licence - Canada."
+    }
+   ],
+   "sources": [
+    {
+     "title": "Health Canada Drug Product Database extract",
+     "path": "https://www.canada.ca/content/dam/hc-sc/documents/services/drug-product-database/allfiles.zip"
+    },
+    {
+     "title": "Health Canada Critical and Vulnerable Drug List",
+     "path": "https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/drug-shortages/critical-vulnerable-list.html"
+    }
+   ]
+  },
+  {
+   "name": "canada-sample-formulary",
+   "path": "canada/sample_formulary.csv",
+   "title": "Sample Canadian formulary",
+   "description": "Real DINs with illustrative annual volumes. Two lack their leading zeros on purpose, as spreadsheets often save them.",
+   "type": "table",
+   "format": "csv",
+   "mediatype": "text/csv",
+   "encoding": "utf-8",
+   "bytes": 923,
+   "hash": "sha256:333c224bbd87603aa452e09ce5812528e83a89e1be76f35aad1582c793a09f9e",
+   "layout": "rows",
+   "record_count": 18,
+   "schema": {
+    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "fields": [
+     {
+      "name": "din",
+      "type": "string",
+      "description": "Drug Identification Number, eight digits. Store it as text. The sample leaves two unpadded on purpose"
+     },
+     {
+      "name": "drug_name",
+      "type": "string"
+     },
+     {
+      "name": "annual_units",
+      "type": "integer",
+      "description": "Illustrative volume, not a real purchase quantity"
+     }
+    ],
+    "missingValues": [
+     ""
+    ]
+   },
+   "licenses": [
+    {
+     "name": "OGL-Canada-2.0",
+     "path": "https://open.canada.ca/en/open-government-licence-canada",
+     "title": "Open Government Licence - Canada (Health Canada Drug Product Database). Contains information licensed under the Open Government Licence - Canada."
+    }
+   ],
+   "sources": [
+    {
+     "title": "Health Canada Drug Product Database extract",
+     "path": "https://www.canada.ca/content/dam/hc-sc/documents/services/drug-product-database/allfiles.zip"
     }
    ]
   }

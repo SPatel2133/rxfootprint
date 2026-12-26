@@ -1538,8 +1538,15 @@ class PipelineTests(unittest.TestCase):
         package = json.loads((etl.OUT / datapackage.FILENAME).read_bytes())
         self.assertEqual(package["$schema"], "https://datapackage.org/profiles/2.0/datapackage.json")
         self.assertEqual(package["profile"], package["$schema"])
-        files = {p.name for p in etl.OUT.iterdir() if not p.name.startswith(".")} - {datapackage.FILENAME}
-        self.assertEqual({r["path"] for r in package["resources"]}, files)
+        files = {
+            p.relative_to(etl.OUT).as_posix()
+            for p in etl.OUT.rglob("*")
+            if p.is_file() and not any(part.startswith(".") for part in p.relative_to(etl.OUT).parts)
+        } - {datapackage.FILENAME}
+        self.assertLessEqual({"canada/drugs.json", "canada/meta.json", "canada/sample_formulary.csv"}, files)
+        self.assertCountEqual([r["path"] for r in package["resources"]], files)
+        self.assertEqual(len({r["name"] for r in package["resources"]}), len(files))
+        self.assertEqual(package["version"], datapackage.VERSION)
         for r in package["resources"]:
             raw = (etl.OUT / r["path"]).read_bytes()
             self.assertEqual(r["bytes"], len(raw), r["path"])
@@ -1548,6 +1555,12 @@ class PipelineTests(unittest.TestCase):
         licenses = {r["name"]: {x["name"] for x in r["licenses"]} for r in package["resources"]}
         self.assertLessEqual({"CC-BY-NC-4.0", "CC-BY-NC-SA-3.0-IGO", "other-pd"}, licenses["search-index"])
         self.assertEqual(licenses["spl-evidence"], {"other-pd"})
+        for r in package["resources"]:
+            canadian = r["path"].startswith("canada/")
+            self.assertEqual(any("Open Government Licence - Canada" in x["title"] for x in r["licenses"]), canadian)
+            self.assertEqual({"canada.ca/" in s["path"] for s in r["sources"]}, {canadian}, r["path"])
+        government = datapackage.descriptor(etl.OUT, {**self.meta, "build_mode": "fda_only"})
+        self.assertNotIn("canada", json.dumps(government).lower())
         columns = {f["name"] for f in next(r for r in package["resources"] if r["name"] == "search-index")["schema"]["fields"]}
         self.assertEqual(columns, {k for d in self.rows for k in d})
         self.assertNotIn("ndc.csv", json.dumps(package))
