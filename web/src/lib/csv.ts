@@ -11,14 +11,16 @@ export class CsvError extends Error {
   }
 }
 
-/** Judges by the first line. Delimiters inside quotes are data and do not count. */
+/** Judges by the first line that holds one, so a title row above the table does not decide. Delimiters inside quotes are data and do not count. */
 export function detectDelimiter(text: string): "," | "\t" | ";" {
   const n = { ",": 0, "\t": 0, ";": 0 };
   let quoted = false;
   for (const c of text) {
     if (c === '"') quoted = !quoted;
     else if (quoted) continue;
-    else if (c === "\n" || c === "\r") break;
+    else if (c === "\n" || c === "\r") {
+      if (n[","] + n["\t"] + n[";"] > 0) break;
+    }
     else if (c === "," || c === "\t" || c === ";") n[c]++;
   }
   if (n["\t"] > 0) return "\t";
@@ -29,9 +31,19 @@ export function detectDelimiter(text: string): "," | "\t" | ";" {
  * Throws CsvError on a broken quote. Guessing where a quote was meant to close
  * could swallow the rows after it, and an audit must not lose lines silently.
  */
-export function parseCsv(input: string, delimiter = detectDelimiter(input)): string[][] {
+export const parseCsv = (input: string, delimiter = detectDelimiter(input)): string[][] => parseCsvRows(input, delimiter).map((r) => r.cells);
+
+export interface CsvRow {
+  /** 1-based row as a spreadsheet numbers it: blank rows count, and a line break inside quotes does not start a new one. */
+  line: number;
+  cells: string[];
+}
+
+/** The rows that hold anything, each with the number the reader sees beside it in Excel or Sheets. */
+export function parseCsvRows(input: string, delimiter = detectDelimiter(input)): CsvRow[] {
   const text = input.replace(/^\uFEFF/, "");
-  const rows: string[][] = [];
+  const rows: CsvRow[] = [];
+  let rowNumber = 1;
   let row: string[] = [];
   let cell = "";
   let state: "plain" | "quoted" | "closed" = "plain";
@@ -45,8 +57,9 @@ export function parseCsv(input: string, delimiter = detectDelimiter(input)): str
   };
   const endRow = () => {
     endCell();
-    if (row.some((c) => c !== "")) rows.push(row);
+    if (row.some((c) => c !== "")) rows.push({ line: rowNumber, cells: row });
     row = [];
+    rowNumber++;
   };
 
   for (let i = 0; i < text.length; i++) {

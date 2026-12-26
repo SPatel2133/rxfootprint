@@ -6,19 +6,22 @@ import { Fragment, useMemo, useState } from "react";
 import { isFdaOnly } from "@/lib/buildMode";
 import { dataOf, useBuildMode, useDataset, type DataState } from "@/lib/data";
 import { countryName, number, place, plural, siteName } from "@/lib/format";
-import { bsiHeadline, channelOf, companyCell, companyCertificates, discloses, disclosureLabel, formatGap, sortCompanies, worldwideLabel, type SortKey } from "@/lib/leaderboard";
+import { bsiHeadline, channelOf, companyCell, companyCertificates, discloses, disclosureLabel, formatGap, publicNote, sortCompanies, worldwideLabel, type SortKey } from "@/lib/leaderboard";
 import { tierRank } from "@/lib/tiers";
-import type { BenchmarkContext, Company, Factory, FactoryMap } from "@/lib/types";
+import type { BenchmarkContext, Company, Factory, FactoryMap, ReportingChannel } from "@/lib/types";
 import { Term } from "./Term";
 import { LoadError, SkeletonRows, Source, TierBadge } from "./ui";
 
 const COLUMNS: { key: SortKey; label: string }[] = [
-  { key: "total_ndcs", label: "Total NDCs" },
+  { key: "disclosure", label: "Reporting channel" },
+  { key: "bsi_certified_factories", label: "Verified BSI certificates" },
   { key: "antibiotic_ndcs", label: "Antibiotic NDCs" },
-  { key: "bsi_certified_factories", label: "BSI sites, US-linked" },
+  { key: "total_ndcs", label: "Total NDCs" },
   { key: "hotspot_factories", label: "Hotspot sites" },
-  { key: "disclosure_gap_pct", label: "Gap in reviewed BSI set" },
 ];
+
+/** Columns that hold words rather than numbers. */
+const isText = (key: SortKey) => key === "disclosure" || key === "bsi_certified_factories";
 
 type Show = "all" | "disclosing" | "silent" | "hotspot";
 const SHOW: { id: Show; label: string; test: (c: Company) => boolean }[] = [
@@ -33,27 +36,33 @@ export function BsiCell({ c }: { c: Company }) {
   const worldwide = worldwideLabel(c);
   return (
     <>
-      <span className="block">{companyCell(c, "bsi_certified_factories")}</span>
+      <span className="block">
+        <span className={c.bsi_certified_factories > 0 ? "font-semibold" : ""}>{companyCell(c, "bsi_certified_factories")}</span>
+        <span className="text-ink-2"> US-linked sites</span>
+      </span>
       {worldwide && <span className="block text-[13px] text-ink-2">{worldwide}</span>}
     </>
   );
 }
 
-/** No bar without a value: an empty or full bar would read as 0% or 100%. */
-export function GapCell({ pct }: { pct: number | null }) {
-  return (
-    <span className="ml-auto block w-24">
-      <span className={pct === null ? "block text-ink-2" : "mb-1 block font-semibold"}>{formatGap(pct)}</span>
-      {pct !== null && <GapBar pct={pct} />}
-    </span>
-  );
-}
+const CHANNEL_STYLE: Record<ReportingChannel, string> = {
+  public: "border-ink bg-ink text-white",
+  partial_public: "border-ink text-ink",
+  benchmark_only: "border-dashed border-ink text-ink",
+  historical_only: "border-dashed border-line-strong text-ink-2",
+  none_found: "border-line-strong text-ink-2",
+};
 
-function GapBar({ pct }: { pct: number }) {
+/** Who can read the company's results, and what the Benchmark made of them. */
+export function ChannelCell({ c }: { c: Company }) {
+  const channel = channelOf(c);
   return (
-    <span className="block h-1.5 w-full rounded-sm bg-emerald-600" aria-hidden="true">
-      <span className="block h-full rounded-sm bg-zinc-400" style={{ width: `${pct}%` }} />
-    </span>
+    <>
+      <span title={channel?.meaning} className={`inline-block rounded border px-1.5 text-[13px] leading-5 font-medium whitespace-nowrap ${CHANNEL_STYLE[c.reporting_channel ?? "none_found"]}`}>
+        {channel?.label ?? disclosureLabel(c)}
+      </span>
+      {discloses(c) && channel && <span className="mt-0.5 block text-[13px] text-ink-2">Benchmark: {disclosureLabel(c).toLowerCase()} disclosure</span>}
+    </>
   );
 }
 
@@ -90,16 +99,6 @@ export function BenchmarkCallout({ b }: { b: BenchmarkContext }) {
   );
 }
 
-function Disclosure({ c }: { c: Company }) {
-  const channel = channelOf(c);
-  return (
-    <>
-      <span className={discloses(c) ? "text-sky-800" : "text-ink-2"}>{disclosureLabel(c)}</span>
-      {channel && channel.label !== disclosureLabel(c) && <span className="block text-[13px] text-ink-2">{channel.label}</span>}
-    </>
-  );
-}
-
 interface SitesProps {
   /** Null until the factory records load. */
   sites: Factory[] | null;
@@ -110,11 +109,13 @@ interface SitesProps {
 export function Dossier({ c, sites, factories, onRetry }: { c: Company } & SitesProps) {
   const channel = channelOf(c);
   const held = companyCertificates(c);
+  const summary = publicNote(c.amr_benchmark_summary);
+  const note = publicNote(c.public_disclosure_note);
   return (
     <div className="grid gap-6 bg-canvas p-4 text-sm sm:p-5 md:grid-cols-2">
       <div>
         <h3 className="font-semibold">AMR Benchmark</h3>
-        <p className="mt-1 text-ink-2">{c.amr_benchmark_summary ?? "No assessment found."}</p>
+        <p className="mt-1 text-ink-2">{summary ?? "No assessment found."}</p>
         {c.amr_benchmark_url && (
           <p className="mt-1">
             <Source href={c.amr_benchmark_url}>Read the assessment</Source>
@@ -124,7 +125,7 @@ export function Dossier({ c, sites, factories, onRetry }: { c: Company } & Sites
           <div className="mt-4">
             <h3 className="font-semibold">Where it reports: {channel.label.toLowerCase()}</h3>
             <p className="mt-1 text-ink-2">{channel.meaning}</p>
-            {c.public_disclosure_note && c.public_disclosure_note !== c.amr_benchmark_summary && <p className="mt-1 text-ink-2">{c.public_disclosure_note}</p>}
+            {note && note !== summary && <p className="mt-1 text-ink-2">{note}</p>}
           </div>
         )}
         <div className="mt-4">
@@ -146,6 +147,8 @@ export function Dossier({ c, sites, factories, onRetry }: { c: Company } & Sites
         <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5">
           <dt className="text-ink-2">AMR Industry Alliance</dt>
           <dd>{c.amria_member ? "Listed member" : "Not listed"}</dd>
+          <dt className="text-ink-2">US antibiotic links outside our BSI set</dt>
+          <dd>{formatGap(c.disclosure_gap_pct)}</dd>
           <dt className="text-ink-2">WHO prequalified products</dt>
           <dd>{number(c.who_pqp_products)}</dd>
           <dt className="text-ink-2">Sites with an EPA compliance flag</dt>
@@ -201,11 +204,12 @@ export function Leaderboard() {
   const fdaOnly = isFdaOnly(useBuildMode());
   const [query, setQuery] = useState("");
   const [show, setShow] = useState<Show>("all");
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "disclosure_gap_pct", desc: true });
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "disclosure", desc: true });
   const [open, setOpen] = useState<string | null>(null);
   const factories = useDataset("factories", state.status === "ready");
   const factoryMap = dataOf(factories.state);
-  const benchmark = dataOf(useDataset("meta").state)?.benchmark_2026_context;
+  const meta = useDataset("meta").state;
+  const benchmark = dataOf(meta)?.benchmark_2026_context;
 
   const sitesBySlug = useMemo(() => {
     if (!factoryMap) return null;
@@ -218,10 +222,11 @@ export function Leaderboard() {
     return map;
   }, [factoryMap]);
 
-  if (state.status === "loading") {
+  // Waits for both, so the Benchmark panel does not push the list down after it is drawn.
+  if (state.status === "loading" || (state.status === "ready" && meta.status === "loading")) {
     return (
-      <div className="shell">
-        <SkeletonRows label="Loading companies" />
+      <div className="shell min-h-[1100px]">
+        <SkeletonRows label="Loading companies" rows={14} />
       </div>
     );
   }
@@ -255,7 +260,7 @@ export function Leaderboard() {
         <p className="card p-5">
           {fdaOnly
             ? "This FDA-only build does not load BSI certificates, the AMR Benchmark or company disclosures, so it compares no companies. That is not a finding about any of them."
-            : "No companies in the dataset yet. Run the pipeline to rank them."}
+            : "No companies are in this dataset."}
         </p>
       </div>
     );
@@ -317,15 +322,12 @@ export function Leaderboard() {
                   <th scope="col" className="px-4 py-2 font-normal">
                     Company
                   </th>
-                  <th scope="col" className="px-3 py-2 font-normal">
-                    AMR disclosure
-                  </th>
                   {COLUMNS.map((c) => {
                     const active = sort.key === c.key;
                     const Arrow = active && !sort.desc ? ArrowUp : ArrowDown;
                     return (
-                      <th key={c.key} scope="col" aria-sort={active ? (sort.desc ? "descending" : "ascending") : "none"} className="px-3 py-2 text-right font-normal">
-                        <button type="button" onClick={() => sortBy(c.key)} className={`inline-flex items-center gap-1 hover:text-ink ${active ? "font-semibold text-ink" : ""}`}>
+                      <th key={c.key} scope="col" aria-sort={active ? (sort.desc ? "descending" : "ascending") : "none"} className={`px-3 py-1 font-normal ${isText(c.key) ? "" : "text-right"}`}>
+                        <button type="button" onClick={() => sortBy(c.key)} className={`inline-flex min-h-8 items-center gap-1 hover:text-ink ${active ? "font-semibold text-ink" : ""}`}>
                           {c.label}
                           <Arrow className={`size-3.5 ${active ? "" : "opacity-30"}`} aria-hidden="true" />
                         </button>
@@ -347,13 +349,10 @@ export function Leaderboard() {
                           <span className="block font-semibold">{c.name}</span>
                           <span className="block text-ink-2">{countryName(c.hq_country)}</span>
                         </th>
-                        <td className="px-3 py-3">
-                          <Disclosure c={c} />
-                        </td>
                         {COLUMNS.map((k) => (
-                          <td key={k.key} className="px-3 py-3 text-right">
-                            {k.key === "disclosure_gap_pct" ? (
-                              <GapCell pct={c.disclosure_gap_pct} />
+                          <td key={k.key} className={`px-3 py-3 ${isText(k.key) ? "" : "text-right"}`}>
+                            {k.key === "disclosure" ? (
+                              <ChannelCell c={c} />
                             ) : k.key === "bsi_certified_factories" ? (
                               <BsiCell c={c} />
                             ) : (
@@ -378,7 +377,7 @@ export function Leaderboard() {
                       </tr>
                       {expanded && (
                         <tr>
-                          <td colSpan={COLUMNS.length + 3} className="p-0">
+                          <td colSpan={COLUMNS.length + 2} className="p-0">
                             <Dossier c={c} {...siteProps(c.slug)} />
                           </td>
                         </tr>
@@ -400,20 +399,25 @@ export function Leaderboard() {
                       <span>
                         <span className="block font-semibold">{c.name}</span>
                         <span className="block text-sm text-ink-2">
-                          {countryName(c.hq_country)}. AMR disclosure: {disclosureLabel(c).toLowerCase()}
-                          {channelOf(c) && `. Reporting: ${channelOf(c)!.label.toLowerCase()}`}
+                          {countryName(c.hq_country)}
+                        </span>
+                        <span className="mt-1.5 block">
+                          <ChannelCell c={c} />
                         </span>
                       </span>
                       <ChevronDown className={`mt-1 size-4 shrink-0 text-ink-2 transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
                     </span>
                     <span className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-                      {COLUMNS.map((k) => (
-                        <span key={k.key} className="flex justify-between gap-2">
-                          <span className="text-ink-2">{k.label}</span>
-                          <span className="font-medium whitespace-nowrap">{companyCell(c, k.key)}</span>
+                      <span className="col-span-2">
+                        <span className="block text-ink-2">Verified BSI certificates</span>
+                        <BsiCell c={c} />
+                      </span>
+                      {(["antibiotic_ndcs", "hotspot_factories"] as const).map((key) => (
+                        <span key={key} className="flex justify-between gap-2">
+                          <span className="text-ink-2">{COLUMNS.find((k) => k.key === key)!.label}</span>
+                          <span className="font-medium whitespace-nowrap">{companyCell(c, key)}</span>
                         </span>
                       ))}
-                      {worldwideLabel(c) && <span className="col-span-2 text-ink-2">BSI: {worldwideLabel(c)!.toLowerCase()}</span>}
                     </span>
                   </button>
                   {expanded && <Dossier c={c} {...siteProps(c.slug)} />}
@@ -424,10 +428,10 @@ export function Leaderboard() {
         </>
       )}
       <p className="mt-4 max-w-[75ch] text-sm text-ink-2">
-        This list covers companies we reviewed by hand, not every maker. The gap covers only
-        antibiotic NDCs in the US index and the factories linked to them: it is the share of those product and factory
-        pairs that no certificate in our reviewed BSI set covers. Certificates a company holds at other sites do not lower it. N/A means the index links no antibiotic NDC to the company. The site
-        counts include factories that make no antibiotics.
+        This list covers companies we reviewed by hand, not every maker. It starts with companies that publish their results, then those that
+        report to the Benchmark alone, then the rest. Within each group, verified BSI certificates at US-linked sites come first, then
+        certificates held worldwide, then the name. The order describes openness, not emissions. Site counts include factories
+        that make no antibiotics.
       </p>
     </div>
   );

@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BsiCell, Dossier, GapCell } from "@/components/Leaderboard";
-import { bsiHeadline, companyCell, companyCertificates, discloses, disclosureLabel, formatGap, sortCompanies } from "../leaderboard";
+import { BsiCell, ChannelCell, Dossier } from "@/components/Leaderboard";
+import { validateDataset } from "../datasets";
+import { bsiHeadline, companyCertificates, discloses, disclosureLabel, disclosureRank, formatGap, publicNote, sortCompanies } from "../leaderboard";
 import type { AmrDisclosure, Company } from "../types";
 
 const company = (slug: string, disclosure_gap_pct: number | null, amr: AmrDisclosure | null = "none"): Company => ({
@@ -11,26 +13,44 @@ const company = (slug: string, disclosure_gap_pct: number | null, amr: AmrDisclo
   amr_benchmark_url: null, disclosure_gap_pct, sample_antibiotics: [],
 });
 
-describe("BSI certification gap", () => {
-  it("shows N/A and no bar when there is no value", () => {
+describe("ranking", () => {
+  const of = (slug: string, reporting_channel: Company["reporting_channel"], linked = 0, held: number | null = 0): Company => ({
+    ...company(slug, 100), reporting_channel, bsi_certified_factories: linked, bsi_company_certificate_count: held, bsi_company_has_certified_sites: held !== 0,
+  });
+
+  it("orders by who can read the results, then certificates at US-linked sites, then worldwide, then name", () => {
+    const list = [
+      of("silent", "none_found", 0, 40), of("old", "historical_only"), of("confidential", "benchmark_only", 3), of("partly b", "partial_public", 1, 3), of("partly a", "partial_public", 1, 3),
+      of("partly linked", "partial_public", 2, 2), of("partly held", "partial_public", 1, 19), of("open", "public"),
+    ];
+    const names = (desc = true) => sortCompanies(list, "disclosure", desc).map((c) => c.name);
+    expect(names()).toEqual(["open", "partly linked", "partly held", "partly a", "partly b", "confidential", "old", "silent"]);
+    expect(names(false)).toEqual(names().reverse());
+    expect(sortCompanies(list, "bsi_certified_factories").map((c) => c.name)[0]).toBe("confidential");
+    expect(list[0]!.slug).toBe("silent"); // the loaded dataset is shared, so sorting must not reorder it
+  });
+
+  it("ranks the reviewed companies without a tie for first, and never puts a closed one above an open one", () => {
+    const real = validateDataset("companies", JSON.parse(readFileSync("public/data/companies.json", "utf8")));
+    const ranks = sortCompanies(real).map(disclosureRank);
+    expect(ranks).toEqual(ranks.toSorted((a, b) => a - b));
+    expect(new Set(ranks).size).toBeGreaterThan(2);
+  });
+
+  it("copes with an older build that has no channel", () => {
+    expect(sortCompanies([company("x", 1, "none"), company("y", 1, "partial")]).map((c) => c.slug)).toEqual(["y", "x"]);
+    for (const c of [company("x", 1, "none"), of("y", "public")]) expect(renderToStaticMarkup(createElement(ChannelCell, { c }))).not.toMatch(/undefined|null/);
+  });
+
+  it("shows N/A for a share that does not apply", () => {
     expect(formatGap(null)).toBe("N/A");
-    expect(companyCell(company("gsk", null), "disclosure_gap_pct")).toBe("N/A");
-    const html = renderToStaticMarkup(createElement(GapCell, { pct: null }));
-    expect(html).toContain("N/A");
-    expect(html).not.toMatch(/null|width/);
-  });
-
-  it("keeps zero a real value", () => {
     expect(formatGap(0)).toBe("0%");
-    expect(renderToStaticMarkup(createElement(GapCell, { pct: 0 }))).toContain("width:0%");
   });
 
-  it("sorts companies without a value last in both directions", () => {
-    const list = [company("gsk", null), company("a", 0), company("b", 100), company("none", null), company("c", 61.7)];
-    const order = (desc: boolean) => sortCompanies(list, "disclosure_gap_pct", desc).map((c) => c.slug);
-    expect(order(true)).toEqual(["b", "c", "a", "gsk", "none"]);
-    expect(order(false)).toEqual(["a", "c", "b", "gsk", "none"]);
-    expect(list[0]!.slug).toBe("gsk"); // the loaded dataset is shared, so sorting must not reorder it
+  it("leaves a reviewer's remarks about the source out of what readers see", () => {
+    expect(publicNote("Public own-site results. The report card limits supplier results to the Benchmark, despite broader wording in the overview. Both reached 100% in receiving waters."))
+      .toBe("Public own-site results. Both reached 100% in receiving waters.");
+    expect(publicNote(null)).toBeNull();
   });
 });
 
@@ -85,7 +105,9 @@ it("shows a factory-load failure with a retry instead of loading forever", () =>
   const html = renderToStaticMarkup(
     createElement(Dossier, { c: company("x", 1), sites: null, factories: { status: "error", message: "boom" }, onRetry: () => {} }),
   );
-  expect(html).toContain("boom");
+  expect(html).toContain('data-cause="boom"');
+  expect(html.replace(/<[^>]+>/g, "")).not.toMatch(/boom|pipeline/);
+  expect(html).toContain("Could not load the dataset. Check your connection and try again.");
   expect(html).toContain("Try again");
   expect(html).not.toContain("Loading sites");
 });

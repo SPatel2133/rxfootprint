@@ -2,15 +2,15 @@ import { Leaderboard } from "@/components/Leaderboard";
 import { PageIntro } from "@/components/ui";
 import { pageMetadata } from "@/lib/metadata";
 
-export const metadata = pageMetadata("/leaderboard", "Disclosure gap leaderboard", "Major generic makers, the BSI wastewater certificates they hold, and the share of their US antibiotic products that no certificate in our reviewed set covers.");
+export const metadata = pageMetadata("/leaderboard", "Disclosure leaderboard", "Major antibiotic makers, ordered by who can read their wastewater results and by the BSI certificates they hold.");
 
 export default function Page() {
   return (
     <>
-      <PageIntro title="Which big makers have the widest disclosure gap?">
-        The gap looks only at antibiotics in the US index. It is the share of a company’s antibiotic NDC and factory
-        pairs that no certificate in our reviewed BSI set covers. It measures missing proof, not pollution. Company-wide
-        disclosure, and certificates held at other sites, are shown beside it and do not lower it.
+      <PageIntro title="Which big makers let the public see their wastewater results?">
+        Some companies publish their antibiotic wastewater results. Others give them only to the AMR Benchmark, in confidence,
+        or to no one. This list puts the most open first, then counts verified BSI certificates. It measures openness, not
+        pollution.
       </PageIntro>
       <Leaderboard />
     </>

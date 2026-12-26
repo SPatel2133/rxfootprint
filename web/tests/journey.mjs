@@ -28,6 +28,10 @@ const SIZES = [
 const STEP_TIMEOUT = 20_000;
 /** Same window as EXPIRING_SOON_DAYS in src/lib/evidence.ts. */
 const EXPIRING_SOON_DAYS = 30;
+/** Largest layout shift a page may show while it loads. "Good" is 0.1. */
+const MAX_CLS = 0.05;
+/** Smallest side of a control on the hotspots page, in CSS pixels. Links inside a sentence are exempt, as in WCAG 2.5.8. */
+const MIN_TARGET = 32;
 
 const args = process.argv.slice(2);
 const shots = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : null;
@@ -166,6 +170,10 @@ async function connect(url) {
 /** Runs inside the page. Copies are captured here, so a run never touches the real clipboard. */
 const PAGE_HELPERS = `(() => {
   Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { window.__copied = t; } } });
+  window.__cls = 0;
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) if (!e.hadRecentInput) window.__cls += e.value;
+  }).observe({ type: "layout-shift", buffered: true });
   const visible = (el) => el.getClientRects().length > 0;
   window.__find = (selector, text, root) =>
     [...((root ? document.querySelector(root) : document)?.querySelectorAll(selector) ?? [])].find((el) =>
@@ -180,6 +188,9 @@ async function openPage(cdp, origin, size) {
   const send = (method, params) => cdp.send(method, params, sessionId);
 
   const problems = [];
+  /** Set by a step that breaks a file on purpose. */
+  let expected = null;
+  const report = (text, url) => expected && (url ?? text).includes(expected) ? undefined : problems.push(text);
   const requests = new Map();
   let inFlight = 0;
   let quietSince = Date.now();
@@ -196,7 +207,7 @@ async function openPage(cdp, origin, size) {
     } else if (method === "Runtime.consoleAPICalled" && (p.type === "error" || p.type === "assert")) {
       problems.push(`console.${p.type}: ${p.args.map((a) => a.value ?? a.description ?? a.type).join(" ")}`);
     } else if (method === "Log.entryAdded" && p.entry.level === "error") {
-      problems.push(`Browser error: ${p.entry.text} ${p.entry.url ?? ""}`);
+      report(`Browser error: ${p.entry.text} ${p.entry.url ?? ""}`, p.entry.url);
     } else if (method === "Network.requestWillBeSent") {
       if (!requests.has(p.requestId)) inFlight++;
       requests.set(p.requestId, p.request.url);
@@ -208,7 +219,7 @@ async function openPage(cdp, origin, size) {
       finished(p.requestId);
     } else if (method === "Network.loadingFailed") {
       const url = requests.get(p.requestId);
-      if (isData(url)) problems.push(`Data request failed: ${p.errorText} ${url}`);
+      if (isData(url)) report(`Data request failed: ${p.errorText} ${url}`, url);
       finished(p.requestId);
     }
   });
@@ -228,10 +239,18 @@ async function openPage(cdp, origin, size) {
   const page = {
     size,
     evaluate,
+    /** Makes one data file fail, and says so to the checks that would otherwise report it. */
+    async breakFile(name) {
+      expected = name;
+      await send("Network.setBlockedURLs", { urls: [`*${name}*`] });
+    },
     waitFor: (what, fn, ...values) => until(`${what} [${size.name}]`, () => evaluate(fn, ...values)),
     text: (selector = "body") => evaluate((s) => document.querySelector(s)?.textContent ?? "", selector),
     settled: () => until(`the network to go quiet [${size.name}]`, () => inFlight === 0 && dataLoaded > 0 && Date.now() - quietSince > 300),
     async goto(route) {
+      // Leaving a page can drop its requests without a word from Chrome, and those would count as in flight for good.
+      requests.clear();
+      inFlight = 0;
       const { errorText } = await send("Page.navigate", { url: origin + route });
       check(!errorText, `Could not open ${route}: ${errorText}`);
       await page.waitFor(`${route} to load`, () => document.readyState === "complete");
@@ -320,7 +339,53 @@ async function visitRoute(page, route) {
   await page.goto(route);
   check((await page.text("main")).trim().length > 200, `${route} rendered almost nothing`);
   await page.clean(route);
+  const cls = await page.evaluate(() => window.__cls);
+  check(cls < MAX_CLS, `${route} moved while it loaded: CLS ${cls.toFixed(3)}, limit ${MAX_CLS}`);
   await page.shot(`route-${route.slice(1) || "home"}`);
+}
+
+/** The queries that used to find nothing, a typo, the NDC help and the worked example. */
+async function searchLikeAPerson(page) {
+  await page.goto("/");
+  check(/No public record names the API maker for [\d.]+% of US-linked antibiotics/.test(await page.text("h1")), "The headline does not lead with the finding");
+  const row = "section[aria-label='Results'] li > button";
+  const results = (test) => page.waitFor(`results for ${test}`, (s, t) => {
+    const rows = [...document.querySelectorAll(s)].map((r) => r.textContent.toLowerCase());
+    return rows.length > 0 && rows.every((r) => new RegExp(t).test(r));
+  }, row, test);
+  await page.type("#q", "ciprofloxacin 500 mg");
+  await results("cipro.*500 mg");
+  await page.click("button", { text: "Clear search" });
+  await page.type("#q", "augmentin");
+  await results("amoxicillin.*clav");
+  await page.shot("search-augmentin");
+  await page.click("button", { text: "Clear search" });
+  await page.type("#q", "ciprofloxcin 500 mg");
+  await page.waitFor("a spelling suggestion", () => document.querySelector("section[aria-label='Results']").textContent.includes("Did you mean"));
+  await page.shot("search-typo");
+  await page.click("section[aria-label='Results'] button", { text: "ciprofloxacin 500 mg" });
+  await results("cipro.*500 mg");
+  await page.click("button", { text: "Clear search" });
+  await page.click("summary", { text: "Bottle doesn’t list an NDC?" });
+  await page.waitFor("the NDC help", () => Boolean(window.__find("h3", "Search by name, strength and form") && window.__find("dt", "FDA-listed, no factory on record")));
+  await page.clean("NDC help");
+  await page.shot("ndc-help");
+
+  // The worked example opens a product whose label declares every linked site.
+  await page.click("section[aria-label='Results'] button", { text: "Worked example" });
+  await page.waitFor("the verdict", () => /\d of 5 evidence items documented/.test(document.querySelector("dialog[open] [aria-label=Verdict]")?.textContent ?? ""));
+  await page.waitFor("the roles from the label", () => document.querySelector("dialog[open]").textContent.includes("The current FDA label declares this FEI for"));
+  const drawer = await page.text("dialog[open]");
+  includesAll(drawer, ["Label declares finished-dose site", "API maker undisclosed", "BSI"], "The worked example");
+  const denied = await page.evaluate(() => [...document.querySelectorAll("dialog[open] [id^='site-']")].some((el) => el.textContent.includes("Not specified.")));
+  check(!denied, "A site card says its role is not specified although the label above declares it");
+  const site = "dialog[open] button[aria-controls^='site-']";
+  const open = () => page.evaluate((s) => document.querySelectorAll(`${s}[aria-expanded=true]`).length, site);
+  const before = await open();
+  await page.click(site);
+  check((await open()) === before - 1, "A site card did not fold");
+  await page.clean("Worked example");
+  await page.shot("worked-example");
 }
 
 async function lookUpDrug(page) {
@@ -413,6 +478,22 @@ async function readExplainers(page) {
   });
   const missing = await page.evaluate(() => [...document.querySelectorAll("nav[aria-label='On this page'] a")].map((a) => a.hash.slice(1)).filter((id) => !document.getElementById(id)));
   check(missing.length === 0, `The page menu points to nothing: ${missing.join(", ")}`);
+  const small = [];
+  for (const tab of ["Policy & Open Data", "Methods & Standards", "Regions"]) {
+    await page.click("[role=tab]", { text: tab });
+    await page.waitFor(`the ${tab} tab`, (t) => {
+      const panels = [...document.querySelectorAll("[role=tabpanel]")].filter((p) => !p.hidden);
+      return panels.length === 1 && document.getElementById(panels[0].getAttribute("aria-labelledby")).textContent === t;
+    }, tab);
+    small.push(...await page.evaluate((min) => [...document.querySelectorAll("button, select, input, summary, a.btn, nav a, [role=button]")]
+      .filter((el) => el.getClientRects().length > 0 && !el.closest("footer, svg, .sr-only") && !el.classList.contains("sr-only"))
+      .map((el) => ({ el, b: el.getBoundingClientRect() }))
+      .filter(({ b }) => b.height < min || b.width < min)
+      .map(({ el, b }) => `${el.textContent.trim().slice(0, 30) || el.getAttribute("aria-label")} (${Math.round(b.width)}×${Math.round(b.height)})`), MIN_TARGET));
+    await page.clean(`${tab} tab`);
+    await page.shot(`tab-${tab.split(" ")[0].toLowerCase()}`);
+  }
+  check(small.length === 0, `Controls smaller than ${MIN_TARGET}px: ${[...new Set(small)].join(", ")}`);
   // Every region has a button, and choosing one shows its own map and studies.
   const regions = await page.evaluate(() => [...document.querySelectorAll("[aria-label='Choose a hotspot'] button")].map((b) => b.firstElementChild.textContent));
   for (const name of regions) {
@@ -420,6 +501,9 @@ async function readExplainers(page) {
     await page.waitFor(`the ${name} studies`, (n) => document.querySelector("#regions article h2")?.textContent.startsWith(n), name);
     await page.shot(`region-${regions.indexOf(name)}`);
   }
+  // An address with an anchor opens the tab that holds it, from inside the page and from outside.
+  await page.evaluate(() => (location.hash = "#open-data"));
+  await page.waitFor("the anchor to open its tab", () => document.getElementById("open-data").getClientRects().length > 0);
   await page.click("button", { text: "Copy BibTeX" });
   await page.waitFor("the citation to be copied", () => window.__copied?.startsWith("@misc{rxfootprint"));
   const broken = await page.evaluate(async () => {
@@ -430,9 +514,15 @@ async function readExplainers(page) {
   check(broken.length === 0, `Download links are broken: ${broken.join(", ")}`);
   await page.clean("Explainers");
   for (const id of ["pathway", "who-levels", "policy", "global-rivers", "open-data"]) {
-    await page.evaluate((i) => document.getElementById(i).scrollIntoView(), id);
+    await page.goto("/leaderboard"); // a new page, so the hash is read on arrival and not as a change
+    await page.goto(`/hotspots#${id}`);
+    await page.waitFor(`#${id} on screen`, (i) => {
+      const b = document.getElementById(i)?.getBoundingClientRect();
+      return b && b.height > 0 && b.top >= 0 && b.top < innerHeight;
+    }, id);
     await page.shot(`section-${id}`);
   }
+  includesAll(await page.text("#policy"), ["121 antibiotics", "National Green Tribunal", "stays the tribunal’s order"], "The policy timeline");
 }
 
 /** What a crawler, or a reader without JavaScript, gets. */
@@ -463,6 +553,23 @@ async function auditFormulary(page) {
   await page.waitFor("a supplier letter", (s) => document.querySelector(s)?.textContent.includes("STRUCTURED REPLY"), letter);
   includesAll(await page.text(letter), ["WHAT WE ARE ASKING FOR", "CONTINUITY OF SUPPLY"], "The supplier letter");
 
+  includesAll(await page.text("#audit-results"), ["EPA / regulatory flag", "of formulary volume", "Comparable, no more-documented option", "Not comparable (missing TE / unlinked)"], "The audit summary");
+  check((await page.text(letter)).length < 8000, "The letter is longer than a page or two");
+  check(await page.evaluate(() => Boolean(window.__find("button", "Download product schedule (.csv)"))), "A supplier with several products has no product schedule");
+  if (page.size.mobile) {
+    const bar = "nav[aria-label='Audit sections']";
+    for (const [name, id] of [["Letters", "audit-letters"], ["Register", "audit-register"], ["Results", "audit-results"]]) {
+      await page.click(`${bar} button`, { text: name });
+      await page.waitFor(`${name} on screen`, (i, b, n) => {
+        const top = document.getElementById(i).getBoundingClientRect().top;
+        return top >= 0 && top < innerHeight / 2 && document.querySelector(`${b} [aria-current]`)?.textContent === n;
+      }, id, bar, name);
+      const covered = await page.evaluate((b) => document.querySelector(b).getBoundingClientRect().top < document.querySelector("header").getBoundingClientRect().bottom - 1, bar);
+      check(!covered, "The header covers the section switcher");
+      await page.shot(`switcher-${name.toLowerCase()}`);
+    }
+    await page.evaluate(() => (document.getElementById("audit-register").open = false));
+  }
   await page.click("button", { text: "Copy P&T brief" });
   await page.waitFor("the brief to be copied", () => window.__copied?.includes("Matched 25 of 25 formulary lines"));
   await page.clean("Audit results");
@@ -524,6 +631,34 @@ async function auditFormulary(page) {
     await page.waitFor(`the follow-up to switch to ${next}`, (n) => document.querySelector("pre[aria-label^='Follow-up to']")?.getAttribute("aria-label") === `Follow-up to ${n}`, next);
     await page.clean("Keyboard selection");
   }
+}
+
+/** A wholesaler export: a title row, item numbers, and NDCs that Excel stripped of their zeros. */
+async function auditWholesaler(page) {
+  await page.goto("/audit");
+  await page.type("#list", "City Hospital\n\nItem #,National Drug Code,Description,Annual Qty\n1000234,781261301,AMOXICILLIN 500MG CAP #100,12800\n1000235,93316005,CEFDINIR 300 MG CAP,2100\n1000236,,amoxicillin 500 mg capsule #30,40\n");
+  await page.click("button", { text: "Run audit" });
+  await page.waitFor("all three lines to match", () => document.body.textContent.includes("Matched 3 of 3 lines"));
+  includesAll(await page.text("#audit-results"), ["Restored leading zero(s) stripped by Excel", "0781-2613", "line 4", "line 6", "Header on row 3"], "The wholesaler audit");
+  // The wrong column finds nothing. The right one brings the lines back.
+  const ndc = "section[aria-label='Column mapping'] select";
+  await page.set(ndc, "0");
+  await page.waitFor("the audit to run again on the chosen column", () => document.body.textContent.includes("Matched 0 of 3 lines"));
+  await page.clean("Column mapping");
+  await page.shot("column-mapping");
+  await page.click("button", { text: "Detect again" });
+  await page.waitFor("the lines to match again", () => document.body.textContent.includes("Matched 3 of 3 lines"));
+}
+
+/** The letters read well without the company file, so the page has to say that it is missing. */
+async function auditWithoutCompanies(page) {
+  await page.breakFile("companies.json");
+  await page.goto("/audit");
+  await page.click("button", { text: "Load Sample Hospital Formulary" });
+  await page.waitFor("the warning about company summaries", () =>
+    [...document.querySelectorAll("[role=alert]")].some((el) => el.textContent.includes("Company disclosure summaries could not be loaded — letters omit corporate reporting context")));
+  check(!/pipeline/i.test(await page.text("main")), "An error message speaks to developers");
+  await page.shot("no-companies");
 }
 
 /** A product whose linked site holds a certificate near or past its end date. Read from the data, so a refresh cannot break the test. */
@@ -621,9 +756,12 @@ async function main() {
     for (const size of SIZES) {
       for (const route of ROUTES) await step(`visit ${route}`, size, (p) => visitRoute(p, route));
       await step("look up 50090-1648 and read its label", size, lookUpDrug);
+      await step("search the way people type", size, searchLikeAPerson);
       await step("search for what is not there", size, searchMisses);
       await step("follow a term to the explainers", size, readExplainers);
       await step("audit the sample formulary and follow up", size, auditFormulary);
+      await step("audit a wholesaler export and correct a column", size, auditWholesaler);
+      await step("audit while the company file is down", size, auditWithoutCompanies);
       if (expiring) await step(`warn that ${expiring.number} needs renewal`, size, (p) => checkExpiry(p, expiring));
     }
     if (!expiring) console.log("  skip  certificate renewal warning: no certificate in the data is near its end date");

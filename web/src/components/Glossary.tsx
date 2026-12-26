@@ -51,7 +51,7 @@ export function Glossary() {
               className={`grid scroll-mt-28 gap-x-8 gap-y-1.5 py-5 md:grid-cols-[260px_minmax(0,1fr)] ${current === anchor ? "-mx-4 bg-surface px-4 outline-2 outline-ink" : ""}`}
             >
               <dt>
-                <a href={`#${anchor}`} className="font-semibold hover:underline">
+                <a href={`#${anchor}`} className="inline-flex min-h-8 items-center font-semibold hover:underline">
                   {e.term}
                 </a>
                 {e.full && <span className="mt-0.5 block text-sm text-ink-2">{e.full}</span>}

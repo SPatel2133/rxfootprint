@@ -126,3 +126,17 @@ export function doseMatches(want: Dose, have: Dose): boolean {
   if (want.dimension === null) return sameAmount(want.raw, want.per, have, have.raw) || sameAmount(want.raw, want.per, have, have.amount);
   return want.dimension === have.dimension && sameAmount(want.amount, want.per, have, have.amount);
 }
+
+/**
+ * The doses one written strength could mean. Piperacillin-tazobactam and
+ * ampicillin-sulbactam are ordered by the sum of both parts ("4.5 g" is 4 g with
+ * 0.5 g), or by the lead ingredient. The inhibitor's own amount is never meant.
+ */
+export function comparableDoses(have: Dose[], generic: string, wanted: number): Dose[] {
+  // FDA lists some of them inhibitor first. The antibiotic is always the larger part.
+  const [lead, inhibitor] = [...have].sort((a, b) => b.amount - a.amount);
+  if (wanted !== 1 || have.length !== 2 || !lead || !inhibitor || !/tazobactam|sulbactam/i.test(generic)) return have;
+  if (lead.dimension !== "mass" || inhibitor.dimension !== "mass" || lead.per?.amount !== inhibitor.per?.amount || lead.per?.unit !== inhibitor.per?.unit) return have;
+  const amount = Math.round((lead.amount + inhibitor.amount) * 1e6) / 1e6;
+  return [lead, { ...lead, amount, raw: amount / 1000 }];
+}

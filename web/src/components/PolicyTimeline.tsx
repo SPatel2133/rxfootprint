@@ -1,6 +1,6 @@
 import { Source } from "./ui";
 
-type Status = "In effect" | "Proposed" | "Scheduled";
+type Status = "In effect" | "Proposed" | "Scheduled" | "Limits dropped" | "Stayed";
 
 interface Milestone {
   when: string;
@@ -13,10 +13,37 @@ interface Milestone {
   source: { label: string; url: string };
 }
 
+const SUPREME_COURT_ORDER = "https://api.sci.gov.in/supremecourt/2022/25732/25732_2022_7_9_39015_Order_17-Oct-2022.pdf";
+const MINISTRY_AFFIDAVIT =
+  "https://www.greentribunal.gov.in/sites/default/files/news_updates/ADDITIONAL%20AFFIDAVIT%20BY%20R-76%20MOEF%20&%20CC%20in%20OA%20NO.%20497%20of%202024%20News%20item%20titled%20Impact%20of%20Pharmaceutical%20toxicity%20on%20the%20environment%20and%20its%20regulatory%20aspects.pdf";
 const EU_DIRECTIVE = "https://eur-lex.europa.eu/eli/dir/2026/2649/oj/eng";
 
 /** Checked against the linked sources on 25 December 2026. */
 export const MILESTONES: Milestone[] = [
+  {
+    when: "Jan 2020", dateTime: "2020-01-23", where: "India", status: "Proposed",
+    what: "The environment ministry (MoEFCC) publishes draft limits for 121 antibiotics in treated effluent from drug makers and the shared plants that serve them.",
+    limit: "It was a draft, open for comment for 60 days. It never became a rule in this form.",
+    source: { label: "Down To Earth, 4 February 2020", url: "https://www.downtoearth.org.in/health/govt-s-fast-tracking-of-draft-rules-on-antibiotic-residues-commendable-69160" },
+  },
+  {
+    when: "Aug 2021", dateTime: "2021-08-06", where: "India", status: "Limits dropped",
+    what: "The final effluent rule for drug makers leaves out the antibiotic limits. An expert committee had advised removing them, citing complexity and the lack of a universally accepted test method.",
+    limit: "The rule sets other effluent standards. We read this in the Supreme Court’s order below, not in the gazette itself.",
+    source: { label: "Supreme Court of India, order of 17 October 2022", url: SUPREME_COURT_ORDER },
+  },
+  {
+    when: "6 Apr 2022", dateTime: "2022-04-06", where: "India", status: "Stayed",
+    what: "The National Green Tribunal (NGT) directs that the draft antibiotic limits be followed until the ministry notifies final ones (O.A. No. 136/2020).",
+    limit: "The direction is not in force. See October 2022.",
+    source: { label: "Order annexed to the ministry’s affidavit, O.A. No. 497/2024", url: MINISTRY_AFFIDAVIT },
+  },
+  {
+    when: "17 Oct 2022", dateTime: "2022-10-17", where: "India", status: "In effect",
+    what: "The Supreme Court admits the government’s appeal and stays the tribunal’s order. While the stay holds, the draft antibiotic limits cannot be enforced.",
+    limit: "The ministry still relied on the stay in the affidavit above. We found no later ruling, but we have not checked the court’s docket.",
+    source: { label: "Supreme Court of India, Diary No. 25732/2022", url: SUPREME_COURT_ORDER },
+  },
   {
     when: "Mar 2024", dateTime: "2024-03-11", where: "Nordic countries", status: "In effect",
     what: "Denmark, Iceland and Norway award points in a joint antibiotic tender to suppliers that hold, or plan to hold, certification to the AMR Industry Alliance standard or an equivalent. The agreements started on 1 April 2025.",
@@ -69,6 +96,8 @@ const STATUS_STYLE: Record<Status, string> = {
   "In effect": "border-ink text-ink",
   Proposed: "border-dashed border-line-strong text-ink-2",
   Scheduled: "border-line-strong text-ink-2",
+  "Limits dropped": "border-line-strong text-ink-2",
+  Stayed: "border-dashed border-line-strong text-ink-2",
 };
 
 export function PolicyTimeline() {

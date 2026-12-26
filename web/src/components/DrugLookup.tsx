@@ -9,50 +9,21 @@ import { leaveDrawerEntry, pushDrawerEntry, replaceUrl } from "@/lib/drawerHisto
 import { number, place, plural, siteName } from "@/lib/format";
 import { indexesFor } from "@/lib/indexes";
 import { ndcKeys } from "@/lib/ndc";
-import { FILTERS, filtersFor, matchesFilter, searchDrugs, type Filter } from "@/lib/search";
+import { FILTERS, filtersFor, matchesFilter, searchDrugs, suggestQueries, type Filter } from "@/lib/search";
 import { pnecRow } from "@/lib/pnec";
 import { outsideBsiScope } from "@/lib/tiers";
 import type { Drug, FactoryMap, Tier } from "@/lib/types";
 import { DrugDrawer } from "./DrugDrawer";
 import { MixedTag } from "./Evidence";
+import { FindingsStrip, WorkedExample } from "./Findings";
+import { NdcHelp, NdcHelpToggle } from "./NdcHelp";
 import { Term } from "./Term";
 import { LoadError, ScopeNote, Skeleton, SkeletonRows, TierBadge, TierBar } from "./ui";
 
-const QUICK = ["Amoxicillin", "Ciprofloxacin", "Azithromycin", "Doxycycline", "Metformin"];
+const QUICK = ["Amoxicillin 500 mg", "Augmentin", "Ciprofloxacin", "Ceftriaxone 1 g", "Metformin"];
 const PAGE = 25;
 const COLUMNS = "md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_16px_minmax(0,1.25fr)_auto_122px_16px]";
 const NO_DRUGS: Drug[] = [];
-
-function StatStrip() {
-  const { state } = useDataset("meta");
-  if (state.status === "error") return null; // the results panel below reports load failures
-  const meta = dataOf(state);
-  const c = meta?.counts;
-  const certified = c?.bsi_certified_factories;
-  const stats: [string, number | undefined][] = isFdaOnly(meta?.build_mode) ? [
-    ["US products traced", c?.total_drugs],
-    ["factories", c?.total_factories],
-    ["antibiotic products", c?.total_antibiotic_drugs],
-    ["US factories matched to EPA records", c?.epa_matched_us_factories],
-    ["of them with an EPA compliance flag", c && (c.epa_flagged_factories ?? 0)],
-  ] : [
-    ["US products traced", c?.total_drugs],
-    ["factories", c?.total_factories],
-    ["antibiotic products", c?.total_antibiotic_drugs],
-    ["factories in hotspot regions", c?.hotspot_linked_factories],
-    [certified === 1 ? "US-linked site in our reviewed BSI set" : "US-linked sites in our reviewed BSI set", certified],
-  ];
-  return (
-    <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-4 sm:grid-cols-5">
-      {stats.map(([label, n], i) => (
-        <div key={label} className={`flex flex-col-reverse justify-end ${i === 4 ? "col-span-2 sm:col-span-1" : ""}`}>
-          <dt className="text-[13px] text-ink-2">{label}</dt>
-          <dd className="text-xl font-semibold">{n === undefined ? <Skeleton className="my-1.5 h-5 w-16" /> : number(n)}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
 
 export function PnecCell({ drug, notLoaded }: { drug: Drug; notLoaded: boolean }) {
   if (!drug.is_antibiotic) {
@@ -113,7 +84,7 @@ function ResultRow({ drug: d, factories, fdaOnly, onOpen }: { drug: Drug; factor
               </span>
             </>
           ) : (
-            <span className="text-ink-2">No factory link found</span>
+            <span className="text-ink-2">{d.site_link_status === "unlinked_fda_listed" ? "FDA-listed, no factory on record" : "No factory link found"}</span>
           )}
         </span>
         <span className="md:w-[218px]">
@@ -178,9 +149,12 @@ export function DrugLookup() {
   }, []);
 
   const results = useMemo(() => {
-    const ix = indexesFor(drugs);
+    const ix = indexesFor(drugs, factories);
     return searchDrugs(ix.search, deferredQuery).filter((d) => matchesFilter(d, filter, (x) => ix.withAlternative.has(x.ndc)));
-  }, [drugs, deferredQuery, filter]);
+  }, [drugs, factories, deferredQuery, filter]);
+
+  const suggestions = useMemo(() => (results.length === 0 ? suggestQueries(indexesFor(drugs).search, deferredQuery) : []), [results, drugs, deferredQuery]);
+  const unlinked = useMemo(() => results.filter((d) => d.factories.length === 0).length, [results]);
 
   const summary = useMemo(() => {
     const counts: Partial<Record<Tier, number>> = {};
@@ -224,7 +198,7 @@ export function DrugLookup() {
         <div className="shell pt-5 pb-5">
           <form role="search" className="relative" onSubmit={(e) => e.preventDefault()}>
             <label htmlFor="q" className="sr-only">
-              Search by drug name, NDC, labeler or factory
+              Search by drug name, brand, strength, form, NDC, labeler or factory
             </label>
             <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-ink-2" aria-hidden="true" />
             <input
@@ -234,7 +208,7 @@ export function DrugLookup() {
               spellCheck={false}
               value={query}
               onChange={(e) => search(e.target.value)}
-              placeholder="Drug, NDC, labeler or factory"
+              placeholder="Drug, brand, NDC or labeler"
               className="h-13 w-full rounded-lg border border-line-strong bg-surface pr-12 pl-12 text-base hover:border-ink-2"
             />
             {query && (
@@ -252,11 +226,13 @@ export function DrugLookup() {
               </button>
             ))}
           </div>
-          <StatStrip />
+          <NdcHelpToggle onExample={search} />
+          {/* Out of the way once there is something to search for, or a phone would show no results. */}
+          {!query.trim() && <FindingsStrip drugs={dataOf(state)} failed={state.status === "error"} />}
         </div>
       </div>
 
-      <section aria-label="Results" className="shell pt-5">
+      <section aria-label="Results" className="shell min-h-[1100px] pt-5">
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <div role="group" aria-label="Filter results" className="flex gap-2 py-0.5 sm:flex-wrap">
             {filters.map((f) => (
@@ -301,7 +277,12 @@ export function DrugLookup() {
         )}
 
         <div className="mt-5">
-          {state.status === "loading" && <SkeletonRows label="Loading the drug index" />}
+          {state.status === "loading" && (
+            <>
+              {!query.trim() && filter === "all" && <Skeleton className="mb-6 min-h-[27rem] !rounded-card md:min-h-[13.5rem]" />}
+              <SkeletonRows label="Loading the drug index" />
+            </>
+          )}
           {state.status === "error" && <LoadError what="the drug index" message={state.message} onRetry={retry} />}
           {state.status === "ready" && results.length === 0 && (
             <div className="card p-6">
@@ -309,7 +290,21 @@ export function DrugLookup() {
                 {query.trim() ? `Nothing matches “${query.trim()}”` : "Nothing matches"}
                 {filter !== "all" && ` with the ${FILTERS.find((f) => f.id === filter)?.label.toLowerCase()} filter on`}.
               </p>
-              <p className="mt-1 max-w-[65ch] text-sm text-ink-2">
+              {suggestions.length > 0 && (
+                <div className="mt-3">
+                  <p className="text-sm">
+                    {suggestions[0]!.reason === "spelling" ? "Did you mean" : suggestions[0]!.reason === "strength" ? "We have it, but not at that strength. See" : "We have it, but not in that form. See"}
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {suggestions.map((s) => (
+                      <button key={s.query} type="button" className="chip" onClick={() => search(s.query)}>
+                        {s.query}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <p className="mt-3 max-w-[65ch] text-sm text-ink-2">
                 This search holds {plural(drugs.length, "product")}:{" "}
                 {fdaOnly ? "antibiotics whose FDA label names a registered site" : "the antibiotics we could trace and a set of common generics"}. A missing drug may simply be outside it.
               </p>
@@ -325,10 +320,14 @@ export function DrugLookup() {
                   </button>
                 )}
               </div>
+              <div className="mt-5 border-t border-line pt-4">
+                <NdcHelp onExample={search} />
+              </div>
             </div>
           )}
           {results.length > 0 && (
             <>
+              {!query.trim() && filter === "all" && <WorkedExample drugs={drugs} onOpen={open} />}
               <p className="mb-3">
                 <strong className="font-semibold">{plural(results.length, "product")}</strong> from{" "}
                 {plural(summary.labelers, "labeler")}, linked to {plural(summary.sites, "factory", "factories")} in{" "}
@@ -337,6 +336,11 @@ export function DrugLookup() {
                   <span className="text-ink-2"> This search covers antibiotics and common generics out of {number(total)} traced products.</span>
                 )}
               </p>
+              {unlinked > 0 && (
+                <p className="mb-3 text-sm text-ink-2">
+                  {plural(unlinked, "product")} {unlinked === 1 ? "is" : "are"} listed by FDA with no factory on record. Any maker named on the label is shown as unverified.
+                </p>
+              )}
               {factoryData.state.status === "error" && (
                 <div className="mb-4">
                   <LoadError what="the factory records, so BSI certificate scope is not checked" message={factoryData.state.message} onRetry={factoryData.retry} />

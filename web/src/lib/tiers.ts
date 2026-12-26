@@ -103,7 +103,7 @@ export const LEVEL_INFO: Record<AttributionLevel, { label: string; meaning: stri
   },
 };
 
-export const hasHotspotSite = (d: Drug): boolean => d.factories.some((f) => f.hotspot_id !== null);
+export const hasHotspotSite = (d: Drug): boolean => d.factories.some((f) => f.hotspot_id != null);
 export const hasEpaFlag = (d: Drug): boolean =>
   d.factories.some((f) => f.epa_violation_flag || f.tier === "epa_flagged");
 export const hasBsiSite = (d: Drug): boolean =>

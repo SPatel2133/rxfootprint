@@ -8,10 +8,11 @@ from collections import Counter
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from pathlib import Path
+from xml.etree import ElementTree
 from xml.etree.ElementTree import ParseError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pipeline import sources, spl
+from pipeline import equivalence, label_prose, medicaid, sources, spl
 from pipeline import who_rules as who
 
 ROUNDS = 400
@@ -289,6 +290,62 @@ def finite(rows):
     json.dumps(s, allow_nan=False)
 
 
+def orange_groups(case):
+    rows, held = case
+    groups = equivalence.groups(rows)
+    listed = equivalence.applicants(rows)
+    for (application, _), group in groups.items():
+        code = group.split("|")[-1]
+        check(equivalence.A_CODE.fullmatch(code), group)
+        check(application in listed[group], (application, group))
+    check(equivalence.groups(rows[::-1]) == groups, "row order changed a group")
+    index = [
+        {
+            "ndc": str(i),
+            "labeler": labeler,
+            "ob_group_id": groups.get(key),
+            "anda": key[0],
+            "best_tier": tier,
+            "factories": [{"fei": str(site), "tier": tier}] if site else [],
+        }
+        for i, (key, labeler, tier, site) in enumerate(held)
+    ]
+    ordered = {"3"}
+    equivalence.alternatives(index, ordered)
+    by_ndc = {d["ndc"]: d for d in index}
+    for d in index:
+        for ndc in d["more_documented_alternatives"]:
+            o = by_ndc[ndc]
+            check(d["ob_group_id"] and o["ob_group_id"] == d["ob_group_id"] and o is not d, (d, o))
+            check(o["factories"] and o["factories"][0]["fei"] not in ordered, o)
+            check(equivalence.TIERS.index(o["best_tier"]) < equivalence.TIERS.index(d["best_tier"]), (d, o))
+    equivalence.mark_other_applicants(index, listed)
+    for d in equivalence.only_products(index):
+        others = {x["labeler"] for x in index if x["ob_group_id"] == d["ob_group_id"]} - {d["labeler"]}
+        check(not others and listed[d["ob_group_id"]] == {d["anda"]}, d)
+
+
+def medicaid_totals(rows):
+    head = "State,Labeler Code,Product Code,Year,Suppression Used,Number of Prescriptions,Total Amount Reimbursed"
+    totals = medicaid.aggregate([head, *(",".join(r) for r in rows)])
+    expected = Counter()
+    for state, labeler, product, year, suppressed, rx, _ in rows:
+        if state == "XX" and year == "2025" and suppressed == "false" and rx.isdigit():
+            expected[labeler + product] += int(rx)
+    check({k: rx for k, (rx, _) in totals.items() if rx} == {k: v for k, v in expected.items() if v}, totals)
+
+
+def prose(case):
+    paragraphs, name, role = case
+    body = "".join(f"<paragraph>{p}</paragraph>" for p in paragraphs)
+    root = ElementTree.fromstring(f'<document xmlns="urn:hl7-org:v3"><section><text>{body}</text></section></document>')
+    found = label_prose.maker(root)
+    if name is None:
+        check(found is None, found)
+    else:
+        check(found and found["role"] == role and name in found["text"], (found, name))
+
+
 def main(seed):
     rng = random.Random(seed)
     counts, failures = Counter(), Counter()
@@ -425,6 +482,52 @@ def main(seed):
         )
         if i % 10 == 0:
             run("grouped strength", 1000 * rng.randint(1, 99), grouped)
+        orange = [
+            {
+                "Ingredient": rng.choice(["A", "B"]),
+                "DF;Route": rng.choice(["TABLET;ORAL", "CAPSULE;ORAL"]),
+                "Strength": rng.choice(["500MG", "EQ 500MG BASE", "500MG **Federal Register**", "250MG"]),
+                "TE_Code": rng.choice(["AB", "AB", "AB1", "AB2", "AB1,AB2", "AP", "BX", ""]),
+                "Type": rng.choice(["RX", "RX", "RX", "OTC", "DISCN"]),
+                "Appl_Type": rng.choice("AN"),
+                "Appl_No": str(rng.randint(1, 6)),
+            }
+            for _ in range(rng.randint(1, 12))
+        ]
+        held = [
+            (sources.orange_key(rng.choice(orange)), rng.choice("XYZ"), rng.choice(equivalence.TIERS), rng.randint(0, 5))
+            for _ in range(rng.randint(1, 8))
+        ]
+        run("Orange Book", (orange, held), orange_groups)
+        rows = [
+            (
+                rng.choice(["XX", "XX", "NY", "CA"]),
+                rng.choice(["00093", "55150"]),
+                rng.choice(["3147", "0208"]),
+                rng.choice(["2025", "2025", "2024"]),
+                rng.choice(["false", "false", "true"]),
+                rng.choice(["11", "000000250", "", "nan", "-3", "n/a"]),
+                "10.00",
+            )
+            for _ in range(rng.randint(1, 20))
+        ]
+        run("Medicaid", rows, medicaid_totals)
+        company = rng.choice(["Lupin Limited", "Aurobindo Pharma Limited", "HIKMA FARMACÊUTICA (PORTUGAL), S.A."])
+        head, role = rng.choice(
+            [("Manufactured by:", "manufactured_by"), ("Mfd. for", "manufactured_for"), ("Distributed By:", "distributed_by")]
+        )
+        filler = [
+            "A decision should be made by a physician.",
+            "Counts were made for each patient.",
+            "Repackaged and Distributed By:",
+            "Glucose tests (manufactured by Miles, Inc.) can give false results.",
+            "Produced by fermentation.",
+        ]
+        text = rng.sample(filler, rng.randint(0, 3))
+        named = rng.random() < 0.7
+        if named:
+            text += [head, company, "Revised: 01/2025"] if rng.random() < 0.5 else [f"{head} {company}<br/>Rev. 2"]
+        run("label prose", (text, company if named else None, role), prose)
         rank = rng.randint(2, 10)
         newest = dict(row("old", "ENF", "1", str(rank), "2"), NPDESViolations=[], ExceedencePct=None)
         rows = [

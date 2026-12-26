@@ -257,7 +257,7 @@ export function RegisterPanel({ suppliers, selected, onSelect, followUp }: {
   const own = registerProgress([record]);
 
   return (
-    <details className="card group mt-5" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details id="audit-register" className="card group mt-5 scroll-mt-10 md:scroll-mt-4" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="flex items-center justify-between gap-4 p-4 hover:bg-canvas">
         <span className="min-w-0">
           <span className="block font-semibold">Supplier Follow-Up Register</span>

@@ -6,10 +6,11 @@ import { useDataset } from "@/lib/data";
 import { download, slug } from "@/lib/download";
 import { isoDay, number, plural } from "@/lib/format";
 import {
-  defaultRecipient, defaultRecipientMode, disclosureLetter, FDA_ONLY_NOTICE, letterOpenings, OPENING_LABEL, productCount, RECIPIENT_MODES, REFERENCES,
-  supplierExpiryWarnings, supplierLabel,
+  defaultRecipient, defaultRecipientMode, disclosureLetter, FDA_ONLY_NOTICE, letterOpenings, OPENING_LABEL, productCount, productScheduleCsv, RANKING_NOTE,
+  RECIPIENT_MODES, REFERENCES, supplierExpiryWarnings, supplierLabel, technicalAnnex,
   type LetterOptions, type RecipientMode, type Supplier,
 } from "@/lib/letter";
+import type { VolumeBasis } from "@/lib/formulary";
 import type { BuildMode } from "@/lib/types";
 import { useCopy } from "@/lib/useCopy";
 import { ExpiryBadge } from "./Evidence";
@@ -23,7 +24,13 @@ type Choice = { mode?: RecipientMode; recipient?: string };
 const MODES = Object.keys(RECIPIENT_MODES) as RecipientMode[];
 
 /** Rendered only after an audit has run in the browser, so reading today's date here is safe. */
-export function LetterPanel({ suppliers, asOf, buildMode }: { suppliers: Supplier[]; asOf: string; buildMode?: BuildMode | null }) {
+export function LetterPanel({ suppliers, asOf, buildMode, basis = null }: {
+  suppliers: Supplier[];
+  asOf: string;
+  buildMode?: BuildMode | null;
+  /** What ranks the suppliers, where the list or the index gives a volume. */
+  basis?: VolumeBasis | null;
+}) {
   const pnec = useDataset("pnec_table");
   const [selected, setSelected] = useState<string | null>(null);
   const [options, setOptions] = useState<Shared>(() => ({ organization: "", contact: "", date: isoDay(), replyBy: isoDay(30) }));
@@ -45,6 +52,7 @@ export function LetterPanel({ suppliers, asOf, buildMode }: { suppliers: Supplie
     [supplier, table, options, choices, buildMode],
   );
   const { copied, copy } = useCopy(letter);
+  const fileName = supplier && current ? slug(current.recipient || supplier.name) : "";
   const expiring = useMemo(() => (supplier ? supplierExpiryWarnings(supplier, asOf) : []), [supplier, asOf]);
   const choicesList = useMemo(
     () =>
@@ -61,12 +69,12 @@ export function LetterPanel({ suppliers, asOf, buildMode }: { suppliers: Supplie
   const choose = (patch: Choice) => supplier && setChoices((c) => ({ ...c, [supplier.key]: { ...c[supplier.key], ...patch } }));
 
   return (
-    <section className="mt-14">
+    <section id="audit-letters" className="mt-14 scroll-mt-10 md:scroll-mt-4">
       <h2 className="text-2xl font-semibold">Ask suppliers for evidence</h2>
       <p className="mt-2 max-w-[70ch] text-ink-2">
-        One request for each supplier with a question public records leave open. Each letter starts from what we found,
+        One request for each supplier with a question public records leave open. Each letter starts from what we found,{" "}
         {buildMode === "fda_only" ? "such as a label declaration or an EPA record." : "whether that is a certificate, company reporting, an EPA record or a gap in our reviewed sources."}{" "}
-        It asks only for what is missing and protects continuity of supply.
+        It asks only for what is missing and protects continuity of supply. The full product list goes in a spreadsheet beside it.
       </p>
       {buildMode === "fda_only" && (
         <p className="mt-3 max-w-[70ch] rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">{FDA_ONLY_NOTICE}</p>
@@ -95,7 +103,8 @@ export function LetterPanel({ suppliers, asOf, buildMode }: { suppliers: Supplie
                     {choicesList}
                   </select>
                   <span className="mt-1 block text-[13px] font-normal text-ink-2">
-                    {plural(suppliers.length, "supplier")} with open questions on this list
+                    {plural(suppliers.length, "supplier")} with open questions on this list. {RANKING_NOTE}
+                    {basis === "medicaid" && " Volume is 2025 US Medicaid prescriptions, because your list gives no quantities."}
                   </span>
                 </label>
                 <fieldset>
@@ -146,8 +155,8 @@ export function LetterPanel({ suppliers, asOf, buildMode }: { suppliers: Supplie
                 <p className="border-t border-line pt-4 text-[13px] text-ink-2">
                   The published <Source href={REFERENCES.mqas.url}>MQAS text</Source> sets no effluent criteria of its own. The
                   questions come from <Source href={REFERENCES.who.url}>WHO’s 2024 guidance</Source>, including its example
-                  audit checklist, and the <Source href={REFERENCES.nordic.url}>Nordic tender criteria</Source>, and the
-                  letter says so. Read it before you send it.
+                  audit checklist, and the <Source href={REFERENCES.nordic.url}>Nordic tender criteria</Source>. The technical annex
+                  gives every threshold and source. Read the letter before you send it.
                 </p>
               </div>
 
@@ -161,9 +170,27 @@ export function LetterPanel({ suppliers, asOf, buildMode }: { suppliers: Supplie
                     type="button"
                     className="btn"
                     disabled={!letter}
-                    onClick={() => download(`evidence-request-${slug(current.recipient || supplier.name)}.txt`, letter, "text/plain")}
+                    onClick={() => download(`evidence-request-${fileName}.txt`, letter, "text/plain")}
                   >
-                    <Download className="size-4" aria-hidden="true" /> Download
+                    <Download className="size-4" aria-hidden="true" /> Download letter
+                  </button>
+                  {supplier.items.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={!table}
+                      onClick={() => table && download(`product-schedule-${fileName}.csv`, `\uFEFF${productScheduleCsv(supplier, table, current)}`, "text/csv")}
+                    >
+                      <Download className="size-4" aria-hidden="true" /> Download product schedule (.csv)
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={!table}
+                    onClick={() => table && download(`technical-annex-${fileName}.txt`, technicalAnnex(supplier, table, current), "text/plain")}
+                  >
+                    Technical annex
                   </button>
                   {suppliers.length > 1 && (
                     <button

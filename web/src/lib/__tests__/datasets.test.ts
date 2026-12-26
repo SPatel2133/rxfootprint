@@ -51,6 +51,20 @@ it("accepts certificate dates, their absence and an unknown status, but not a da
   expect(load({ valid_until: 20270109 })).toThrow(/bsi_amr/);
 });
 
+it("reads the newer fields, their absence and null, and refuses the wrong type", () => {
+  const good = drug({ ndc: "1111-1111", best_tier: "undisclosed" });
+  const index = (o: object) => () => validateDataset("search_index", [{ ...good, ...o }]);
+  for (const ok of [{}, { ob_group_id: null, brand_name: null, medicaid_rx_2025: null, medicaid_spend_2025: null }, { ob_group_id: "A|B|C|AB", medicaid_rx_2025: 12 }, { factories: [], site_link_status: "unlinked_fda_listed" }]) expect(index(ok)).not.toThrow();
+  // Newer builds leave a false flag out of each site link.
+  expect(index({ factories: [{ fei: "1", name: "A", country: "IN", city: null, region: null, linkage_method: "x", tier: "undisclosed" }] })).not.toThrow();
+  expect(index({ ob_group_id: 7 })).toThrow('"ob_group_id"');
+  expect(index({ medicaid_rx_2025: "12" })).toThrow('"medicaid_rx_2025"');
+  const factory = (o: object) => () => validateDataset("factories", { "1": { fei: "1", name: "A", tier: "undisclosed", ndc_count: 1, antibiotic_ndc_count: 0, evidence: [], ...o } });
+  const order = { case_id: "1", authority: "NGT", order_date: "2021-01-05", finding_summary: "x", penalty_inr_lakh: null };
+  for (const ok of [{ regulatory_orders: [] }, { regulatory_orders: [order], wastewater_destination: { type: "unknown" } }, { regulatory_orders: null }]) expect(factory(ok)).not.toThrow();
+  expect(factory({ regulatory_orders: [{ ...order, case_id: null }] })).toThrow('"regulatory_orders"');
+});
+
 describe("loadDataset", () => {
   afterEach(() => vi.unstubAllGlobals());
 

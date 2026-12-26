@@ -7,13 +7,13 @@ import re
 
 PROFILE = "https://datapackage.org/profiles/2.0/datapackage.json"
 TABLE_SCHEMA = "https://datapackage.org/profiles/2.0/tableschema.json"
-VERSION = "5.0.0"
+VERSION = "6.0.0"
 FILENAME = "datapackage.json"
 
 GOVERNMENT = {
     "name": "other-pd",
     "path": "https://www.usa.gov/government-works",
-    "title": "US government data (FDA, DailyMed, EPA), generally US public domain. "
+    "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. "
     "Label text written by manufacturers may carry separate rights.",
 }
 PROPUBLICA = {
@@ -39,21 +39,27 @@ FILES = {
     ),
     "search_index.json": (
         "Searchable products",
-        "All matched antibiotics and selected high-volume drugs, with linked factories, evidence tiers and discharge targets.",
+        (
+            "Every active FDA-listed prescription antibiotic and selected high-volume drugs, with linked factories, "
+            "evidence tiers, Orange Book groups, Medicaid volume and discharge targets. Unset optional flags are left out."
+        ),
         "rows",
         ("government", "propublica", "who"),
-        ("openfda_ndc", "propublica_rx_inspector", "dailymed_spl", "orange_book", "who_pnec", "amria_pnec", "bsi_directory"),
+        ("openfda_ndc", "propublica_rx_inspector", "dailymed_spl", "orange_book", "who_pnec", "amria_pnec", "bsi_directory", "cms_medicaid_sdud"),
     ),
     "factories.json": (
         "Factories",
-        "Establishments keyed by FDA Establishment Identifier (FEI), with registration, EPA, BSI and regional evidence.",
+        (
+            "Establishments keyed by FDA Establishment Identifier (FEI), with registration, EPA, BSI and regional evidence, "
+            "and Indian pollution board orders."
+        ),
         "keyed by fei",
         ("government", "propublica"),
-        ("fda_decrs", "propublica_rx_inspector", "dailymed_spl", "epa_echo", "bsi_directory"),
+        ("fda_decrs", "propublica_rx_inspector", "dailymed_spl", "epa_echo", "bsi_directory", "ngt_oa_24_2023"),
     ),
     "spl_evidence.json": (
         "DailyMed label declarations",
-        "Establishments and operations declared on current drug labels, keyed by product NDC.",
+        "Establishments and operations declared on current drug labels, and the maker named in the label text, keyed by product NDC.",
         "keyed by ndc",
         ("government",),
         ("dailymed_spl", "fda_decrs"),
@@ -102,6 +108,16 @@ DESCRIPTIONS = {
     "bsi_amr": "Reviewed BSI certificates matched to this establishment by name and address",
     "bsi_company_has_certified_sites": "Whether BSI's directory lists a current certificate for the company anywhere",
     "bsi_company_certificate_count": "Current BSI certificates held by the company worldwide",
+    "ob_group_id": "Orange Book group: ingredient, form and route, strength and A-series code. Null when FDA gives no single rating",
+    "orange_book_other_applications": "Other marketed applications in the group, given where this index holds no other labeler",
+    "site_link_status": "linked, or unlinked_fda_listed when no source ties the listing to an establishment",
+    "medicaid_rx_2025": "National Medicaid outpatient prescriptions, 2025. Missing when CMS reports none or withholds the count",
+    "medicaid_spend_2025": "National Medicaid outpatient reimbursement before rebates, 2025, USD",
+    "brand_name": "Proprietary name, when it differs from the generic name",
+    "more_documented_alternatives": "AB-rated equivalents whose every linked site is better documented",
+    "label_prose_maker": "Maker named in the label text. An unverified statement, never a site link",
+    "regulatory_orders": "Orders matched by hand from Indian tribunal filings. Permit compliance, not antibiotic measurements",
+    "wastewater_destination": "Where a filing says the site sends its wastewater",
     "disclosure_gap_pct": "Share of antibiotic product-to-site links without a matching BSI scope",
     "direct_declarations": "Operations declared on this product's own label",
     "source_declarations": "Operations on the label of the repackager's source product",

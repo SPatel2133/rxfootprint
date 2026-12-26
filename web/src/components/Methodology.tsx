@@ -124,11 +124,12 @@ export function Methodology() {
 
       <h3 className="mt-10 text-xl font-semibold">How we pick more-documented options</h3>
       <p className="mt-2 max-w-[75ch]">
-        An option must share the generic name (including its salt or ester), dosage form, strength, route and FDA{" "}
-        <Term id="te-codes">Orange Book code</Term>, and that code must be in the AB group. We make no suggestion when either code is missing, or when the Orange Book lists
+        An option must sit in the same FDA Orange Book group: one ingredient, form, route, strength and{" "}
+        <Term id="te-codes">equivalence code</Term>, and that code must be in the AB group. Older builds of this data record no group, so there we compare the
+        generic name (including its salt or ester), form, strength, route and code instead. We make no suggestion when the group or code is missing, or when the Orange Book lists
         the product as discontinued. Every factory linked to the option must be BSI certified or belong to a company
-        that discloses, and all of them must rank above the original. One flagged, hotspot-linked or undisclosed site rules
-        it out. More documented does not mean lower emissions, and it is not advice to
+        that discloses, and all of them must rank above the original. One undisclosed or hotspot-linked site rules it out, and so does an EPA flag or an
+        Indian regulator’s order at any site. More documented does not mean lower emissions, and it is not advice to
         switch. When no option exists, we say to preserve supply and ask for evidence at contract renewal. We count the applications and sites behind the
         options, and say so when they all rest on one. We do not score how independent they are.
       </p>

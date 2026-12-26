@@ -192,3 +192,35 @@ describe("options overlap", () => {
     expect(overlapSummary(unknown)).toContain("1 option has no application number on record");
   });
 });
+
+describe("Orange Book groups and regulators' orders", () => {
+  const group = "AMOXICILLIN|CAPSULE;ORAL|500MG|AB";
+
+  it("groups by the Orange Book where the build records it, whatever the names say", () => {
+    const named = { ...bsi, generic_name: "amoxicillin trihydrate", dosage_form: "CAPSULE, GELATIN COATED" };
+    expect(alts({ ...own, ob_group_id: group }, { ...named, ob_group_id: group })).toHaveLength(1);
+    expect(alts({ ...own, ob_group_id: group }, { ...bsi, ob_group_id: "other" })).toEqual([]);
+    // Without the field on either side this is an older build, so the names decide.
+    expect(alts(own, bsi)).toHaveLength(1);
+    expect(alts(own, named)).toEqual([]);
+  });
+
+  it("does not fall back to names where the Orange Book gives no group", () => {
+    expect(alts({ ...own, ob_group_id: null }, { ...bsi, ob_group_id: null })).toEqual([]);
+    expect(alts({ ...own, ob_group_id: group }, bsi)).toEqual([]);
+    expect(supplyStatus({ ...own, ob_group_id: null }, buildEquivalenceIndex([own, bsi]))).toBe("not_comparable");
+    expect(noAlternativeReason({ ...own, ob_group_id: null })).toMatch(/no equivalence group/);
+  });
+
+  it("leaves out a product with an ordered site once the factory records say so", () => {
+    const fei = bsi.factories[0]!.fei;
+    const factories = (regulatory_orders: unknown[] | undefined) => ({ [fei]: { fei, regulatory_orders } }) as unknown as Record<string, Factory>;
+    const found = (f: Record<string, Factory> | null, d = own) => findAlternatives(d, buildEquivalenceIndex([d, bsi], f)).length;
+    expect(found(factories([{ case_id: "O.A. 1" }]))).toBe(0);
+    expect(found(factories([]))).toBe(1);
+    expect(found(factories(undefined))).toBe(1);
+    // Before they load, the pipeline's own list keeps a barred product off the screen.
+    expect(found(null, { ...own, more_documented_alternatives: [] })).toBe(0);
+    expect(found(null, { ...own, more_documented_alternatives: [bsi.ndc] })).toBe(1);
+  });
+});

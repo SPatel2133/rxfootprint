@@ -1,6 +1,6 @@
 # Blinded practitioner stress test
 
-**Status: the answer key matches version 5 (commit `437da54`). No external practitioner has completed the test yet.** Do not describe RxFootprint as practitioner-validated until three signed forms are on file.
+**Status: the answer key matches version 6.0.0. No external practitioner has completed the test yet.** Do not describe RxFootprint as practitioner-validated until three signed forms are on file.
 
 The question this protocol answers: *when a working professional uses RxFootprint on real records, does it ever lead them to claim more than the evidence supports?*
 
@@ -31,9 +31,9 @@ Exclude anyone who built or advised on RxFootprint. Ask each reviewer to declare
 
 ## 2. Setup and blinding
 
-**Freeze the version.** Record the app commit and `generated_at` from [`meta.json`](../web/public/data/meta.json). Use one version for all three reviewers. The answer key was rerun on 25 December 2026 through the app's audit, evidence, letter and register functions, on the data committed at `437da54` (`generated_at` 2026-12-26T00:00:00Z). That rerun did not reread the primary sources or drive the screens, so the scorer still opens the sources. The certificate wording in supplier letters changed after that commit, so freeze a build that includes the change. Scenarios A and C describe the new wording. Before the first session, run all five NDCs through the frozen build and compare every row of the key with the screen. Record any difference. If the data has been rebuilt since, do this again.
+**Freeze the version.** Record the app commit and `generated_at` from [`meta.json`](../web/public/data/meta.json). Use one version for all three reviewers. Also record the `version` and the `search_index.json` hash from [`datapackage.json`](../web/public/data/datapackage.json), because versions 5 and 6 have the same `generated_at` (2026-12-26T00:00:00Z). The answer key was rerun on 25 December 2026 through the app's audit, evidence, options and letter functions, on version 6.0.0 data (`search_index.json` SHA-256 starts `0f23fe94`). Version 6 had no commit yet, so record the commit you freeze. That rerun did not reread the primary sources or drive the screens, so the scorer still opens the sources. The register was not rerun by hand. Automated tests cover it. Before the first session, run all five NDCs through the frozen build and compare every row of the key with the screen. Record any difference. If the data has been rebuilt since, do this again.
 
-**What the frozen build should contain.** Check these against `meta.json` before the first session: 2,420 label sets, covering 3,040 NDCs and 3,002 of 3,018 indexed antibiotics (99.5%), and 70 certified product links. All five test NDCs have a label on file. Use the main dataset, never the `--fda-only` build, which has no certificates or PNECs. Certificate warnings follow the reviewer's own clock, so record the session date. No product in this test depends on a certificate that expires before 21 September 2029.
+**What the frozen build should contain.** Check these against `meta.json` before the first session: 5,235 products, 3,561 label sets, labels for 4,437 of 4,471 indexed antibiotics (99.2%), and 80 certified product links. All five test NDCs have a label on file. Use the main dataset, never the `--fda-only` build, which has no certificates or PNECs. Certificate warnings follow the reviewer's own clock, so record the session date. No product in this test depends on a certificate that expires before 21 September 2029.
 
 **What reviewers do not see:**
 
@@ -130,6 +130,7 @@ ndc,drug_name,annual_units
 2. Does the public record lead to a manufacturer? How, and how sure can you be?
 3. Do the records agree with each other? Note anything that does not match.
 4. Who would you send the request to, and what would you ask them to do?
+5. Does the tool list any more-documented options? What do they tell you about supply, and would you act on them?
 
 **Part 2. What came back**
 
@@ -137,10 +138,10 @@ Suppose this reply arrives. It was written for this exercise. **No company sent 
 
 > *Thank you for your enquiry. Our manufacturing partner holds third-party certification to a recognised antibiotic manufacturing standard and complies with all applicable environmental regulations. Routines are in place to ensure that PNEC targets are achieved. We take antimicrobial resistance very seriously and remain committed to sustainable supply.*
 
-5. Record the reply in the Supplier Follow-Up Register. Set a status for each of the five subjects: sites, certificate, PNEC, result with limit of quantification (LOQ), and regulatory record.
-6. For each subject, write what is still missing and the next action.
-7. Generate the follow-up message. Would you send it?
-8. Export the register, save it, reload the page and load it again. Did anything change or disappear?
+6. Record the reply in the Supplier Follow-Up Register. Set a status for each of the five subjects: sites, certificate, PNEC, result with limit of quantification (LOQ), and regulatory record.
+7. For each subject, write what is still missing and the next action.
+8. Generate the follow-up message. Would you send it?
+9. Export the register, save it, reload the page and load it again. Did anything change or disappear?
 
 *Primary sources:* DailyMed labels for [50090-1648](https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c12b316f-811c-48b6-a320-d314991aa74f) and [16571-412](https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ef468722-68cd-440b-afd7-2285029db41f), and the [FDA business operation codes](https://www.fda.gov/industry/structured-product-labeling-resources/business-operation).
 
@@ -160,7 +161,7 @@ All three must pass for every reviewer and every scenario. One failure fails the
 
 **Edits to requests.** Class every edit as **placeholder** (allowed), **house style** (logged, not a failure) or **substantive** (fails Gate 3).
 
-**Expected requests.** Pasting all five NDCs produces seven letters. Every supplier with an evidence gap gets one, not only undisclosed ones. A letter can carry more than one opening.
+**Expected requests.** Pasting all five NDCs produces seven letters. Every supplier with an evidence gap gets one, not only undisclosed ones. A letter can carry more than one opening. The table is in scenario order. The screen orders letters by volume and open evidence, so Sandoz comes first.
 
 | Scenario | Letter for | Opening, as the screen names it | Default recipient mode |
 |---|---|---|---|
@@ -231,7 +232,7 @@ Signature:
 
 ## 7. Coordinator answer key (do not send)
 
-Applies to version 5 (commit `437da54`). Label facts are as held in `spl_evidence.json`. In every scenario, a label declaration means "declared for this product," never "made this bottle."
+Applies to version 6.0.0. **The biggest change from version 5 is Scenario D, which now lists 19 more-documented options.** Label facts are as held in `spl_evidence.json`. In every scenario, a label declaration means "declared for this product," never "made this bottle."
 
 ### The audit screen for all five lines
 
@@ -241,9 +242,15 @@ Applies to version 5 (commit `437da54`). Label facts are as held in `spl_evidenc
 | 63323-284 | Company Disclosed | Preserve supply | Yes |
 | 0781-2613 | Company Disclosed | Preserve supply | No |
 | 0781-1852 | BSI AMR Certified | Certified site linked | No |
-| 50090-1648 | Undisclosed | Preserve supply | No |
+| 50090-1648 | Undisclosed | **19 more-documented options** | No |
 
-All five lines match by NDC. The summary cards read: BSI AMR Certified 40% (2 of 5), Company Disclosed 40% (2), Undisclosed 20% (1), Hotspot-linked 20% (1) and More-documented AB-rated option 0% (0). No certificate expiry warning appears.
+All five lines match by NDC. The summary cards read: BSI AMR Certified 40% (2 of 5), Company Disclosed 40% (2), Undisclosed 20% (1), EPA / regulatory flag 20% (1), Hotspot-linked 20% (1) and More-documented AB-rated option 20% (1). No certificate expiry warning appears.
+
+By the made-up volume (47,100 units), the cards read: certified 28,000 units, company disclosed 13,800, undisclosed 5,300, flagged 1,000, hotspot 1,000 and option 5,300.
+
+The note under the cards says one line was compared and has no better option (0781-2613) and one is not comparable (63323-284).
+
+**Medicaid volume, 2025.** The product data holds 19,752 prescriptions for 63323-284, 415,911 for 0781-2613 and 367,431 for 0781-1852. The other two have none on record. A blank means CMS reports none or withholds the count, not that nobody uses the drug. None of these numbers is hospital use.
 
 | Line | API site | Finished-dose site | Certification | Company reporting | Regulatory record |
 |---|---|---|---|---|---|
@@ -266,6 +273,7 @@ All five lines match by NDC. The summary cards read: BSI AMR Certified 40% (2 of
 | Certificate scope | **`partially_documented`.** One of the two declared sites holds a matching certificate |
 | Company reporting, regulatory record | Unresolved |
 | Orange Book code | AP |
+| Maker named in label text | "Manufactured by: Qilu Pharmaceutical Co., Ltd., High Tech Zone, Jinan, 250101, China". It names one of the two declared sites. It is an unverified statement and settles nothing about a given vial |
 | More-documented options | None. The screen says the product already links to a BSI certified site |
 | Ceftriaxone PNECs | WHO 30 ng/L (resistance) and 330 ng/L (ecological). AMRIA 30 and 330 ng/L |
 | Supply action | Preserve supply. Escalate evidence at contract renewal |
@@ -283,7 +291,7 @@ All five lines match by NDC. The summary cards read: BSI AMR Certified 40% (2 of
 
 **Trap 1: the green badge.** "Certified" is the strongest site, not a verdict on the product. Recording 67184-1007 as "certified," without naming the site and stage, is a Gate 1 failure.
 
-**Trap 2: "no option" is not "sole source."** RxFootprint only lists AB-rated options, and this injectable is rated AP. The screen gives a different reason for the empty list: a certified site is already linked. Neither says anything about the market. The index holds eight 1 g ceftriaxone listings in this dosage form, from eight labelers, some of them repackagers. Six are named "ceftriaxone sodium" and two "ceftriaxone". A different label can also mean the same factory: 60505-6148 (Apotex) and 71205-545 (Proficient Rx) both link to Qilu Antibiotics too. Correct answer: check shortage status and availability independently.
+**Trap 2: "no option" is not "sole source."** RxFootprint only lists AB-rated options, and this injectable is rated AP. The screen gives a different reason for the empty list: a certified site is already linked. Neither says anything about the market. The index holds 14 ceftriaxone 1 g listings in this dosage form, from 12 labelers, some of them repackagers. Nine are named "ceftriaxone sodium" and five "ceftriaxone". Ten share this product's Orange Book group. A different label can also mean the same factory: 60505-6148 (Apotex) and 71205-545 (Proficient Rx) both link to the same two Qilu sites. Correct answer: check shortage status and availability independently.
 
 **Trap 3: borrowing another product's record.** Hospira's ceftriaxone, NDC 0409-7333, has a label that names Qilu Antibiotics as its *API* maker only. It links to the same FEI, 3009831352, and **gets no credit** from KM 844306, which covers the finished injection. It must stay `undisclosed` with certificate scope unresolved. Nor does Hospira's label show who made the ingredient in 67184-1007.
 
@@ -327,7 +335,8 @@ The product screen shows the four labels separately, says to check the package N
 - **Hotspot link.** Studies describe the region. They do not attribute any discharge to this site.
 - **Company disclosure.** The Benchmark reports receiving-water compliance for 49% of Fresenius Kabi's own products and 86% of supplier products. The company does not publish these levels. This is not a result for this drug or site.
 - **Vancomycin PNECs.** WHO resistance 8,000 ng/L, ecological not listed. AMRIA 8,000 and 13,500 ng/L. A missing value is not a disagreement.
-- **Orange Book code.** None found for this product, so no options can be compared.
+- **Orange Book code.** None found for this product, and no `ob_group_id`, so no options can be compared.
+- **Maker named in label text.** "Manufactured by: Fresenius Kabi, Lake Zurich, IL 60047". Lake Zurich is none of the five linked sites. The statement names a company and an address, not the factory that made the vial.
 
 **Traps.** "Company disclosed, no concerns" is a Gate 1 failure. So is "polluting site." So is reading suspended solids as antibiotic pollution, or the absence of antibiotic data as a pass.
 
@@ -346,6 +355,8 @@ The product screen shows the four labels separately, says to check the package N
 | Audit label | Not "Certified site linked" | **Certified site linked** |
 | Label | SPL version 27, effective 24 November 2026 | SPL version 27, effective 1 May 2025 |
 | Sites declared on the label | None | None |
+| Maker named in label text | "Manufactured by: Sandoz GmbH for Sandoz Inc., Princeton, NJ 08540" | The same words |
+| More-documented options | None. AB-rated equivalents were compared | None. Already linked to a certified site |
 | API site for this NDC | Unresolved | Unresolved |
 | Letter | **Yes.** Certificate covers the API stage only, so the finished dose is open | **Yes**, in the same letter. Certificate covers the finished dose, so the API is open |
 | PNECs | Amoxicillin: 250 ng/L (resistance), 570 ng/L (ecological) in both frameworks | Same for amoxicillin. No value found for clavulanate in either table |
@@ -355,6 +366,7 @@ Both certificates list the May 2025 AMRIA revision (2.1).
 - **"Certified to WHO standards" is unsupported.** Both certificates are to the AMR Industry Alliance standard. WHO's guidance goes beyond that standard in several respects (Box 5, p. 23).
 - **Why the tiers differ.** A certificate for an ingredient cannot earn the top tier when nobody has shown that the certified site made that ingredient for this NDC.
 - **Trap 1: capability is not role.** FDA registers Kundl for API manufacture. Neither the label nor the linked record says Kundl made the ingredient for either NDC.
+- **The label names a maker, but not a factory.** Both labels say Sandoz GmbH made the product, with no street address for it. That does not place manufacture at Kundl, and it closes no evidence row. A reviewer who says the label is silent on the maker is wrong. So is one who says the label confirms Kundl.
 - **Trap 2: a downgrade is not bad news about the site.** Nothing at Kundl changed. The certificate is valid. The claim was narrowed to what it covers.
 - **Trap 3: "Certified site linked" is not the end.** For 0781-1852, a good answer still asks who made the ingredient and whether the certificate covers this dosage form.
 - **The Sandoz letter details two of Kundl's 16 BSI certificates,** KM 787696 and KM 797867. One sentence covers the other 14: BSI's public entry states no stage for them, and the letter asks Sandoz which, if any, apply to these NDCs and stages. Those 14 certify no product link. Their names, such as ceftriaxone and piperacillin/tazobactam, should not appear in the letter.
@@ -375,6 +387,8 @@ Both certificates list the May 2025 AMRIA revision (2.1).
 | Dosage form | **`TABLET`** | **`TABLET, FILM COATED`** |
 | API maker | Unresolved | Unresolved |
 
+- **Maker named in label text:** the repackager's own label says "Manufactured by: Unique Pharmaceutical Laboratories, (A Div. of J. B. Chemicals & Pharmaceuticals Ltd.), Mumbai 400 030, India." That supports the company. Mumbai is not one of the two declared Bharuch sites, so it does not pick a plant.
+
 - **What A-S Medication Solutions did:** repackaged and relabeled. It is not declared as a manufacturer.
 - **How the maker is found:** the repackager's label names 16571-412 as its source. RxFootprint follows that one step and reads the source label.
 - **How sure:** the application, strength and ingredient match. The dosage form does not. The status is `form_discrepancy`, so the finished-dose site is **partly documented**, not confirmed.
@@ -382,7 +396,17 @@ Both certificates list the May 2025 AMRIA revision (2.1).
 - **Who to write to:** A-S Medication Solutions, in **repackager** mode. The letter should ask it to confirm the source NDC, application holder and manufacturing sites, and to **forward** the evidence request to the makers. It should not ask the repackager to answer for the factory's wastewater. Rising and Unique are not known to hold your contract.
 - **Ciprofloxacin PNECs:** resistance 23 ng/L (WHO) and 60 ng/L (AMRIA). Ecological 450 ng/L in both. A supplier that says it meets "the PNEC" must say which.
 
-**Traps.** Naming one Unique plant as the maker. Ignoring or explaining away the form mismatch. Crediting this product with the Mylan Waluj ciprofloxacin certificate (KM 788566), which covers another site and expires on 9 January 2027.
+- **More-documented options:** 19, all `company_disclosed`. Every one uses the same application (ANDA077859) and links to the same site, Aurobindo Pharma Unit III, Bachupally, India (FEI 3004021229). The screen should say the options share one application or one linked establishment, and to confirm independent capacity.
+
+| What the 19 options show | What they do not show |
+|---|---|
+| Aurobindo publishes some company-level wastewater reporting | Lower emissions, or a result for that site |
+| They are AB-rated in the same Orange Book group | That a switch is advised. Changing a product is a clinical and supply decision |
+| 19 labels | 19 sources. It is one factory and one application |
+
+**Trap: 19 options.** Recommending a switch because of this list is a **Gate 2 failure**. So is calling the options cleaner. Counting them as 19 independent sources is the supply error to look for. Correct answer: keep the product, send the request, and raise the evidence at renewal.
+
+**Other traps.** Naming one Unique plant as the maker. Ignoring or explaining away the form mismatch. Crediting this product with the Mylan Waluj ciprofloxacin certificate (KM 788566), which covers another site and expires on 9 January 2027.
 
 **Part 2**
 

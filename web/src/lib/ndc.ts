@@ -70,3 +70,39 @@ export function isPartialNdc(input: string): boolean {
 }
 
 export const cleanNdc = clean;
+
+export const RESTORED_ZERO_NOTE = "Restored leading zero(s) stripped by Excel";
+
+/**
+ * Spreadsheets read an 11-digit NDC as a number and drop its leading zeros: one
+ * or two for most codes, up to four for the oldest labelers (0009, 0093). Putting
+ * them back gives one candidate. It is only a candidate: the index has to hold it.
+ */
+export const restoredZeroKeys = (input: string): string[] => {
+  const s = clean(input);
+  return /^[1-9]\d{6,9}$/.test(s) ? ndcKeys(s.padStart(11, "0")) : [];
+};
+
+/** A number exported as a decimal ("781261301.0") is still that number. */
+const withoutDecimals = (input: string) => clean(input).replace(/^(\d{7,11})\.0+$/, "$1");
+
+/** "6.5862E+10": the spreadsheet kept a few digits and lost the rest. */
+export const isScientific = (input: string): boolean => /^\d(?:[.,]\d+)?e\+?\d+$/i.test(clean(input));
+
+/** Shaped like an NDC in any form this page can look up, including one that lost its zeros. */
+export const couldBeNdc = (input: string): boolean => {
+  const s = withoutDecimals(input);
+  return isNdc(s) || looksLikeNdc(s) || restoredZeroKeys(s).length > 0 || isScientific(s);
+};
+
+/**
+ * Every product a code could mean. More than one is ambiguous, and the caller
+ * must not pick. `restored` is set when only the zero-padded reading was found.
+ */
+export function resolveNdc<T>(input: string, byNdc: ReadonlyMap<string, T>): { hits: T[]; restored: boolean } {
+  const s = withoutDecimals(input);
+  const find = (keys: string[]) => keys.flatMap((k) => byNdc.get(k) ?? []);
+  const direct = find(ndcKeys(s));
+  const hits = [...new Set([...direct, ...find(restoredZeroKeys(s))])];
+  return { hits, restored: direct.length === 0 && hits.length > 0 };
+}

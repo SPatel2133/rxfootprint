@@ -165,6 +165,11 @@ def csv_rows(name):
         return list(csv.DictReader(f))
 
 
+def historical_links():
+    """ProPublica rows. A few FEIs carry leading zeros there and none in FDA's registrations."""
+    return [dict(row, fei=row["fei"].lstrip("0")) for row in csv_rows("ndc.csv")]
+
+
 def registrations():
     with zipfile.ZipFile(CACHE / "decrs.zip") as z:
         rows = z.read("drls_reg.txt").decode("cp1252").splitlines()

@@ -1,4 +1,6 @@
-import { doseMatches, readDoses, recordDoses } from "./doses";
+import { BRANDS, DOUBLE_STRENGTH_MG, isDoubleStrength, joinBrandSpellings, NAME_SYNONYMS } from "./brands";
+import { comparableDoses, doseMatches, readDoses, recordDoses } from "./doses";
+import { stripPackSize } from "./packSize";
 import type { Drug } from "./types";
 
 /**
@@ -7,7 +9,7 @@ import type { Drug } from "./types";
  * amoxicillin, and "metoprolol tartrate" never to the succinate.
  */
 
-const SALTS = new Set(
+export const SALTS = new Set(
   ("sodium potassium calcium magnesium hydrochloride hydrobromide hyclate monohydrate dihydrate trihydrate hydrate " +
     "anhydrous sulfate tartrate succinate maleate mesylate besylate fumarate acetate citrate phosphate " +
     "chloride bicarbonate carbonate gluconate axetil proxetil").split(" "),
@@ -15,20 +17,23 @@ const SALTS = new Set(
 
 const SYNONYMS: Record<string, string> = { hcl: "hydrochloride", hbr: "hydrobromide", sulphate: "sulfate", clav: "clavulanate", amox: "amoxicillin" };
 
-const NOISE = new Set("and with for oral iv im po usp bp the in of mg mcg ug ml iu unit units kg per".split(" "));
+const NOISE = new Set("and with for oral iv im po usp bp the in of mg mcg ug ml iu unit units kg per sdv mdv pf ds rx".split(" "));
 
 /** Word in the input → text the record's dosage form must contain. */
-const FORMS: Record<string, string> = {
+export const FORMS: Record<string, string> = {
   cap: "CAPSULE", caps: "CAPSULE", capsule: "CAPSULE", capsules: "CAPSULE",
   tab: "TABLET", tabs: "TABLET", tablet: "TABLET", tablets: "TABLET",
   susp: "SUSPENSION", suspension: "SUSPENSION",
-  inj: "INJECT", injection: "INJECT", injectable: "INJECT", vial: "INJECT", vials: "INJECT",
+  inj: "INJECT", injection: "INJECT", injectable: "INJECT", vial: "INJECT", vials: "INJECT", syringe: "INJECT", syringes: "INJECT",
   soln: "SOLUTION", solution: "SOLUTION",
   cream: "CREAM", ointment: "OINTMENT", gel: "GEL",
   er: "EXTENDED", xr: "EXTENDED", sr: "EXTENDED", extended: "EXTENDED",
   dr: "DELAYED", ec: "DELAYED", delayed: "DELAYED",
   release: "RELEASE", film: "", coated: "", powder: "",
 };
+
+/** A container is a weaker hint than a form: it narrows the match where it can and is ignored where it cannot. */
+const CONTAINERS = new Set(["vial", "vials", "syringe", "syringes"]);
 
 const words = (text: string): string[] =>
   readDoses(text)
@@ -71,7 +76,8 @@ export function buildNameIndex(drugs: Drug[]): NameIndex {
 
 export type NameMatch = { drugs: Drug[] } | { drugs: []; reason: string };
 
-export function matchName(input: string, index: NameIndex): NameMatch {
+export function matchName(written: string, index: NameIndex): NameMatch {
+  const input = stripPackSize(joinBrandSpellings(written));
   const all = words(input);
   const tokens = all.filter((w) => !(w in FORMS));
   if (tokens.length === 0) return { drugs: [], reason: "No drug name found on this line." };
@@ -85,15 +91,27 @@ export function matchName(input: string, index: NameIndex): NameMatch {
     // Salt given but absent from the index entry, e.g. "ciprofloxacin HCl" against "ciprofloxacin".
     hits ??= index.full.get(setKey(base));
   }
+  if (tokens.some((t) => t in BRANDS || t in NAME_SYNONYMS)) {
+    // An order by brand is usually filled with a generic, so both are possible products.
+    const expanded = tokens.flatMap((t) => BRANDS[t] ?? NAME_SYNONYMS[t] ?? [t]);
+    const generics = index.full.get(setKey(expanded)) ?? index.base.get(setKey(withoutSalts(expanded))) ?? [];
+    if (generics.length > 0) hits = [...new Set([...(hits ?? []), ...generics])];
+  }
   if (!hits) return { drugs: [], reason: "Drug name not found in this index." };
 
-  const forms = all.map((w) => FORMS[w]).filter((f): f is string => Boolean(f));
-  const byForm = hits.filter((d) => forms.every((f) => (d.dosage_form ?? "").toUpperCase().includes(f)));
+  const inForm = (list: Drug[], given: string[]) => {
+    const forms = given.map((w) => FORMS[w]).filter((f): f is string => Boolean(f));
+    return list.filter((d) => forms.every((f) => (d.dosage_form ?? "").toUpperCase().includes(f)));
+  };
+  let byForm = inForm(hits, all.filter((w) => !CONTAINERS.has(w)));
+  const contained = inForm(byForm, all.filter((w) => CONTAINERS.has(w)));
+  if (contained.length > 0) byForm = contained;
   if (byForm.length === 0) return { drugs: [], reason: "Drug found, but not in that dosage form." };
 
   const wanted = readDoses(input).doses;
+  if (wanted.length === 0 && isDoubleStrength(input.toLowerCase().split(/[^a-z]+/))) wanted.push(...readDoses(`${DOUBLE_STRENGTH_MG} mg`).doses);
   const byStrength = byForm.filter((d) => {
-    const have = recordDoses(d.strength, d.dosage_form);
+    const have = comparableDoses(recordDoses(d.strength, d.dosage_form), d.generic_name, wanted.length);
     return wanted.every((w) => have.some((h) => doseMatches(w, h)));
   });
   if (byStrength.length === 0) return { drugs: [], reason: "Drug found, but not at that strength." };

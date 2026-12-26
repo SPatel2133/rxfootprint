@@ -93,13 +93,12 @@ export function TierBar({ counts, label }: { counts: Partial<Record<RowTier, num
   );
 }
 
+/** The cause stays off the screen, where it would mean nothing to a reader. Support can find it on the element. */
 export function LoadError({ what, message, onRetry }: { what: string; message: string; onRetry: () => void }) {
   return (
-    <div role="alert" className="card flex flex-col items-start gap-3 p-5">
+    <div role="alert" data-cause={message} className="card flex flex-col items-start gap-3 p-5">
       <p className="font-medium">Could not load {what}.</p>
-      <p className="text-sm text-ink-2">
-        {message}. Check that the pipeline has finished writing its files, then try again.
-      </p>
+      <p className="text-sm text-ink-2">Could not load the dataset. Check your connection and try again.</p>
       <button type="button" className="btn" onClick={onRetry}>
         <RotateCw className="size-4" aria-hidden="true" /> Try again
       </button>

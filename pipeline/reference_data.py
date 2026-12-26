@@ -740,7 +740,7 @@ COMPANIES = {
         True,
         "partial_public",
         CARDS + "aurobindo_amr-benchmark-2026_report-card-1772703731.pdf",
-        "Public own-site results. The report card limits supplier results to the Benchmark, despite broader wording in the overview. Both reached 100% in receiving waters.",
+        "Public own-site results. Supplier results were reported to the Benchmark only. Both reached 100% compliance in receiving waters.",
     ),
     "sandoz": (
         "Sandoz",
@@ -852,6 +852,11 @@ COMPANIES = {
     ),
 }
 
+
+# Reviewer comments on the sources above. Never part of the text shown to readers.
+INTERNAL_AUDIT_NOTES = {
+    "aurobindo": "The report card limits supplier results to the Benchmark, despite broader wording in the overview.",
+}
 
 # Subsidiary names are anchored at the start of the legal name. For example,
 # Zydus Hospira Oncology does not match Hospira. Sources are published with the

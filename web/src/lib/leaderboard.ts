@@ -1,7 +1,7 @@
 import type { Company, ReportingChannel } from "./types";
 import { number, plural } from "./format";
 
-export type SortKey = "total_ndcs" | "antibiotic_ndcs" | "bsi_certified_factories" | "hotspot_factories" | "disclosure_gap_pct";
+export type SortKey = "disclosure" | "bsi_certified_factories" | "antibiotic_ndcs" | "total_ndcs" | "hotspot_factories";
 
 /** A whitelist, so a status we have not seen before never counts as disclosure. */
 export const discloses = (c: Company): boolean =>
@@ -71,21 +71,37 @@ export function bsiHeadline(companies: Company[]): { lead: string; rest: string 
   };
 }
 
+/** Most open first. A result given to the Benchmark in confidence ranks below anything a buyer can read. */
+export const DISCLOSURE_ORDER: ReportingChannel[] = ["public", "partial_public", "benchmark_only", "historical_only", "none_found"];
+
+/** An older build without channels falls back to what the Benchmark assessment verified. */
+export const disclosureRank = (c: Company): number =>
+  c.reporting_channel ? DISCLOSURE_ORDER.indexOf(c.reporting_channel) : discloses(c) ? DISCLOSURE_ORDER.indexOf("partial_public") : DISCLOSURE_ORDER.length - 1;
+
+/** Certificates of unknown number still count as at least one. */
+const worldwide = (c: Company): number => {
+  const held = companyCertificates(c);
+  return held ? (held.count ?? 1) : 0;
+};
+
+/** Site by site beats company-wide, so certificates at US-linked sites come before certificates held anywhere. */
+const byDisclosure = (a: Company, b: Company): number =>
+  disclosureRank(a) - disclosureRank(b) || b.bsi_certified_factories - a.bsi_certified_factories || worldwide(b) - worldwide(a) || a.name.localeCompare(b.name);
+
 export const formatGap = (pct: number | null): string => (pct === null ? "N/A" : `${pct}%`);
 
-export function companyCell(c: Company, k: SortKey): string {
-  if (k === "disclosure_gap_pct") return formatGap(c.disclosure_gap_pct);
-  if (k === "bsi_certified_factories") return `${c.bsi_certified_factories} of ${c.total_factories}`;
-  return number(c[k]);
-}
+export const companyCell = (c: Company, k: Exclude<SortKey, "disclosure">): string =>
+  k === "bsi_certified_factories" ? `${c.bsi_certified_factories} of ${c.total_factories}` : number(c[k]);
 
-/** Companies with no value sort last in both directions: "not applicable" is neither best nor worst. */
-export function sortCompanies(companies: Company[], key: SortKey, desc: boolean): Company[] {
+/** `desc` puts the most open, or the largest, first. Equal companies keep the disclosure order. */
+export function sortCompanies(companies: Company[], key: SortKey = "disclosure", desc = true): Company[] {
   return [...companies].sort((a, b) => {
-    const [x, y] = [a[key], b[key]];
-    if (x === null || y === null) {
-      if (x !== y) return x === null ? 1 : -1;
-    } else if (x !== y) return desc ? y - x : x - y;
-    return b.antibiotic_ndcs - a.antibiotic_ndcs;
+    if (key === "disclosure") return desc ? byDisclosure(a, b) : byDisclosure(b, a);
+    const difference = key === "bsi_certified_factories" ? b[key] - a[key] || worldwide(b) - worldwide(a) : b[key] - a[key];
+    return (desc ? difference : -difference) || byDisclosure(a, b);
   });
 }
+
+/** Leaves out sentences where a reviewer comments on the source document. A reader has no use for them. */
+export const publicNote = (note: string | null | undefined): string | null =>
+  (note ?? "").split(/(?<=[.!?])\s+/).filter((t) => !/report card|\boverview\b|broader wording|provisional|our review/i.test(t)).join(" ").trim() || null;

@@ -1,8 +1,8 @@
 "use client";
 
-import { Check, ChevronDown, Copy, Download, FileUp, Lock } from "lucide-react";
+import { Check, ChevronDown, Copy, Download, FileUp, Lock, RotateCw } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DOCUMENTATION_NOTE, OPTIONS_LABEL, OPTIONS_NOT_COMPARED, PRESERVE_SUPPLY } from "@/lib/alternatives";
+import { DOCUMENTATION_NOTE, hasOrders, OPTIONS_LABEL, OPTIONS_NOT_COMPARED, PRESERVE_SUPPLY } from "@/lib/alternatives";
 import { buildExecutiveBrief } from "@/lib/brief";
 import { CsvError } from "@/lib/csv";
 import { isFdaOnly, type Mode } from "@/lib/buildMode";
@@ -11,18 +11,21 @@ import { download } from "@/lib/download";
 import { expiryAsOf, isFlagged } from "@/lib/evidence";
 import { isoDay, number, percent, place, plural, siteName } from "@/lib/format";
 import {
-  auditFormulary, auditReportCsv, parseFormulary, ROW_TIERS, rowTierLabel, summarise, supplyLabel,
-  type AuditRow, type AuditSummary, type FormularyLine, type RowTier,
+  auditFormulary, auditReportCsv, columnsInDoubt, formularyVolume, hasRegulatoryFlag, metricVolume, readFormulary, ROW_TIERS, rowTierLabel, summarise, supplyLabel, VOLUME_LABEL,
+  type AuditRow, type AuditSummary, type FormularyVolume, type Metric, type RowTier,
 } from "@/lib/formulary";
+import type { ColumnMap } from "@/lib/formularyColumns";
 import { indexesFor } from "@/lib/indexes";
 import { openQuestionSuppliers } from "@/lib/letter";
 import { leaveDrawerEntry, onDrawerEntry, pushDrawerEntry } from "@/lib/drawerHistory";
-import { hasEpaFlag, outsideBsiScope } from "@/lib/tiers";
+import { outsideBsiScope } from "@/lib/tiers";
 import type { Drug, FactoryMap, SplMap } from "@/lib/types";
+import { ColumnMapping } from "./ColumnMapping";
 import { AlternativeList, DrugDrawer } from "./DrugDrawer";
 import { EpaRecord } from "./EpaRecord";
 import { EvidenceMatrix, ExpiryNotice, MixedNotice, MixedTag, OverlapNote, SupplySafeguard } from "./Evidence";
 import { LetterPanel } from "./LetterPanel";
+import { RegulatoryOrders, WastewaterDestination } from "./Orders";
 import { Term } from "./Term";
 import { CLINICAL_NOTE, LoadError, ScopeNote, TierBadge, TierBar } from "./ui";
 
@@ -33,40 +36,144 @@ const PAGE = 50;
 const EXAMPLE = "0781-1852\n70710-1457\nciprofloxacin 500 mg tablet";
 
 interface Input {
-  lines: FormularyLine[];
+  text: string;
   from: string;
+  /** Rows found before the index loads, for the waiting message. */
+  count: number;
+  /** Set once the reader corrects a column. */
+  columns: ColumnMap | null;
 }
 
-export function Metrics({ s, epaFlagged, buildMode }: { s: AuditSummary; epaFlagged: number; buildMode?: Mode }) {
+/** Share of matched lines, with the share of all uploaded lines and of volume beside it, each naming what it is a share of. */
+export function Metrics({ s, epaFlagged, buildMode, volume, volumeOf }: {
+  s: AuditSummary;
+  /** Matched lines with a US EPA flag or an Indian regulator's order at a linked site. */
+  epaFlagged: number;
+  buildMode?: Mode;
+  volume?: FormularyVolume | null;
+  volumeOf?: Record<Metric, number> | null;
+}) {
   const undisclosed = s.counts.undisclosed + s.counts.hotspot_undisclosed;
   const absent = "source not in this build";
   /** Null where the build never loaded the source. A 0% there would read as a finding. */
-  const items: [string, number | null, string][] = isFdaOnly(buildMode) ? [
-    ["EPA compliance flag", epaFlagged, "a linked US site is flagged"],
+  const items: [string, number | null, string, Metric?][] = isFdaOnly(buildMode) ? [
+    ["EPA compliance flag", epaFlagged, "a linked US site is flagged", "flagged"],
     ["BSI AMR certification", null, absent],
     ["Company disclosure", null, absent],
     ["Hotspot region", null, absent],
     ["More-documented options", null, absent],
   ] : [
-    ["BSI AMR Certified", s.counts.bsi_certified, "linked to a certified site"],
-    ["Company Disclosed", s.counts.company_disclosed, "parent company reports"],
-    ["Undisclosed", undisclosed, "no public disclosure found, and not in our reviewed BSI set"],
-    ["Hotspot-linked", s.hotspot, `a linked site is in a hotspot region${s.hotspotPossible > 0 ? `. Possible for ${number(s.hotspotPossible)} more matched by name` : ""}`],
-    ["More-documented AB-rated option", s.withAlternative, "same drug, form, strength, route and code"],
+    ["BSI AMR Certified", s.counts.bsi_certified, "linked to a certified site", "certified"],
+    ["Company Disclosed", s.counts.company_disclosed, "parent company reports", "disclosed"],
+    ["Undisclosed", undisclosed, "no public disclosure found, and not in our reviewed BSI set", "undisclosed"],
+    ["EPA / regulatory flag", epaFlagged, "a linked site has a US EPA flag or an Indian regulator’s order", "flagged"],
+    ["Hotspot-linked", s.hotspot, `a linked site is in a hotspot region${s.hotspotPossible > 0 ? `. Possible for ${number(s.hotspotPossible)} more matched by name` : ""}`, "hotspot"],
+    ["More-documented AB-rated option", s.withAlternative, "same drug, form, strength, route and code", "option"],
   ];
   return (
-    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-line bg-line md:grid-cols-5">
-      {items.map(([label, n, note], i) => (
-        <div key={label} className={`flex flex-col bg-surface p-4 ${i === 4 ? "col-span-2 md:col-span-1" : ""}`}>
+    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-line bg-line md:grid-cols-3">
+      {items.map(([label, n, note, metric], i) => (
+        <div key={label} className={`flex flex-col bg-surface p-4 ${items.length % 2 === 1 && i === items.length - 1 ? "col-span-2 md:col-span-1" : ""}`}>
           <dt className="text-sm font-medium">{label}</dt>
-          <dd className={n === null ? "mt-1 text-xl font-semibold text-ink-2" : "mt-1 text-3xl font-semibold tracking-tight"}>{n === null ? "Not checked" : percent(n, s.matched)}</dd>
+          <dd className={n === null ? "mt-1 text-xl font-semibold text-ink-2" : "mt-1"}>
+            {n === null ? "Not checked" : (
+              <>
+                <span className="text-3xl font-semibold tracking-tight">{percent(n, s.matched)}</span> <span className="text-sm">of matched lines</span>
+              </>
+            )}
+          </dd>
+          {n !== null && volume && volumeOf && metric && (
+            <dd className="text-sm">
+              <span className="font-semibold">{percent(volumeOf[metric], volume.total)}</span> of {VOLUME_LABEL[volume.basis]}
+            </dd>
+          )}
           <dd className="mt-1 text-[13px] text-ink-2">
-            {n !== null && `${number(n)} of ${plural(s.matched, "line")}, `}
+            {n !== null && `${number(n)} of ${number(s.matched)}${s.unmatched > 0 ? ` matched (${percent(n, s.total)} of all ${number(s.total)} uploaded)` : ` ${s.matched === 1 ? "line" : "lines"}`}, `}
             {note}
           </dd>
         </div>
       ))}
     </dl>
+  );
+}
+
+/** Lines with no option, split by why. A comparison that found nothing is not the same as no comparison. */
+export function NoOptionNote({ s }: { s: AuditSummary }) {
+  if (s.preserveSupply === 0) return null;
+  return (
+    <ul className="space-y-1.5">
+      {s.noBetterOption > 0 && (
+        <li>
+          <span className="font-medium text-ink">Comparable, no more-documented option: {plural(s.noBetterOption, "line")}.</span> We compared AB-rated equivalents and found none better documented.
+        </li>
+      )}
+      {s.notComparable > 0 && (
+        <li>
+          <span className="font-medium text-ink">Not comparable (missing TE / unlinked): {plural(s.notComparable, "line")}.</span> The FDA record gives no equivalence rating, or one outside the AB group we compare, so we make no claim.
+        </li>
+      )}
+      <li>{PRESERVE_SUPPLY}.</li>
+    </ul>
+  );
+}
+
+export const COMPANIES_WARNING = "Company disclosure summaries could not be loaded — letters omit corporate reporting context";
+
+/** The letters still read well without the company file, so nothing in them would show that it is missing. */
+export function CompaniesWarning({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  if (!failed) return null;
+  return (
+    <div role="alert" className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-card border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+      <p className="max-w-[70ch]">
+        <strong className="font-semibold">{COMPANIES_WARNING}.</strong> Check your connection and load them before you send a letter.
+      </p>
+      <button type="button" className="btn" onClick={onRetry}>
+        <RotateCw className="size-4" aria-hidden="true" /> Try again
+      </button>
+    </div>
+  );
+}
+
+const PARTS = [
+  { id: "audit-results", label: "Results" },
+  { id: "audit-letters", label: "Letters" },
+  { id: "audit-register", label: "Register" },
+] as const;
+
+/** On a phone the three parts are many screens apart. This stays under the header and jumps between them. */
+function MobileSwitcher() {
+  const [current, setCurrent] = useState<string>(PARTS[0].id);
+  useEffect(() => {
+    const read = () => {
+      const passed = PARTS.filter(({ id }) => (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) < window.innerHeight / 2);
+      setCurrent(passed.at(-1)?.id ?? PARTS[0].id);
+    };
+    read();
+    window.addEventListener("scroll", read, { passive: true });
+    return () => window.removeEventListener("scroll", read);
+  }, []);
+  const go = (id: string) => {
+    const el = document.getElementById(id);
+    if (el instanceof HTMLDetailsElement) el.open = true;
+    // The register draws its content once open, and until then the page may be too short to scroll to it.
+    requestAnimationFrame(() => requestAnimationFrame(() => el?.scrollIntoView({ block: "start" })));
+  };
+  return (
+    <nav aria-label="Audit sections" className="sticky top-[89px] z-20 -mx-4 mt-6 border-y border-line bg-surface px-4 py-1.5 md:hidden">
+      <div className="grid grid-cols-3 gap-1">
+        {PARTS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            aria-current={current === id || undefined}
+            onClick={() => go(id)}
+            className="min-h-10 rounded-md text-sm font-medium text-ink-2 aria-[current=true]:bg-ink aria-[current=true]:text-white"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </nav>
   );
 }
 
@@ -87,6 +194,7 @@ const AuditLine = memo(function AuditLine({ row, factories, spl, asOf, onOpen }:
     const record = factories?.[f.fei];
     return isFlagged(f) && record?.epa_echo ? [{ site: f, record, echo: record.epa_echo }] : [];
   });
+  const orderSites = (d?.factories ?? []).filter((f) => hasOrders(factories?.[f.fei]) || factories?.[f.fei]?.wastewater_destination);
   return (
     <li>
       <button
@@ -105,6 +213,11 @@ const AuditLine = memo(function AuditLine({ row, factories, spl, asOf, onOpen }:
             {row.badUnits !== undefined && `, quantity “${row.badUnits}” ignored (not a positive whole number)`}
           </span>
           {row.ndc && (d || row.name) && <span className="block font-mono text-[13px] text-ink-2">{row.ndc}</span>}
+          {row.ndcNormalizedNote && d && (
+            <span className="block text-[13px] text-ink-2">
+              {row.ndcNormalizedNote}. Read as <span className="font-mono">{d.ndc}</span>
+            </span>
+          )}
         </span>
         <span className="min-w-0 text-sm">
           {d ? (
@@ -159,6 +272,15 @@ const AuditLine = memo(function AuditLine({ row, factories, spl, asOf, onOpen }:
                     flagged
                     checked={record.evidence.find((e) => e.source_url === echo.source_url)?.retrieved_at}
                   />
+                </div>
+              ))}
+              {orderSites.map((s) => (
+                <div key={s.fei} className="card p-4">
+                  <RegulatoryOrders factory={factories![s.fei]} title={`Indian regulator’s orders: ${siteName(s)}`} />
+                  {!hasOrders(factories![s.fei]) && <p className="text-sm font-semibold">{siteName(s)}</p>}
+                  <dl className="mt-2">
+                    <WastewaterDestination factory={factories![s.fei]} />
+                  </dl>
                 </div>
               ))}
               {row.alternatives.length > 0 ? (
@@ -254,9 +376,12 @@ export function Auditor() {
   const fileRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLHeadingElement>(null);
 
-  const rows = useMemo(() => (input && drugs ? auditFormulary(input.lines, indexesFor(drugs)) : null), [input, drugs]);
+  const read = useMemo(() => (input && drugs ? readFormulary(input.text, indexesFor(drugs), input.columns) : null), [input, drugs]);
+  const rows = useMemo(() => (read && drugs ? auditFormulary(read.lines, indexesFor(drugs, factoryMap)) : null), [read, drugs, factoryMap]);
   const summary = useMemo(() => (rows ? summarise(rows) : null), [rows]);
-  const epaFlagged = useMemo(() => (rows ?? []).filter((r) => r.tier !== null && r.candidates.every(hasEpaFlag)).length, [rows]);
+  const epaFlagged = useMemo(() => (rows ?? []).filter((r) => hasRegulatoryFlag(r, factoryMap)).length, [rows, factoryMap]);
+  const volume = useMemo(() => (rows ? formularyVolume(rows) : null), [rows]);
+  const volumeOf = useMemo(() => (rows && volume ? metricVolume(rows, volume, factoryMap) : null), [rows, volume, factoryMap]);
   const fdaOnly = isFdaOnly(meta?.build_mode);
   const labels = useDataset("spl_evidence", rows !== null);
   const spl = dataOf(labels.state);
@@ -294,20 +419,20 @@ export function Auditor() {
   }, []);
 
   function run(content: string, from: string) {
-    let lines: FormularyLine[];
+    let count: number;
     try {
-      lines = parseFormulary(content);
+      count = readFormulary(content).lines.length;
     } catch (e) {
       if (!(e instanceof CsvError)) throw e;
       setInput(null); // results from an earlier list must not sit under this error
       return setProblem(`${e.message} Nothing was audited, so no line is skipped by mistake.`);
     }
-    if (lines.length === 0) return setProblem("That list has no rows with an NDC or drug name. Add at least one and run it again.");
-    if (lines.length > MAX_LINES) return setProblem(`That list has ${number(lines.length)} rows. Split it into files of ${number(MAX_LINES)} or fewer.`);
+    if (count === 0) return setProblem("That list has no rows with an NDC or drug name. Add at least one and run it again.");
+    if (count > MAX_LINES) return setProblem(`That list has ${number(count)} rows. Split it into files of ${number(MAX_LINES)} or fewer.`);
     setProblem(null);
     setTier("all");
     setLimit(PAGE);
-    setInput({ lines, from });
+    setInput({ text: content, from, count, columns: null });
     requestAnimationFrame(() => {
       resultsRef.current?.focus({ preventScroll: true });
       resultsRef.current?.scrollIntoView({ block: "start" });
@@ -336,7 +461,7 @@ export function Auditor() {
       setText(content);
       run(content, "the sample hospital formulary");
     } catch {
-      setProblem("Could not load the sample formulary. Run the data pipeline, then try again.");
+      setProblem("Could not load the sample formulary. Check your connection and try again.");
     } finally {
       setBusy(false);
     }
@@ -381,7 +506,7 @@ export function Auditor() {
         </div>
         <p id="list-help" className="mt-2 text-[13px] text-ink-2">
           CSV columns: <code className="font-mono">ndc</code>, <code className="font-mono">drug_name</code>,{" "}
-          <code className="font-mono">annual_units</code>. Any order. NDCs identify the factory; a name alone cannot.
+          <code className="font-mono">annual_units</code>. Any order, and other headings work too. NDCs identify the factory; a name alone cannot.
         </p>
         {problem && (
           <p role="alert" className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900">
@@ -420,16 +545,17 @@ export function Auditor() {
       )}
       {input && index.state.status === "loading" && (
         <p role="status" className="mt-6 text-ink-2">
-          Loading the drug index to check {plural(input.lines.length, "line")}…
+          Loading the drug index to check {plural(input.count, "line")}…
         </p>
       )}
 
-      {rows && summary && input && (
+      {rows && summary && input && read && (
         <>
-          <section className="mt-10">
+          <MobileSwitcher />
+          <section id="audit-results" className="mt-10 scroll-mt-10 md:scroll-mt-4">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <h2 ref={resultsRef} tabIndex={-1} className="scroll-mt-28 text-2xl font-semibold outline-none">
+                <h2 ref={resultsRef} tabIndex={-1} className="scroll-mt-10 text-2xl md:scroll-mt-4 font-semibold outline-none">
                   Audit results
                 </h2>
                 <p className="mt-1 text-ink-2">
@@ -456,6 +582,16 @@ export function Auditor() {
               </div>
             </div>
 
+            <ColumnMapping
+              layout={read.layout}
+              inDoubt={columnsInDoubt(read.layout, summary.matched, summary.total)}
+              matched={summary.matched}
+              total={summary.total}
+              chosen={input.columns !== null}
+              onChange={(columns) => setInput({ ...input, columns })}
+              onReset={() => setInput({ ...input, columns: null })}
+            />
+
             {factories.state.status === "error" && (
               <div className="mt-5">
                 <LoadError
@@ -470,25 +606,25 @@ export function Auditor() {
               <div className="card mt-5 p-5">
                 <p className="font-medium">None of these lines matched the index.</p>
                 <p className="mt-1 max-w-[65ch] text-sm text-ink-2">
-                  Check that NDCs kept their leading zeros, which spreadsheets often drop. The index covers antibiotics and
-                  a set of common generics.
+                  Check the column mapping above, if your file has more than one column. The index covers antibiotics and a set of
+                  common generics, so a valid NDC can still be missing.
                 </p>
               </div>
             ) : (
               <>
                 <div className="mt-5">
-                  <Metrics s={summary} epaFlagged={epaFlagged} buildMode={meta?.build_mode} />
+                  <Metrics s={summary} epaFlagged={epaFlagged} buildMode={meta?.build_mode} volume={volume} volumeOf={volumeOf} />
                 </div>
                 <div className="mt-4 max-w-[80ch] space-y-1.5 text-sm text-ink-2">
                   <p>{fdaOnly ? OPTIONS_NOT_COMPARED : DOCUMENTATION_NOTE}</p>
-                  {summary.preserveSupply > 0 && !fdaOnly && (
+                  {volume && (
                     <p>
-                      <span className="font-medium text-ink">
-                        {plural(summary.preserveSupply, "line")} {summary.preserveSupply === 1 ? "has" : "have"} no more-documented option.
-                      </span>{" "}
-                      {PRESERVE_SUPPLY}.
+                      {volume.basis === "units"
+                        ? `Formulary volume is the annual units in your list, ${number(volume.total)} in all${volume.lines < summary.matched ? `. ${plural(summary.matched - volume.lines, "matched line")} without a quantity ${summary.matched - volume.lines === 1 ? "is" : "are"} left out of it` : ""}.`
+                        : `Your list gives no quantities, so volume here is 2025 US Medicaid outpatient prescriptions for the ${plural(volume.lines, "line")} that have them. It shows national use, not yours.`}
                     </p>
                   )}
+                  {!fdaOnly && <NoOptionNote s={summary} />}
                   {summary.mixedEvidence > 0 && (
                     <p>
                       <span className="font-medium text-ink">
@@ -503,7 +639,14 @@ export function Auditor() {
                   <Term id="bsi-set">reviewed BSI set</Term>.
                 </p>
                 <div className="mt-6">
+                  <p className="mb-2 text-sm font-medium">Each matched line once, by its headline tier (% of matched lines)</p>
                   <TierBar counts={summary.counts} label="Formulary lines by accountability tier" />
+                  {!fdaOnly && summary.counts.undisclosed > 0 && summary.counts.hotspot_undisclosed > 0 && (
+                    <p className="mt-2 text-[13px] text-ink-2">
+                      The Undisclosed figure above adds two of these tiers: {number(summary.counts.undisclosed)} undisclosed and {number(summary.counts.hotspot_undisclosed)} undisclosed in a
+                      hotspot region.
+                    </p>
+                  )}
                 </div>
               </>
             )}
@@ -552,8 +695,9 @@ export function Auditor() {
               <LoadError what="the build details, which say what was searched, so no report, brief or supplier letter can be written" message={metaData.state.message} onRetry={metaData.retry} />
             </div>
           )}
+          <CompaniesWarning failed={companyData.state.status === "error"} onRetry={companyData.retry} />
           {lettersReady ? (
-            <LetterPanel suppliers={suppliers} asOf={asOf} buildMode={meta.build_mode} />
+            <LetterPanel suppliers={suppliers} asOf={asOf} buildMode={meta.build_mode} basis={volume?.basis ?? null} />
           ) : (
             factories.state.status !== "error" && metaData.state.status !== "error" && (
               <p role="status" className="mt-14 text-ink-2">

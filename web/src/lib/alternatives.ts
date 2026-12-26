@@ -1,7 +1,7 @@
 import { isFdaOnly, type Mode } from "./buildMode";
 import { plural } from "./format";
 import { isDocumented, tierRank } from "./tiers";
-import type { Drug, Tier } from "./types";
+import type { Drug, FactoryMap, Tier } from "./types";
 
 export interface Alternative {
   drug: Drug;
@@ -9,7 +9,11 @@ export interface Alternative {
   allSites: boolean;
 }
 
-export type EquivalenceIndex = Map<string, Drug[]>;
+export interface EquivalenceIndex {
+  groups: Map<string, Drug[]>;
+  /** Sites with a tribunal or pollution board order. Null until the factory records load, which hold them. */
+  ordered: ReadonlySet<string> | null;
+}
 
 const squash = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -27,14 +31,20 @@ export function normaliseStrength(strength: string): string {
  * The generic name includes the salt or ester, so cefuroxime axetil never meets
  * cefuroxime sodium. Older builds never recorded a route, so there it is undefined
  * on every record and compares equal. A recorded route never matches a missing one.
+ *
+ * The Orange Book group decides wherever the build records one. Null there means
+ * the Orange Book gives no group, which is not a reason to guess from the names.
  */
 export function equivalenceKey(d: Drug): string | null {
+  if (d.ob_group_id !== undefined) return d.ob_group_id ? `ob|${d.ob_group_id}` : null;
   if (!d.generic_name || !d.dosage_form || !d.strength || d.route === null) return null;
   return [squash(d.generic_name), squash(d.dosage_form), normaliseStrength(d.strength), squash(d.route ?? "")].join("|");
 }
 
-export function buildEquivalenceIndex(drugs: Drug[]): EquivalenceIndex {
-  const index: EquivalenceIndex = new Map();
+export const hasOrders = (f: { regulatory_orders?: unknown[] | null } | null | undefined): boolean => (f?.regulatory_orders?.length ?? 0) > 0;
+
+export function buildEquivalenceIndex(drugs: Drug[], factories: FactoryMap | null = null): EquivalenceIndex {
+  const index = new Map<string, Drug[]>();
   for (const d of drugs) {
     const k = equivalenceKey(d);
     if (!k) continue;
@@ -42,7 +52,7 @@ export function buildEquivalenceIndex(drugs: Drug[]): EquivalenceIndex {
     if (group) group.push(d);
     else index.set(k, [d]);
   }
-  return index;
+  return { groups: index, ordered: factories && new Set(Object.values(factories).filter(hasOrders).map((f) => f.fei)) };
 }
 
 /** A blank code is unknown, never a wildcard: it can hide a different reference group. */
@@ -63,7 +73,8 @@ export function teCompatible(a: Drug, b: Drug): boolean {
 /**
  * True when every linked site is documented and beats the given tier. One silent,
  * flagged or hotspot-linked site is enough to fail: the label does not say which
- * site made a bottle.
+ * site made a bottle. An order from an Indian tribunal or pollution board counts
+ * too, but it is kept with the site, so findAlternatives checks it.
  */
 function everySiteBeats(d: Drug, tier: Tier): boolean {
   return (
@@ -81,9 +92,15 @@ function everySiteBeats(d: Drug, tier: Tier): boolean {
 export function findAlternatives(drug: Drug, index: EquivalenceIndex): Alternative[] {
   const k = equivalenceKey(drug);
   if (!k) return [];
+  // Until the factory records say which sites have an order against them, the pipeline's own list, which knows, sets the limit.
+  const allowed = index.ordered || !drug.more_documented_alternatives ? null : new Set(drug.more_documented_alternatives);
 
-  return (index.get(k) ?? [])
-    .filter((d) => d.ndc !== drug.ndc && teCompatible(drug, d) && everySiteBeats(d, drug.best_tier))
+  return (index.groups.get(k) ?? [])
+    .filter(
+      (d) =>
+        d.ndc !== drug.ndc && teCompatible(drug, d) && everySiteBeats(d, drug.best_tier) &&
+        !d.factories.some((f) => index.ordered?.has(f.fei)) && (!allowed || allowed.has(d.ndc)),
+    )
     .map((d) => ({
       drug: d,
       allSites: d.factories.every((f) => f.tier === d.best_tier),
@@ -99,6 +116,7 @@ export function findAlternatives(drug: Drug, index: EquivalenceIndex): Alternati
 /** Why findAlternatives came back empty, in words for the reader. */
 export function noAlternativeReason(d: Drug): string {
   if (d.route === null) return "We cannot compare this product because its route of administration is missing from the FDA record.";
+  if (d.ob_group_id === null) return "We cannot compare this product because the FDA Orange Book gives it no equivalence group.";
   if (!equivalenceKey(d)) return "We cannot compare this product because its strength or form is missing from the FDA record.";
   if (d.orange_book_discontinued) return "We do not compare this product because the FDA Orange Book lists it as discontinued.";
   if (!code(d)) return "We cannot compare this product because we found no FDA equivalence rating for it.";
@@ -156,7 +174,7 @@ export function supplyStatus(drug: Drug, index: EquivalenceIndex): SupplyStatus 
   if (findAlternatives(drug, index).length > 0) return "has_option";
   const k = equivalenceKey(drug);
   if (!k || !comparableCode(drug)) return "not_comparable";
-  const others = (index.get(k) ?? []).some((d) => d.labeler !== drug.labeler && teCompatible(drug, d));
+  const others = (index.groups.get(k) ?? []).some((d) => d.labeler !== drug.labeler && teCompatible(drug, d));
   return others ? "no_documented_option" : "only_product";
 }
 
@@ -173,6 +191,9 @@ export function supplyReason(drug: Drug, status: SupplyStatus, mode?: Mode): str
   if (status === "no_documented_option" && isFdaOnly(mode)) return OPTIONS_NOT_COMPARED;
   if (status === "certified_site") {
     return "This product already links to a BSI certified site, the highest documented tier, so no option can rank above it. A certificate covers only the products and stages it lists.";
+  }
+  if (status === "only_product" && drug.orange_book_other_applications) {
+    return `This index holds no equivalent from another labeler, but the FDA Orange Book lists ${plural(drug.orange_book_other_applications, "other marketed application")} in the same group. Check them before you treat this as a sole source.`;
   }
   if (status === "only_product") {
     return "This index holds no equivalent from another labeler. That can mean a sole-source or scarce product, so check current supply before any change.";

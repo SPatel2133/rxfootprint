@@ -9,8 +9,10 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 
 if __package__:
+    from . import label_prose
     from . import sources as src
 else:
+    import label_prose
     import sources as src
 
 NS = {"": "urn:hl7-org:v3"}
@@ -80,19 +82,23 @@ LOT_NOTE = (
 )
 
 
-def prioritized(products, links, flagged, bsi, sample):
+def prioritized(products, links, flagged, bsi, sample, volume=None):
+    """Label order when time is short: regression checks, linked products, then unlinked by Medicaid volume."""
+    volume = volume or {}
     required = REGRESSION | set(sample)
     ids = dict.fromkeys(sorted({sid for n in required for sid in products[n]["_sets"]}))
     if missing := sorted(n for n in required if not products[n]["_sets"]):
         raise ValueError(f"Missing required DailyMed SETIDs for {missing}")
 
     def priority(ndc):
-        sites = links[ndc]
+        sites = links.get(ndc, {})
         return (
+            not sites,
             not bsi.intersection(sites),
             not flagged.intersection(sites),
             not any(r["api_mfr"] == "TRUE" for r in sites.values()),
             -len(sites),
+            -volume.get(ndc, (0, 0))[0],
             ndc,
         )
 
@@ -251,6 +257,7 @@ def product_identity(wrapper, product):
 def parse_label(raw, duns_index, info, unknown=None):
     root = ET.fromstring(raw)
     by_ndc = declarations(root, duns_index, info["set_id"], unknown)
+    prose = label_prose.maker(root)
     for wrapper in root.findall(".//subject/manufacturedProduct", NS):
         for product in wrapper.findall("manufacturedProduct", NS):
             for ndc in sorted(codes(product, "code")):
@@ -262,6 +269,7 @@ def parse_label(raw, duns_index, info, unknown=None):
                         identity=product_identity(wrapper, product),
                         sources=sorted(codes(product, "asEquivalentEntity/definingMaterialKind/code")),
                         declarations=by_ndc[ndc],
+                        prose=prose,
                     ),
                 )
 
@@ -284,19 +292,15 @@ def evidence(ndc, labels, all_labels, application=None):
     # SETIDs are independent, even when version numbers look consecutive.
     first = labels[0]
     detail = {k: first[k] for k in ("retrieved_at", "source_url", "effective_date", "spl_version")}
-    direct = [
-        d
-        for label in labels
-        if not application or label["identity"]["application"] == application
-        for d in label["declarations"]
-    ]
+    own = [l for l in labels if not application or l["identity"]["application"] == application]
+    direct = [d for label in own for d in label["declarations"]]
     detail.update(
         ndc=ndc,
         set_ids=[label["set_id"] for label in labels],
         direct_declarations=direct,
         label_sets=[
             dict(
-                {k: v for k, v in label.items() if k not in {"identity", "sources"}},
+                {k: v for k, v in label.items() if k not in {"identity", "sources", "prose"}},
                 application=label["identity"]["application"],
             )
             for label in labels
@@ -306,6 +310,8 @@ def evidence(ndc, labels, all_labels, application=None):
         source_discrepancy_note=None,
         source_declarations=[],
         lot_genealogy_note=LOT_NOTE,
+        # What the label's text says. Never an establishment link, and never read by the tier rules.
+        label_prose_maker=label_prose.agreed([label.get("prose") for label in own]),
     )
     if len(labels) > 1:
         detail.update(
@@ -361,13 +367,18 @@ def established(detail):
     )
 
 
+def names_maker(declared, stage):
+    """The label names an establishment for this stage, whether or not its DUNS resolves to one FEI."""
+    return any(d["firm_name"] and stage & set(d["operation_codes"]) for d in declared)
+
+
 def identity(detail, stage):
-    if operations(established(detail)) & stage:
+    if names_maker(established(detail), stage):
         return "documented"
     if (
         detail
         and detail["source_traversal_status"] == "form_discrepancy"
-        and operations(detail["source_declarations"]) & stage
+        and names_maker(detail["source_declarations"], stage)
     ):
         return "partially_documented"
     return "unresolved"
@@ -407,7 +418,7 @@ def operation_counts(records):
     return {OPERATIONS[c]: found[c] for c in OPERATIONS if found[c]}
 
 
-def collect(products, links, factories, sample, refresh=False, seconds=240):
+def collect(products, links, factories, sample, refresh=False, seconds=240, volume=None):
     # FDA-only builds have no historical links or curated sample to rank by.
     ids = (
         sorted({s for d in products.values() for s in d["_sets"]})
@@ -418,6 +429,7 @@ def collect(products, links, factories, sample, refresh=False, seconds=240):
             {k for k, f in factories.items() if f["epa_violation_flag"]},
             {k for k, f in factories.items() if f["bsi_amr"]},
             sample,
+            volume,
         )
     )
     deadline = time.monotonic() + seconds
@@ -487,6 +499,7 @@ def collect(products, links, factories, sample, refresh=False, seconds=240):
         ),
         "source_linked_ndcs": sum(status(d) == "source_linked" for d in records.values()),
         "repack_only_ndcs": sum(status(d) == "repack_only" for d in records.values()),
+        "label_prose_maker_ndcs": sum(bool(d["label_prose_maker"]) for d in records.values()),
         "source_url": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm",
         "retrieved_at": max((i["retrieved_at"] for i in manifest.values()), default=None),
     }

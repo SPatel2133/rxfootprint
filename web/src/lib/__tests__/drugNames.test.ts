@@ -88,7 +88,9 @@ describe("strengths in drug names", () => {
   it("reads a powder's fill weight as packaging, but a cream's base as concentration", () => {
     expect(find("ampicillin 1 g")).toEqual(["amp-1"]);
     expect(find("ampicillin-sulbactam 2-1 g")).toEqual(["amp-sulb"]);
-    expect(find("ampicillin-sulbactam 3 g")).toEqual([]);
+    // Orders give the sum of both parts. The label of this vial says "3 g" too. The inhibitor alone is never the strength.
+    expect(find("ampicillin-sulbactam 3 g")).toEqual(["amp-sulb"]);
+    expect(find("ampicillin-sulbactam 1 g")).toEqual([]);
   });
 
   it("reads FDA's bracketed units back", () => {

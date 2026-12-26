@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { parseCsv } from "../csv";
 import { validateDataset, type DatasetName } from "../datasets";
 import { auditFormulary, parseFormulary } from "../formulary";
 import { indexesFor } from "../indexes";
 import {
-  defaultRecipient, defaultRecipientMode, disclosureLetter, FDA_ONLY_NOTICE, letterOpenings, openQuestionSuppliers, REPLY_ITEMS, undisclosedSuppliers,
+  defaultRecipient, defaultRecipientMode, disclosureLetter, FDA_ONLY_NOTICE, letterOpenings, openQuestionSuppliers, productScheduleCsv, REPLY_ITEMS, technicalAnnex, undisclosedSuppliers,
   type LetterOpening, type RecipientMode, type Supplier,
 } from "../letter";
 import type { Company, Drug, Factory, FactoryMap, Pnec, SplEvidence, SplMap } from "../types";
@@ -83,6 +84,7 @@ describe("supplier names", () => {
 
 describe("disclosureLetter", () => {
   const letter = disclosureLetter(suppliers("1111-1111")[0]!, pnec, options);
+  const annex = technicalAnnex(suppliers("1111-1111")[0]!, pnec, options);
 
   it("names the maker, buyer, product, site and dates", () => {
     for (const s of ["To: Acme Labs Limited", "City Hospital", "NDC 1111-1111", "Hyderabad, India (FEI 1)", "Dec 25, 2026", "Jan 24, 2027"]) {
@@ -91,13 +93,15 @@ describe("disclosureLetter", () => {
   });
 
   it("lists WHO and AMRIA targets, and where they differ, only for antibiotics on the list", () => {
-    expect(letter).toContain("WHO 2024: PNECres 23 ng/L; PNECeco 450 ng/L");
-    expect(letter).toContain("AMRIA 2026: PNEC-MIC 60 ng/L; PNEC-ENV 450 ng/L");
-    expect(letter).toContain("Frameworks differ on resistance: WHO 23 ng/L, AMRIA 60 ng/L.");
-    expect(letter).not.toContain("Amoxicillin");
+    expect(letter).toContain("Ciprofloxacin: WHO PNECres 23 ng/L, PNECeco 450 ng/L; AMRIA PNEC-MIC 60 ng/L, PNEC-ENV 450 ng/L");
+    expect(annex).toContain("WHO 2024: PNECres 23 ng/L; PNECeco 450 ng/L");
+    expect(annex).toContain("AMRIA 2026: PNEC-MIC 60 ng/L; PNEC-ENV 450 ng/L");
+    expect(annex).toContain("Frameworks differ on resistance: WHO 23 ng/L, AMRIA 60 ng/L.");
+    for (const text of [letter, annex]) expect(text).not.toContain("Amoxicillin");
   });
 
-  it("asks for each WHO evidence item with the thresholds WHO actually sets", () => {
+  it("asks for each item in the letter, and gives the thresholds WHO actually sets in the annex", () => {
+    for (const s of ["Manufacturing locations", "Certification (Nordic criterion A)", "Measurement (Nordic criterion B)", "Treatment and waste (Nordic criteria C and D)", "Permits and compliance", "technical annex, available on request"]) expect(letter).toContain(s);
     for (const s of [
       "API synthesis or fermentation, (b) active intermediates, (c) finished-dose manufacture and (d) primary packaging",
       "alternate suppliers",
@@ -113,7 +117,7 @@ describe("disclosureLetter", () => {
       "WHO Table 3",
       "corrective and preventive action plan",
     ]) {
-      expect(letter).toContain(s);
+      expect(annex).toContain(s);
     }
   });
 
@@ -129,7 +133,7 @@ describe("disclosureLetter", () => {
   it("asks only about the gaps on this supplier's lines", () => {
     const s = suppliers("1111-1111")[0]!;
     expect(s.items[0]!.gaps.map((g) => g.key)).toEqual(["api_identity", "fdf_identity", "certificate_scope", "company_reporting", "regulatory_record"]);
-    expect(letter).toContain("API synthesis site: unresolved");
+    expect(letter).toContain("Unresolved: API synthesis site, Finished-dose (FDF) site, Product and stage certification, Company wastewater reporting, Facility regulatory record");
     const only = (key: string) => ({ ...s, items: s.items.map((i) => ({ ...i, gaps: i.gaps.filter((g) => g.key === key) })) });
     const text = body(disclosureLetter(only("certificate_scope"), pnec, options));
     expect(text).toContain("1. Certification");
@@ -146,9 +150,10 @@ describe("disclosureLetter", () => {
   });
 
   it("cites MQAS and WHO without claiming MQAS sets effluent criteria", () => {
-    expect(letter).toContain("Technical Report Series No. 986, Annex 3");
-    expect(letter).toContain("Guidance on wastewater and solid waste management");
-    expect(letter).toContain("does not set effluent criteria itself");
+    expect(annex).toContain("Technical Report Series No. 986, Annex 3");
+    expect(annex).toContain("Guidance on wastewater and solid waste management");
+    expect(annex).toContain("does not set effluent criteria itself");
+    expect(letter).not.toContain("MQAS");
   });
 
   it("treats hotspot evidence as regional and accuses no one", () => {
@@ -267,7 +272,8 @@ describe("open-question suppliers", () => {
 
   it("never tells a company that discloses that we found nothing", () => {
     for (const d of [sandoz, teva, aurobindo]) for (const [mode] of MODES) expect(write(only(d), mode)).not.toMatch(/found no .*(certification|disclosure)/i);
-    expect(write(only(aurobindo))).toContain("Our summary of it: Public own-site results.");
+    expect(write(only(aurobindo))).toContain("Some results are published. Others reached the AMR Benchmark in confidence");
+    expect(write(only(aurobindo))).not.toContain("Public own-site results.");
     // Even when the company list did not load.
     const bare = { ...only(aurobindo), company: null };
     expect(letterOpenings(bare)).toEqual(["company_disclosed"]);
@@ -311,7 +317,7 @@ describe("open-question suppliers", () => {
         expect(letter).not.toMatch(absent);
         expect(letter.split(FDA_ONLY_NOTICE)).toHaveLength(2);
         expect(letter).toContain("Clindamycin: state the target you use and its source.");
-        expect(letter).toContain("Product and stage certification: not checked, source not in this build");
+        expect(letter).toContain("Not checked, source not in this build: Product and stage certification, Company wastewater reporting");
         // It still asks for what the build could not check.
         expect(letter).toMatch(/\d\. Certification \(Nordic criterion A/);
         expect(letter).not.toContain("target listed above");
@@ -329,7 +335,7 @@ describe("open-question suppliers", () => {
   });
 
   it("dates AMRIA's PNEC table by its revision, not only by its file name", () => {
-    const letter = write(only(silent));
+    const letter = technicalAnnex(only(silent), pnec, options);
     expect(letter).toContain("PNEC Table 1. June 2026 revision (February 2026 file).");
     expect(letter).toContain("AMR Industry Alliance, June 2026 revision [5]");
     expect(letter).not.toMatch(/Alliance, February 2026|PNEC Table 1\. February 2026/);
@@ -385,8 +391,47 @@ describe("open-question suppliers", () => {
     const letter = body(write(openQuestionSuppliers(rows, { factories: {}, spl: labels }, "2026-12-25")[0]!, "contract_supplier"));
     expect(letter.match(/NDC 2222-3333/g)).toHaveLength(1);
     expect(letter.match(/Site on record/g)).toHaveLength(2);
-    expect(letter).toContain("Twin Labs (FEI 1): MANUFACTURE, PACK");
-    expect(letter).toContain("Facility regulatory record: compliance flag (FEI 2)");
+    expect(letter).toContain("(FEI 1); the FDA label declares MANUFACTURE, PACK");
+    expect(letter).toContain("(FEI 2); role not specified");
+    expect(letter).toContain("Compliance flag: Facility regulatory record (FEI 2)");
+  });
+});
+
+describe("length and order", () => {
+  const maker = [site({ fei: "1", name: "Acme Labs", tier: "undisclosed" })];
+  const many = Array.from({ length: 40 }, (_, i) => drug({ ndc: `1111-${1000 + i}`, best_tier: "undisclosed", generic_name: `drug${String(i).padStart(2, "0")}`, factories: maker }));
+  const rows = (list: Drug[], units: (i: number) => number | string = () => "") =>
+    auditFormulary(parseFormulary(`ndc,annual_units\n${list.map((d, i) => `${d.ndc},${units(i)}`).join("\n")}`), indexesFor(list));
+  const first = (r: ReturnType<typeof rows>) => openQuestionSuppliers(r, { factories: null }, options.date)[0]!;
+
+  it("lists five products by volume, counts the rest and puts them all in the schedule", () => {
+    const s = first(rows(many, (i) => (i + 1) * 100));
+    const letter = disclosureLetter(s, [], options);
+    expect(letter).toContain("40 products at 1 site, all antibiotics.");
+    expect(letter).toContain("First 5 by volume and open evidence. The other 35 are in the attached product schedule");
+    expect([...letter.matchAll(/NDC (1111-\d+)/g)].map((m) => m[1])).toEqual(["1111-1039", "1111-1038", "1111-1037", "1111-1036", "1111-1035"]);
+    expect(letter).toContain("4,000 units a year");
+    expect(letter.length).toBeLessThan(5500);
+    const [head, ...lines] = parseCsv(productScheduleCsv(s, [], {}));
+    expect(lines).toHaveLength(40);
+    const cell = (row: string[], c: string) => row[head!.indexOf(c)];
+    expect([cell(lines[0]!, "priority"), cell(lines[0]!, "ndc"), cell(lines[0]!, "annual_units"), cell(lines[0]!, "api_identity")]).toEqual(["1", "1111-1039", "4000", "Unresolved"]);
+    expect(head!.filter((h) => h.startsWith("reply_"))).toHaveLength(REPLY_ITEMS.length);
+  });
+
+  it("adds up the units of repeated lines", () => {
+    const list = [many[0]!, many[0]!];
+    expect(first(rows(list, (i) => (i + 1) * 10)).items).toMatchObject([{ units: 30, volume: 30 }]);
+  });
+
+  it("puts the supplier with the most antibiotic volume at stake first, and works from Medicaid volume when a list has no units", () => {
+    const small = drug({ ndc: "2222-0001", best_tier: "undisclosed", medicaid_rx_2025: 10, factories: [site({ fei: "2", name: "Small Buy", tier: "undisclosed" })] });
+    const big = drug({ ndc: "3333-0001", best_tier: "undisclosed", medicaid_rx_2025: 9000, factories: [site({ fei: "3", name: "Zeta Bulk", tier: "undisclosed" })] });
+    const statin = drug({ ndc: "4444-0001", best_tier: "undisclosed", is_antibiotic: false, generic_name: "atorvastatin", factories: [site({ fei: "4", name: "Statin Co", tier: "undisclosed" })] });
+    const names = (r: ReturnType<typeof rows>) => openQuestionSuppliers(r, { factories: null }, options.date).map((s) => s.name);
+    expect(names(rows([small, statin, big], (i) => [5, 90000, 700][i]!))).toEqual(["Zeta Bulk", "Small Buy", "Statin Co"]);
+    expect(names(rows([small, big]))).toEqual(["Zeta Bulk", "Small Buy"]);
+    expect(disclosureLetter(first(rows([small, big])), [], options)).not.toContain("units a year");
   });
 });
 

@@ -53,9 +53,34 @@ export interface Meta {
   };
   benchmark_2026_context?: BenchmarkContext | null;
   spl_coverage?: SplCoverage | null;
+  medicaid_summary?: MedicaidSummary | null;
+  quality_metrics?: QualityMetrics | null;
   /** Reuse terms by source group. */
   data_licensing?: Record<string, string> | null;
   sources: Source[];
+}
+
+/** National CMS Medicaid outpatient volume behind the indexed antibiotics. Spend is before rebates. */
+export interface MedicaidSummary {
+  year: number;
+  source_url: string;
+  source_modified: string;
+  scope_note: string;
+  matched_antibiotic_ndcs: number;
+  total_antibiotic_rx: number;
+  total_antibiotic_spend_usd: number;
+  undisclosed_rx_share_pct: number;
+  undisclosed_spend_usd: number;
+  api_documented_rx_share_pct: number;
+}
+
+export interface QualityMetrics {
+  cross_source_site_agreement_pct: number;
+  cross_source_checked: number;
+  cross_source_agreed: number;
+  ob_false_only_product_count: number;
+  indian_orders_factories: number;
+  unlinked_fda_antibiotics: number;
 }
 
 /** How much of the index has a DailyMed label behind it. */
@@ -92,12 +117,13 @@ export interface FactoryLink {
   country: string;
   city: string | null;
   region: string | null;
-  api_mfr: boolean;
+  /** This and the two flags below are left out when false in newer builds. */
+  api_mfr?: boolean;
   linkage_method: string;
   tier: Tier;
-  bsi_certified: boolean;
-  epa_violation_flag: boolean;
-  hotspot_id: string | null;
+  bsi_certified?: boolean;
+  epa_violation_flag?: boolean;
+  hotspot_id?: string | null;
   /** What the product record says this site did. "unspecified" is never evidence of a role. */
   product_role_declaration?: "api_only_declared" | "unspecified";
   /** Older builds only. Current ones keep this once per site, in Factory.registered_operations. See operationsOf. */
@@ -119,6 +145,8 @@ export interface Drug {
   te_code: string | null;
   /** Sent only when true: every matching Orange Book entry is discontinued. */
   orange_book_discontinued?: boolean;
+  /** Marketed applications the Orange Book lists in this group beyond ours. Set only where this index holds no other labeler. */
+  orange_book_other_applications?: number;
   anda: string | null;
   factories: FactoryLink[];
   best_tier: Tier;
@@ -129,6 +157,16 @@ export interface Drug {
   evidence_summary?: EvidenceSummary;
   evidence_flags?: { has_company_disclosed?: boolean; has_conflicting_evidence?: boolean };
   spl_status?: SplStatus;
+  /** Canonical Orange Book group. Null means the Orange Book gives none. Missing means an older build. */
+  ob_group_id?: string | null;
+  /** "unlinked_fda_listed" is an active FDA listing that no source ties to a factory. */
+  site_link_status?: "linked" | "unlinked_fda_listed";
+  /** National CMS Medicaid outpatient prescriptions and spend for 2025. Spend is before rebates. */
+  medicaid_rx_2025?: number | null;
+  medicaid_spend_2025?: number | null;
+  brand_name?: string | null;
+  /** The pipeline's own list of options. Newer builds only. */
+  more_documented_alternatives?: string[];
   options_overlap?: { option_count: number; distinct_andas: number; distinct_factories: number; single_factory_concentration: boolean } | null;
 }
 
@@ -144,6 +182,14 @@ export interface SplDeclaration {
   operation_codes?: string[];
   referenced_product_code?: string | null;
   set_id?: string | null;
+}
+
+/** A maker named in the label's text. Never a verified link to a facility. */
+export interface LabelProseMaker {
+  text: string;
+  role: "manufactured_by" | "manufactured_for" | "distributed_by";
+  country_mentioned: string | null;
+  section: string;
 }
 
 /** One label file. A product can have several current ones, each for its own packages. */
@@ -173,6 +219,7 @@ export interface SplEvidence {
   source_traversal_status?: string | null;
   source_discrepancy_note?: string | null;
   source_declarations?: SplDeclaration[] | null;
+  label_prose_maker?: LabelProseMaker | null;
 }
 
 /** Keyed by product NDC. */
@@ -277,6 +324,29 @@ export interface BsiAmr extends CertificateDates {
   certificates?: BsiCertificate[];
 }
 
+/** An order from an Indian tribunal or pollution board, matched to a site by name and address. */
+export interface RegulatoryOrder {
+  case_id: string;
+  authority: string;
+  order_type: string;
+  order_date: string;
+  finding_summary: string;
+  status: string;
+  appeal_status: string;
+  penalty_inr_lakh: number | null;
+  match_basis: string;
+  source_url: string;
+  document_sha256: string;
+  last_checked: string;
+}
+
+export interface WastewaterDestination {
+  type: "shared_cetp" | "on_site" | "unknown";
+  facility_name: string | null;
+  region_id: string | null;
+  source_note: string;
+}
+
 export interface Factory {
   fei: string;
   name: string;
@@ -296,6 +366,8 @@ export interface Factory {
   epa_echo: EpaEcho | null;
   hotspot_id: string | null;
   who_pqp_count: number;
+  regulatory_orders?: RegulatoryOrder[] | null;
+  wastewater_destination?: WastewaterDestination | null;
   evidence: Evidence[];
 }
 

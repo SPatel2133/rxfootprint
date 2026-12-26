@@ -1,21 +1,22 @@
 "use client";
 
-import { ArrowRight, X } from "lucide-react";
+import { ArrowRight, ChevronDown, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DOCUMENTATION_NOTE, findAlternatives, OPTIONS_LABEL, OPTIONS_NOT_COMPARED, supplyStatus, type Alternative } from "@/lib/alternatives";
+import { DOCUMENTATION_NOTE, findAlternatives, hasOrders, OPTIONS_LABEL, OPTIONS_NOT_COMPARED, supplyStatus, type Alternative } from "@/lib/alternatives";
 import { isFdaOnly, type Mode } from "@/lib/buildMode";
 import { dataOf, useDataset } from "@/lib/data";
-import { certificatesOf, declaresApi, expiryAsOf, isFlagged, operationsOf } from "@/lib/evidence";
-import { date, number, place, plural, siteName, titleCase } from "@/lib/format";
+import { certificatesOf, evidenceMatrix, evidenceVerdict, expiryAsOf, isFlagged, operationsOf, siteRole, type SiteRole } from "@/lib/evidence";
+import { date, number, place, plural, siteName, titleCase, usd } from "@/lib/format";
 import { indexesFor } from "@/lib/indexes";
 import { companyCertificates } from "@/lib/leaderboard";
-import { splFor } from "@/lib/spl";
+import { apiDeclarations, declaredOnLabel, splFor } from "@/lib/spl";
 import { outsideBsiScope, tierInfo } from "@/lib/tiers";
 import type { Company, Drug, Factory, FactoryLink, FactoryMap, Source as DataSource } from "@/lib/types";
 import { CertificateScope, EvidenceMatrix, ExpiryNotice, MixedNotice, OverlapNote, PnecTargets, SupplySafeguard } from "./Evidence";
 import { EpaRecord } from "./EpaRecord";
-import { LabelDeclarations, LotNote } from "./LabelDeclarations";
+import { LabelDeclarations, LabelProse, LotNote } from "./LabelDeclarations";
+import { RegulatoryOrders, WastewaterDestination } from "./Orders";
 import { Term } from "./Term";
 import { CLINICAL_NOTE, Fact, LevelTag, LoadError, ScopeNote, Skeleton, Source, TierBadge } from "./ui";
 
@@ -30,13 +31,61 @@ const LINKAGE: Record<string, string> = {
   EPA_ADDRESS_MATCH: "Matched to an EPA facility record by address.",
 };
 
+/** What the record says this site did for this product. It reads the same declarations as the matrix above it. */
+export function RoleText({ role, labelState, labelRead = true, labelNamesOthers, apiKnown, fdaOnly }: {
+  role: SiteRole;
+  labelState: "loading" | "error" | "ready";
+  /** We hold the product's own label. */
+  labelRead?: boolean;
+  /** The label declares operations for this product, all at other facilities. */
+  labelNamesOthers: boolean;
+  /** Some record names who made the active ingredient. */
+  apiKnown: boolean;
+  fdaOnly: boolean;
+}) {
+  const history = `as declared in ${fdaOnly ? "DailyMed label data" : "historical FDA label data"}`;
+  if (role.operations.length > 0) {
+    const makes = [role.makesApi && "active ingredient (API) maker", role.makesFdf && "finished-dose manufacturer"].filter(Boolean).join(" and ");
+    return (
+      <>
+        <span className="font-medium first-letter:uppercase inline-block">{makes || "no manufacture declared here"}.</span>{" "}
+        {role.basis === "label" ? "The current FDA label declares" : "The label of the source product declares"} this FEI for{" "}
+        <span className="font-mono text-xs">{role.operations.join(", ")}</span>.
+        {role.makesApi && !role.operations.includes("API MANUFACTURE") && ` It is also the API maker ${history}.`}
+        {!apiKnown && " The site that made the active ingredient is unresolved."}
+      </>
+    );
+  }
+  if (role.basis === "history") {
+    return (
+      <>
+        <span className="font-medium">Active ingredient (API) maker,</span> {history}.
+        {labelState === "ready" && !labelRead && " We hold no current label for this product, so we could not confirm it."}
+      </>
+    );
+  }
+  if (labelState === "loading") return <>Checking the FDA label…</>;
+  return (
+    <>
+      <span className="font-medium">Not specified.</span>{" "}
+      {labelState === "error"
+        ? "The label declarations did not load, so they were not checked."
+        : labelNamesOthers
+          ? "The current label declares other facilities for this product, not this one. Only a historical record links it."
+          : "This record links the site to the product but not to an operation."}
+      {!apiKnown && " The site that made the active ingredient is unresolved."}
+    </>
+  );
+}
+
 function SitePanel({
   link,
   factory,
   loading,
   source,
   outsideScope,
-  apiDeclared,
+  role,
+  startOpen,
   asOf,
   company,
   buildMode,
@@ -46,8 +95,9 @@ function SitePanel({
   buildMode: Mode;
   /** ISO date that certificate expiry is judged on. */
   asOf: string;
-  /** Some linked site, not necessarily this one, is declared as the API maker. */
-  apiDeclared: boolean;
+  /** The finished sentence about what the site did. */
+  role: React.ReactNode;
+  startOpen: boolean;
   outsideScope: boolean;
   link: FactoryLink;
   factory: Factory | null;
@@ -60,119 +110,139 @@ function SitePanel({
   const evidence = factory?.evidence.filter((e) => e !== epaEvidence) ?? [];
   const operations = operationsOf(link, factory);
   const fdaOnly = isFdaOnly(buildMode);
-  const held = certificatesOf(factory).length > 0 ? null : companyCertificates(company);
+  const certificates = certificatesOf(factory).length;
+  const held = certificates > 0 ? null : companyCertificates(company);
+  const orders = factory?.regulatory_orders?.length ?? 0;
+  // The reader's own choice wins. Until then the panel follows the records, which can arrive after it is drawn.
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? startOpen;
+  const id = `site-${link.fei}`;
+  const summary = [
+    certificates > 0 && plural(certificates, "BSI certificate"), isFlagged(link) && "EPA compliance flag", orders > 0 && plural(orders, "regulator’s order"),
+    link.hotspot_id && "Study region",
+  ].filter((t): t is string => typeof t === "string");
   return (
     <li className="card">
-      <div className="p-4">
-        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-          <div>
-            <h4 className="font-semibold">{siteName(link)}</h4>
-            <p className="text-sm text-ink-2">{place(link)}</p>
-          </div>
-          <TierBadge tier={link.tier} />
-        </div>
-        <p className="mt-3 text-sm text-ink-2">{tierInfo(link.tier, buildMode).meaning}</p>
-        {outsideScope && link.tier === "bsi_certified" && (
-          <p className="mt-2 text-sm font-medium">The certificates we found for this site do not name this drug.</p>
-        )}
+      <h4>
+        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setChosen(!open)} className="block w-full rounded-card p-4 text-left font-normal hover:bg-canvas focus-visible:-outline-offset-2">
+          <span className="flex items-start justify-between gap-3">
+            <span className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-3 gap-y-2">
+              <span>
+                <span className="block font-semibold">{siteName(link)}</span>
+                <span className="block text-sm text-ink-2">{place(link)}</span>
+              </span>
+              <TierBadge tier={link.tier} />
+            </span>
+            <ChevronDown className={`mt-0.5 size-4 shrink-0 text-ink-2 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+          </span>
+          {!open && summary.length > 0 && <span className="mt-2 block text-[13px] text-ink-2">{summary.join(" · ")}</span>}
+        </button>
+      </h4>
+      {open && (
+        <div id={id}>
+          <div className="px-4 pb-4">
+            <p className="text-sm text-ink-2">{tierInfo(link.tier, buildMode).meaning}</p>
+            {outsideScope && link.tier === "bsi_certified" && (
+              <p className="mt-2 text-sm font-medium">The certificates we found for this site do not name this drug.</p>
+            )}
 
-        <dl className="mt-3 border-t border-line pt-2">
-          {factory?.address && <Fact term="Address">{[factory.address, factory.city, factory.region].filter((x) => x !== null).map(titleCase).join(", ")}</Fact>}
-          <Fact term={<Term id="fei">FDA facility ID</Term>}>
-            <span className="font-mono text-[13px]">{link.fei}</span>
-          </Fact>
-          <Fact term="Role for this NDC">
-            {declaresApi(link) ? (
-              <>
-                <span className="font-medium">Active ingredient (API) maker,</span> as declared in {fdaOnly ? "DailyMed label data" : "historical FDA label data"}.
-              </>
+            <dl className="mt-3 border-t border-line pt-2">
+              {factory?.address && <Fact term="Address">{[factory.address, factory.city, factory.region].filter((x) => x !== null).map(titleCase).join(", ")}</Fact>}
+              <Fact term={<Term id="fei">FDA facility ID</Term>}>
+                <span className="font-mono text-[13px]">{link.fei}</span>
+              </Fact>
+              <Fact term="Role for this NDC">{role}</Fact>
+              {operations && (
+                <Fact term="Site registration (DECRS)">
+                  {operations.length > 0 ? operations.map((o) => titleCase(o).replace(/\bApi\b/g, "API")).join(", ") : "None listed in FDA’s current registration file"}
+                  <span className="mt-0.5 block text-[13px] text-ink-2">
+                    Site capabilities registered with FDA — does not establish which operations this site performed for this
+                    specific NDC.
+                  </span>
+                </Fact>
+              )}
+              {factory && (
+                <Fact term="Also linked to">
+                  {plural(factory.ndc_count, "product")} in the dataset, {number(factory.antibiotic_ndc_count)} of them antibiotics
+                </Fact>
+              )}
+              {company && held && held.count !== 0 && (
+                <Fact term={<Term id="bsi-set">Company certificates</Term>}>
+                  BSI’s directory lists {held.count === null ? "certificates" : plural(held.count, "certificate")} for {company.name}. We have not matched{" "}
+                  {held.count === 1 ? "it" : "any of them"} to this site.
+                </Fact>
+              )}
+              <WastewaterDestination factory={factory} />
+              <Fact term="How we linked it">
+                {LINKAGE[link.linkage_method] ?? "See the methods page."}{" "}
+                <span className="font-mono text-xs text-ink-2">{link.linkage_method}</span>
+                {source && (
+                  <span className="mt-1 block">
+                    <Source href={source.url}>{source.name}</Source>
+                    <span className="text-ink-2">, retrieved {date(source.retrieved_at)}</span>
+                  </span>
+                )}
+              </Fact>
+            </dl>
+            <CertificateScope link={link} factory={factory} asOf={asOf} />
+          </div>
+
+          <div className="border-t border-line p-4">
+            <h5 className="text-sm font-semibold">Evidence</h5>
+            {loading ? (
+              <div role="status" className="mt-3 space-y-2">
+                <span className="sr-only">Loading evidence</span>
+                <Skeleton className="h-4 w-2/3" />
+                <Skeleton className="h-4 w-full" />
+              </div>
+            ) : evidence.length > 0 ? (
+              <ul className="mt-3 space-y-4">
+                {evidence.map((e, i) => (
+                  <li key={i} className="text-sm">
+                    <LevelTag level={e.level} />
+                    <p className="mt-1.5 font-medium">{e.title}</p>
+                    <p className="mt-0.5 text-ink-2">{e.summary}</p>
+                    <p className="mt-1">
+                      <Source href={e.source_url}>{e.source_name}</Source>
+                      <span className="text-ink-2">, checked {date(e.retrieved_at)}</span>
+                    </p>
+                  </li>
+                ))}
+              </ul>
             ) : (
-              <>
-                <span className="font-medium">Not specified.</span> This record links the site to the product but not to an operation.
-                {!apiDeclared && " The site that made the active ingredient is unresolved."}
-              </>
+              <p className="mt-2 text-sm text-ink-2">
+                {fdaOnly
+                  ? `${echo ? "" : "No US EPA record is matched to this site. "}This build does not load certification or company disclosure, so neither was checked.`
+                  : `This site is not in our reviewed BSI set, and we found no public disclosure${echo || orders > 0 ? "" : " or enforcement record"} for it.`}{" "}
+                That is a gap in the record, not proof of pollution.
+              </p>
             )}
-          </Fact>
-          {operations && (
-            <Fact term="Site registration (DECRS)">
-              {operations.length > 0 ? operations.map((o) => titleCase(o).replace(/\bApi\b/g, "API")).join(", ") : "None listed in FDA’s current registration file"}
-              <span className="mt-0.5 block text-[13px] text-ink-2">
-                Site capabilities registered with FDA — does not establish which operations this site performed for this
-                specific NDC.
-              </span>
-            </Fact>
-          )}
-          {factory && (
-            <Fact term="Also linked to">
-              {plural(factory.ndc_count, "product")} in the dataset, {number(factory.antibiotic_ndc_count)} of them antibiotics
-            </Fact>
-          )}
-          {company && held && held.count !== 0 && (
-            <Fact term={<Term id="bsi-set">Company certificates</Term>}>
-              BSI’s directory lists {held.count === null ? "certificates" : plural(held.count, "certificate")} for {company.name}. We have not matched{" "}
-              {held.count === 1 ? "it" : "any of them"} to this site.
-            </Fact>
-          )}
-          <Fact term="How we linked it">
-            {LINKAGE[link.linkage_method] ?? "See the methods page."}{" "}
-            <span className="font-mono text-xs text-ink-2">{link.linkage_method}</span>
-            {source && (
-              <span className="mt-1 block">
-                <Source href={source.url}>{source.name}</Source>
-                <span className="text-ink-2">, retrieved {date(source.retrieved_at)}</span>
-              </span>
+            {echo && (
+              <div className="mt-4 border-t border-line pt-3">
+                <EpaRecord echo={echo} flagged={isFlagged(link)} checked={epaEvidence?.retrieved_at} />
+              </div>
             )}
-          </Fact>
-        </dl>
-        <CertificateScope link={link} factory={factory} asOf={asOf} />
-      </div>
-
-      <div className="border-t border-line p-4">
-        <h5 className="text-sm font-semibold">Evidence</h5>
-        {loading ? (
-          <div role="status" className="mt-3 space-y-2">
-            <span className="sr-only">Loading evidence</span>
-            <Skeleton className="h-4 w-2/3" />
-            <Skeleton className="h-4 w-full" />
+            {orders > 0 && (
+              <div className="mt-4 border-t border-line pt-3">
+                <RegulatoryOrders factory={factory} />
+              </div>
+            )}
+            {link.hotspot_id && (
+              <p className="mt-3 text-sm">
+                <Link href={`/hotspots#${link.hotspot_id}`} className="link">
+                  See the regional studies for this area
+                </Link>
+              </p>
+            )}
           </div>
-        ) : evidence.length > 0 ? (
-          <ul className="mt-3 space-y-4">
-            {evidence.map((e, i) => (
-              <li key={i} className="text-sm">
-                <LevelTag level={e.level} />
-                <p className="mt-1.5 font-medium">{e.title}</p>
-                <p className="mt-0.5 text-ink-2">{e.summary}</p>
-                <p className="mt-1">
-                  <Source href={e.source_url}>{e.source_name}</Source>
-                  <span className="text-ink-2">, checked {date(e.retrieved_at)}</span>
-                </p>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-2 text-sm text-ink-2">
-            {fdaOnly
-              ? `${echo ? "" : "No US EPA record is matched to this site. "}This build does not load certification or company disclosure, so neither was checked.`
-              : `This site is not in our reviewed BSI set, and we found no public disclosure${echo ? "" : " or enforcement record"} for it.`}{" "}
-            That is a gap in the record, not proof of pollution.
-          </p>
-        )}
-        {echo && (
-          <div className="mt-4 border-t border-line pt-3">
-            <EpaRecord echo={echo} flagged={isFlagged(link)} checked={epaEvidence?.retrieved_at} />
-          </div>
-        )}
-        {link.hotspot_id && (
-          <p className="mt-3 text-sm">
-            <Link href={`/hotspots#${link.hotspot_id}`} className="link">
-              See the regional studies for this area
-            </Link>
-          </p>
-        )}
-      </div>
+        </div>
+      )}
     </li>
   );
 }
+
+/** Sites that carry a finding start open: a certificate, a flag or an order. So does the first site. */
+const opensFirst = (link: FactoryLink, factory: Factory | null | undefined) => link.tier === "bsi_certified" || certificatesOf(factory).length > 0 || isFlagged(link) || hasOrders(factory);
 
 export function AlternativeList({ items, factories, onSelect }: {
   items: Alternative[];
@@ -228,10 +298,12 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
   const pnec = dataOf(useDataset("pnec_table", drug?.is_antibiotic === true).state);
   const meta = dataOf(useDataset("meta").state);
   const spl = useDataset("spl_evidence", drug !== null);
-  const label = drug && splFor(dataOf(spl.state), drug.ndc);
+  const factoryMap = dataOf(factories.state);
+  const splMap = dataOf(spl.state);
+  const label = drug && splFor(splMap, drug.ndc);
   const asOf = expiryAsOf(meta?.generated_at);
   const companyOf = (fei: string) => {
-    const slug = dataOf(factories.state)?.[fei]?.company_slug;
+    const slug = factoryMap?.[fei]?.company_slug;
     return (slug && companies?.find((c) => c.slug === slug)) || null;
   };
   const buildMode = meta?.build_mode;
@@ -239,11 +311,16 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
   const companies = dataOf(useDataset("companies", drug !== null).state);
   const linkSource = meta?.sources.find((s) => s.id === (fdaOnly ? "dailymed_spl" : "propublica_rx_inspector"));
   const { alternatives, supply } = useMemo(() => {
-    const { equivalents } = indexesFor(drugs);
+    const { equivalents } = indexesFor(drugs, factoryMap);
     return drug
       ? { alternatives: findAlternatives(drug, equivalents), supply: supplyStatus(drug, equivalents) }
       : { alternatives: [], supply: "not_comparable" as const };
-  }, [drug, drugs]);
+  }, [drug, drugs, factoryMap]);
+  const verdict = drug && evidenceVerdict(drug, evidenceMatrix(drug, factoryMap, { spl: splMap, buildMode }), splMap);
+  const ready = factories.state.status !== "loading" && spl.state.status !== "loading";
+  const roles = drug?.factories.map((f) => siteRole(drug, f, splMap)) ?? [];
+  const apiKnown = roles.some((x) => x.makesApi) || drug?.evidence_summary?.api_identity === "documented" || Boolean(label && (apiDeclarations(label).length > 0 || apiDeclarations(label, "source").length > 0));
+  const marked = drug?.factories.filter((f) => opensFirst(f, factoryMap?.[f.fei])).map((f) => f.fei) ?? [];
 
   useEffect(() => {
     const el = ref.current;
@@ -279,6 +356,11 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
           </div>
 
           <div className="space-y-8 px-4 py-6 sm:px-6">
+            <section aria-label="Verdict" className="rounded-card border border-ink bg-canvas p-4" aria-busy={!ready}>
+              <p className="text-lg leading-snug font-semibold">{ready ? verdict!.headline : "Reading the evidence…"}</p>
+              <p className="mt-1 min-h-6 text-sm">{ready && `${verdict!.points.join("; ").replace(/^./, (c) => c.toUpperCase())}.`}</p>
+            </section>
+
             <section aria-label="Label and maker">
               <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
                 <div>
@@ -289,7 +371,7 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                 <div>
                   <p className="text-sm text-ink-2">FDA data links it to</p>
                   <p className="font-semibold">
-                    {drug.factories[0] ? siteName(drug.factories[0]) : "No factory link found"}
+                    {drug.factories[0] ? siteName(drug.factories[0]) : drug.site_link_status === "unlinked_fda_listed" ? "No factory on record" : "No factory link found"}
                     {drug.factories.length > 1 && (
                       <span className="font-normal text-ink-2"> and {plural(drug.factories.length - 1, "other site")}</span>
                     )}
@@ -302,19 +384,26 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                   <span className="font-mono text-[13px]">{drug.ndc}</span>
                 </Fact>
                 {drug.route && <Fact term="Route">{titleCase(drug.route)}</Fact>}
-                {drug.brand_or_product_name && <Fact term="Product name">{drug.brand_or_product_name}</Fact>}
+                {(drug.brand_name || drug.brand_or_product_name) && <Fact term="Product name">{drug.brand_name || drug.brand_or_product_name}</Fact>}
                 {drug.anda && <Fact term={<Term id="anda">FDA application</Term>}>{drug.anda}</Fact>}
                 <Fact term={<Term id="te-codes">Orange Book code</Term>}>{drug.te_code ?? (drug.orange_book_discontinued ? "None. Listed as discontinued" : "None found")}</Fact>
+                {drug.medicaid_rx_2025 != null && (
+                  <Fact term="US Medicaid use">
+                    {plural(drug.medicaid_rx_2025, "prescription")}
+                    {drug.medicaid_spend_2025 != null && `, ${usd(drug.medicaid_spend_2025)}`}
+                    <span className="block text-[13px] text-ink-2">2025 US Medicaid outpatient volume (pre-rebate). It leaves out hospitals and every other payer.</span>
+                  </Fact>
+                )}
               </dl>
               <div className="mt-4 space-y-4 empty:hidden">
-                <ExpiryNotice drug={drug} factories={dataOf(factories.state)} asOf={asOf} />
+                <ExpiryNotice drug={drug} factories={factoryMap} asOf={asOf} />
                 <MixedNotice drug={drug} />
               </div>
             </section>
 
             <section>
               <h3 className="mb-3 text-lg font-semibold">Evidence audit matrix</h3>
-              <EvidenceMatrix drug={drug} factories={dataOf(factories.state)} spl={dataOf(spl.state)} buildMode={buildMode} />
+              <EvidenceMatrix drug={drug} factories={factoryMap} spl={splMap} buildMode={buildMode} />
             </section>
 
             <section>
@@ -330,7 +419,10 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                   <Skeleton className="h-24 w-full" />
                 </div>
               ) : (
-                <LabelDeclarations drug={drug} evidence={label} />
+                <>
+                  <LabelDeclarations drug={drug} evidence={label} />
+                  {label?.label_prose_maker && <LabelProse maker={label.label_prose_maker} />}
+                </>
               )}
               <LotNote />
             </section>
@@ -346,34 +438,50 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
 
             <section>
               <h3 className="text-lg font-semibold">
-                {drug.factories.length === 1 ? "Linked factory" : `Linked factories (${drug.factories.length})`}
+                {drug.factories.length === 1 ? "Linked factory" : drug.factories.length === 0 ? "Linked factories" : `Linked factories (${drug.factories.length})`}
               </h3>
-              <p className="mt-1 text-sm text-ink-2">
-                {fdaOnly
-                  ? "Sites that this product’s DailyMed label declares, matched to FDA registrations. Only EPA records attach to them in this build."
-                  : "Historical links between this product and FDA-registered sites, compiled by ProPublica. Certificates, company reporting and EPA records attach to these sites."}
-              </p>
+              {drug.factories.length > 0 && (
+                <p className="mt-1 text-sm text-ink-2">
+                  {fdaOnly
+                    ? "Sites that this product’s DailyMed label declares, matched to FDA registrations. Only EPA records attach to them in this build."
+                    : "Links between this product and FDA-registered sites, from ProPublica’s historical data or the current label. Certificates, company reporting and EPA records attach to these sites."}
+                </p>
+              )}
               {factories.state.status === "error" && (
                 <div className="mt-3">
                   <LoadError what="the factory evidence" message={factories.state.message} onRetry={factories.retry} />
                 </div>
               )}
               {drug.factories.length === 0 ? (
-                <p className="mt-2 text-sm text-ink-2">FDA label data does not connect this product to a registered facility.</p>
+                <p className="mt-2 text-sm text-ink-2">
+                  {drug.site_link_status === "unlinked_fda_listed"
+                    ? "FDA lists this product as marketed, but no public source we hold ties it to a registered facility. Any maker named in the label’s text is shown above and is not verified."
+                    : "FDA label data does not connect this product to a registered facility."}
+                </p>
               ) : (
                 <ul className="mt-3 space-y-3">
-                  {drug.factories.map((f) => (
+                  {drug.factories.map((f, i) => (
                     <SitePanel
-                      key={f.fei}
+                      key={`${drug.ndc}-${f.fei}`}
                       link={f}
-                      factory={dataOf(factories.state)?.[f.fei] ?? null}
+                      factory={factoryMap?.[f.fei] ?? null}
                       loading={factories.state.status === "loading"}
                       source={linkSource}
                       asOf={asOf}
                       buildMode={buildMode}
                       company={companyOf(f.fei)}
-                      apiDeclared={drug.factories.some(declaresApi)}
-                      outsideScope={outsideBsiScope(drug, dataOf(factories.state))}
+                      startOpen={i === 0 || marked.includes(f.fei)}
+                      role={
+                        <RoleText
+                          role={roles[i]!}
+                          labelState={spl.state.status}
+                          labelRead={label !== null}
+                          labelNamesOthers={label !== null && declaredOnLabel(label) && roles[i]!.basis === "none"}
+                          apiKnown={apiKnown}
+                          fdaOnly={fdaOnly}
+                        />
+                      }
+                      outsideScope={outsideBsiScope(drug, factoryMap)}
                     />
                   ))}
                 </ul>
@@ -390,7 +498,7 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                     certificate may not cover every product from a site.
                   </p>
                   <OverlapNote items={alternatives} />
-                  <AlternativeList key={drug.ndc} items={alternatives} factories={dataOf(factories.state)} onSelect={onSelect} />
+                  <AlternativeList key={drug.ndc} items={alternatives} factories={factoryMap} onSelect={onSelect} />
                 </>
               ) : (
                 <SupplySafeguard drug={drug} status={supply} />

@@ -1,8 +1,8 @@
-import { date } from "@/lib/format";
+import { countryName, date } from "@/lib/format";
 import {
   declarationName, isOtherApplication, isRepackLabel, labelSets, labelXml, LOT_NOTE, noDeclarationReason, noSourceReason, operationNames, sourceDeclarations,
 } from "@/lib/spl";
-import type { Drug, SplDeclaration, SplEvidence, SplLabelSet } from "@/lib/types";
+import type { Drug, LabelProseMaker, SplDeclaration, SplEvidence, SplLabelSet } from "@/lib/types";
 import { Fact, Source } from "./ui";
 
 function Declarations({ items }: { items: SplDeclaration[] }) {
@@ -101,6 +101,26 @@ export function LabelDeclarations({ drug, evidence: e }: { drug: Drug; evidence:
           {source.length > 0 ? <Declarations items={source} /> : <p className="text-sm text-ink-2">{noSourceReason(e)}</p>}
         </div>
       )}
+    </div>
+  );
+}
+
+const PROSE_ROLE: Record<LabelProseMaker["role"], string> = { manufactured_by: "Manufactured by", manufactured_for: "Manufactured for", distributed_by: "Distributed by" };
+
+/** A name printed in the label's text. It carries no facility ID, so it stays apart from every declaration and link. */
+export function LabelProse({ maker: m }: { maker: LabelProseMaker }) {
+  return (
+    <div className="mt-3 rounded-card border border-dashed border-line-strong p-4 text-sm">
+      <p className="font-semibold">Label prose (unverified site link)</p>
+      <p className="mt-1">
+        {/* The quoted text often opens with its own "Manufactured by" or "Mfd. for". */}
+        {!/^\W*(?:manufactured|mfg|mfd|made|dist|marketed|packaged)/i.test(m.text) && <span className="text-ink-2">{PROSE_ROLE[m.role] ?? "Named on the label"}: </span>}
+        {m.text}
+      </p>
+      <p className="mt-1 text-[13px] text-ink-2">
+        {[m.country_mentioned && `Country mentioned: ${countryName(m.country_mentioned)}.`, m.section && `Section: ${m.section}.`].filter(Boolean).join(" ")} The text gives a name, not a
+        facility ID, so we do not attach any site record to it.
+      </p>
     </div>
   );
 }

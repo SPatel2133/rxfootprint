@@ -4,7 +4,7 @@
  "name": "rxfootprint",
  "title": "RxFootprint: antibiotic products, factories and environmental evidence",
  "description": "Links US drug products to manufacturing sites and to public evidence on antibiotic discharge. Each resource lists the licenses of its inputs. Where several apply, meet all of them.",
- "version": "5.0.0",
+ "version": "6.0.0",
  "created": "2026-12-26T00:00:00Z",
  "keywords": [
   "antimicrobial resistance",
@@ -26,7 +26,7 @@
   {
    "name": "other-pd",
    "path": "https://www.usa.gov/government-works",
-   "title": "US government data (FDA, DailyMed, EPA), generally US public domain. Label text written by manufacturers may carry separate rights."
+   "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
   },
   {
    "name": "CC-BY-NC-4.0",
@@ -69,6 +69,10 @@
    "path": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm"
   },
   {
+   "title": "CMS Medicaid State Drug Utilization Data 2025",
+   "path": "https://download.medicaid.gov/data/sdud2025_updated11242026.csv"
+  },
+  {
    "title": "AMR Industry Alliance Table 1",
    "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf"
   },
@@ -103,6 +107,10 @@
   {
    "title": "Pearl River Delta",
    "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10143516"
+  },
+  {
+   "title": "TSPCB report of 11 October 2023, NGT O.A. 24/2023 (Southern Zone)",
+   "path": "https://www.greentribunal.gov.in/sites/default/files/news_updates/2423_2.pdf"
   }
  ],
  "resources": [
@@ -114,8 +122,8 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 20308,
-   "hash": "sha256:e2b7ed5ce0a2d141ab49c1717e9575c14852a0c4317a52fb3ae80fece6c37813",
+   "bytes": 25999,
+   "hash": "sha256:382451cba2e428dead8c949284d5b348487f154fe5cd8dd31104b154e51e40ba",
    "layout": "object",
    "record_count": 1,
    "schema": {
@@ -166,6 +174,18 @@
       "type": "string"
      },
      {
+      "name": "medicaid_summary",
+      "type": "object"
+     },
+     {
+      "name": "quality_metrics",
+      "type": "object"
+     },
+     {
+      "name": "regulatory_orders_not_matched",
+      "type": "object"
+     },
+     {
       "name": "benchmark_2026_context",
       "type": "object"
      },
@@ -202,7 +222,7 @@
     {
      "name": "other-pd",
      "path": "https://www.usa.gov/government-works",
-     "title": "US government data (FDA, DailyMed, EPA), generally US public domain. Label text written by manufacturers may carry separate rights."
+     "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
     },
     {
      "name": "CC-BY-NC-4.0",
@@ -245,6 +265,10 @@
      "path": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm"
     },
     {
+     "title": "CMS Medicaid State Drug Utilization Data 2025",
+     "path": "https://download.medicaid.gov/data/sdud2025_updated11242026.csv"
+    },
+    {
      "title": "AMR Industry Alliance Table 1",
      "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf"
     },
@@ -279,6 +303,10 @@
     {
      "title": "Pearl River Delta",
      "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10143516"
+    },
+    {
+     "title": "TSPCB report of 11 October 2023, NGT O.A. 24/2023 (Southern Zone)",
+     "path": "https://www.greentribunal.gov.in/sites/default/files/news_updates/2423_2.pdf"
     }
    ]
   },
@@ -286,15 +314,15 @@
    "name": "search-index",
    "path": "search_index.json",
    "title": "Searchable products",
-   "description": "All matched antibiotics and selected high-volume drugs, with linked factories, evidence tiers and discharge targets.",
+   "description": "Every active FDA-listed prescription antibiotic and selected high-volume drugs, with linked factories, evidence tiers, Orange Book groups, Medicaid volume and discharge targets. Unset optional flags are left out.",
    "type": "table",
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 5177879,
-   "hash": "sha256:0c75d51bf65f202de2f6b6082f796f4acf7017c59a9fc61146c6166970cfe8ed",
+   "bytes": 6604625,
+   "hash": "sha256:0f23fe94ad718a64dd6eee8b2fadd2c691e908bfb7920b2adac0a0b843e03e5c",
    "layout": "rows",
-   "record_count": 3782,
+   "record_count": 5235,
    "schema": {
     "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
     "fields": [
@@ -310,6 +338,11 @@
      {
       "name": "brand_or_product_name",
       "type": "string"
+     },
+     {
+      "name": "brand_name",
+      "type": "string",
+      "description": "Proprietary name, when it differs from the generic name"
      },
      {
       "name": "labeler",
@@ -355,7 +388,16 @@
       "type": "string"
      },
      {
+      "name": "ob_group_id",
+      "type": "string",
+      "description": "Orange Book group: ingredient, form and route, strength and A-series code. Null when FDA gives no single rating"
+     },
+     {
       "name": "anda",
+      "type": "string"
+     },
+     {
+      "name": "nda",
       "type": "string"
      },
      {
@@ -385,13 +427,24 @@
       "description": "What the current DailyMed label declares"
      },
      {
+      "name": "site_link_status",
+      "type": "string",
+      "description": "linked, or unlinked_fda_listed when no source ties the listing to an establishment"
+     },
+     {
+      "name": "medicaid_rx_2025",
+      "type": "integer",
+      "description": "National Medicaid outpatient prescriptions, 2025. Missing when CMS reports none or withholds the count"
+     },
+     {
+      "name": "medicaid_spend_2025",
+      "type": "integer",
+      "description": "National Medicaid outpatient reimbursement before rebates, 2025, USD"
+     },
+     {
       "name": "best_tier",
       "type": "string",
       "description": "Strongest evidence tier among the linked factories"
-     },
-     {
-      "name": "has_cleaner_alternative",
-      "type": "boolean"
      },
      {
       "name": "pharm_class_id",
@@ -399,7 +452,16 @@
      },
      {
       "name": "more_documented_alternatives",
-      "type": "array"
+      "type": "array",
+      "description": "AB-rated equivalents whose every linked site is better documented"
+     },
+     {
+      "name": "orange_book_discontinued",
+      "type": "boolean"
+     },
+     {
+      "name": "has_cleaner_alternative",
+      "type": "boolean"
      },
      {
       "name": "options_overlap",
@@ -410,12 +472,9 @@
       "type": "string"
      },
      {
-      "name": "orange_book_discontinued",
-      "type": "boolean"
-     },
-     {
-      "name": "nda",
-      "type": "string"
+      "name": "orange_book_other_applications",
+      "type": "integer",
+      "description": "Other marketed applications in the group, given where this index holds no other labeler"
      }
     ],
     "missingValues": [
@@ -426,7 +485,7 @@
     {
      "name": "other-pd",
      "path": "https://www.usa.gov/government-works",
-     "title": "US government data (FDA, DailyMed, EPA), generally US public domain. Label text written by manufacturers may carry separate rights."
+     "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
     },
     {
      "name": "CC-BY-NC-4.0",
@@ -457,6 +516,10 @@
      "path": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm"
     },
     {
+     "title": "CMS Medicaid State Drug Utilization Data 2025",
+     "path": "https://download.medicaid.gov/data/sdud2025_updated11242026.csv"
+    },
+    {
      "title": "AMR Industry Alliance Table 1",
      "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf"
     },
@@ -474,14 +537,14 @@
    "name": "factories",
    "path": "factories.json",
    "title": "Factories",
-   "description": "Establishments keyed by FDA Establishment Identifier (FEI), with registration, EPA, BSI and regional evidence.",
+   "description": "Establishments keyed by FDA Establishment Identifier (FEI), with registration, EPA, BSI and regional evidence, and Indian pollution board orders.",
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 994469,
-   "hash": "sha256:aafd17c13df640cc34328c5d1840d177eeb37947c2f5219a510bd7549203142e",
+   "bytes": 1021164,
+   "hash": "sha256:609917a44edc67ec8d8a8824ae6ba369e026d60f06371c613fdabefa1cc06d2d",
    "layout": "keyed by fei",
-   "record_count": 967,
+   "record_count": 990,
    "schema": {
     "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
     "fields": [
@@ -591,6 +654,16 @@
      {
       "name": "api_mfr_count",
       "type": "integer"
+     },
+     {
+      "name": "regulatory_orders",
+      "type": "array",
+      "description": "Orders matched by hand from Indian tribunal filings. Permit compliance, not antibiotic measurements"
+     },
+     {
+      "name": "wastewater_destination",
+      "type": "object",
+      "description": "Where a filing says the site sends its wastewater"
      }
     ],
     "missingValues": [
@@ -601,7 +674,7 @@
     {
      "name": "other-pd",
      "path": "https://www.usa.gov/government-works",
-     "title": "US government data (FDA, DailyMed, EPA), generally US public domain. Label text written by manufacturers may carry separate rights."
+     "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
     },
     {
      "name": "CC-BY-NC-4.0",
@@ -629,6 +702,10 @@
     {
      "title": "BSI Antibiotic Manufacturing Standard directory",
      "path": "https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-results/?standard=Antibiotic+Manufacturing+Standard"
+    },
+    {
+     "title": "TSPCB report of 11 October 2023, NGT O.A. 24/2023 (Southern Zone)",
+     "path": "https://www.greentribunal.gov.in/sites/default/files/news_updates/2423_2.pdf"
     }
    ]
   },
@@ -636,14 +713,14 @@
    "name": "spl-evidence",
    "path": "spl_evidence.json",
    "title": "DailyMed label declarations",
-   "description": "Establishments and operations declared on current drug labels, keyed by product NDC.",
+   "description": "Establishments and operations declared on current drug labels, and the maker named in the label text, keyed by product NDC.",
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 2677132,
-   "hash": "sha256:b1df9842f69b313c46f7a556b958bbfb883da91ba3e9b4ad2de39abbe0722353",
+   "bytes": 4481858,
+   "hash": "sha256:91382452a60917845be316e6108362cfc5d49cd8592a2031e372890bb3883927",
    "layout": "keyed by ndc",
-   "record_count": 3040,
+   "record_count": 4467,
    "schema": {
     "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
     "fields": [
@@ -687,6 +764,11 @@
       "description": "Operations on the label of the repackager's source product"
      },
      {
+      "name": "label_prose_maker",
+      "type": "object",
+      "description": "Maker named in the label text. An unverified statement, never a site link"
+     },
+     {
       "name": "application",
       "type": "string"
      },
@@ -699,19 +781,19 @@
       "type": "array"
      },
      {
-      "name": "source_ndc",
-      "type": "string"
-     },
-     {
-      "name": "source_set_id",
-      "type": "string"
-     },
-     {
       "name": "label_sets",
       "type": "array"
      },
      {
       "name": "package_note",
+      "type": "string"
+     },
+     {
+      "name": "source_ndc",
+      "type": "string"
+     },
+     {
+      "name": "source_set_id",
       "type": "string"
      },
      {
@@ -727,7 +809,7 @@
     {
      "name": "other-pd",
      "path": "https://www.usa.gov/government-works",
-     "title": "US government data (FDA, DailyMed, EPA), generally US public domain. Label text written by manufacturers may carry separate rights."
+     "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
     }
    ],
    "sources": [
@@ -750,8 +832,8 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 32631,
-   "hash": "sha256:759e39535b4fc490d2349a20941805d2f5ed220e616792f358d9c6cafd541cf6",
+   "bytes": 32695,
+   "hash": "sha256:95c80af8b08007b95ee196c547762eeb8ade55df22e57f66c0c4e02969911860",
    "layout": "rows",
    "record_count": 14,
    "schema": {
@@ -836,6 +918,10 @@
       "type": "string"
      },
      {
+      "name": "internal_audit_note",
+      "type": "string"
+     },
+     {
       "name": "amr_benchmark_url",
       "type": "string"
      },
@@ -898,7 +984,7 @@
     {
      "name": "other-pd",
      "path": "https://www.usa.gov/government-works",
-     "title": "US government data (FDA, DailyMed, EPA), generally US public domain. Label text written by manufacturers may carry separate rights."
+     "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
     }
    ],
    "sources": [
@@ -934,7 +1020,7 @@
    "mediatype": "application/json",
    "encoding": "utf-8",
    "bytes": 6666,
-   "hash": "sha256:5593750469afa6eb1bb21f48b781ec580531927af06a5e4b3ef95cdbae66687c",
+   "hash": "sha256:e6c896fa7206f2f5916186a0d754f8133c94f8ab3ea0f64b8cfb7fe344ac7b49",
    "layout": "rows",
    "record_count": 3,
    "schema": {
@@ -1052,6 +1138,10 @@
      "path": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm"
     },
     {
+     "title": "CMS Medicaid State Drug Utilization Data 2025",
+     "path": "https://download.medicaid.gov/data/sdud2025_updated11242026.csv"
+    },
+    {
      "title": "AMR Industry Alliance Table 1",
      "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf"
     },
@@ -1086,6 +1176,10 @@
     {
      "title": "Pearl River Delta",
      "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10143516"
+    },
+    {
+     "title": "TSPCB report of 11 October 2023, NGT O.A. 24/2023 (Southern Zone)",
+     "path": "https://www.greentribunal.gov.in/sites/default/files/news_updates/2423_2.pdf"
     }
    ]
   },
@@ -1245,7 +1339,7 @@
     {
      "name": "other-pd",
      "path": "https://www.usa.gov/government-works",
-     "title": "US government data (FDA, DailyMed, EPA), generally US public domain. Label text written by manufacturers may carry separate rights."
+     "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
     },
     {
      "name": "CC-BY-NC-4.0",

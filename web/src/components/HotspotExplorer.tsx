@@ -14,7 +14,8 @@ import { LoadError, Skeleton, Source, TierBadge } from "./ui";
 const shortName = (h: Hotspot) => h.name.replace(/(,|\s+(Industrial|Pharmaceutical)).*$/i, "");
 const inIndia = (h: Hotspot) => projectIndia(h.lng, h.lat) !== null;
 
-function WorldMap({ hotspots, selected, onSelect }: { hotspots: Hotspot[]; selected: string; onSelect: (id: string) => void }) {
+/** For orientation only. The dots are too close together to tap, so the list below them does the choosing. */
+function WorldMap({ hotspots, selected }: { hotspots: Hotspot[]; selected: string }) {
   const tl = projectWorld(66, 36);
   const br = projectWorld(96, 7);
   return (
@@ -31,8 +32,7 @@ function WorldMap({ hotspots, selected, onSelect }: { hotspots: Hotspot[]; selec
               cx={p[0]}
               cy={p[1]}
               r={selected === h.id ? 7 : 5}
-              onClick={() => onSelect(h.id)}
-              className={`cursor-pointer stroke-white ${selected === h.id ? "fill-ink" : "fill-amber-600"}`}
+              className={`stroke-white ${selected === h.id ? "fill-ink" : "fill-amber-600"}`}
               strokeWidth={1.5}
             />
           )
@@ -209,7 +209,7 @@ function HotspotDetail({ h }: { h: Hotspot }) {
       )}
       {sites.length > 0 && (
         <details className="group mt-6 border-t border-line pt-4">
-          <summary className="text-sm font-medium underline decoration-zinc-400 underline-offset-[3px]">
+          <summary className="inline-flex min-h-8 items-center text-sm font-medium underline decoration-zinc-400 underline-offset-[3px]">
             Factories we place in this region ({sites.length})
           </summary>
           <p className="mt-2 text-sm text-ink-2">
@@ -273,8 +273,8 @@ export function HotspotExplorer() {
     return (
       <div role="status" className="shell grid gap-5 lg:grid-cols-[420px_minmax(0,1fr)]">
         <span className="sr-only">Loading hotspots</span>
-        <Skeleton className="h-96" />
-        <Skeleton className="h-96" />
+        <Skeleton className="h-[560px]" />
+        <Skeleton className="h-[1100px]" />
       </div>
     );
   }
@@ -295,7 +295,7 @@ export function HotspotExplorer() {
     <div className="shell grid items-start gap-5 lg:grid-cols-[420px_minmax(0,1fr)]">
       <div className="card overflow-hidden lg:sticky lg:top-20">
         <div className="border-b border-line p-3">
-          <WorldMap hotspots={state.data} selected={current.id} onSelect={setSelected} />
+          <WorldMap hotspots={state.data} selected={current.id} />
         </div>
         {inIndia(current) ? <RegionMap hotspots={state.data} selected={current.id} onSelect={setSelected} /> : <LocatorMap hotspot={current} />}
         <div role="group" aria-label="Choose a hotspot" className="border-t border-line">

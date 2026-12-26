@@ -4,6 +4,7 @@ import { dmrCounts, dmrView, epaSummary } from "./epa";
 import { expiryAsOf, expiryWarnings, isFlagged } from "./evidence";
 import { date, number, percent, place, plural, siteName } from "./format";
 import { needsEscalation, type AuditRow, type AuditSummary } from "./formulary";
+import { orderedSites } from "./orders";
 import { capital, RENEWAL_QUESTION, undisclosedSuppliers } from "./letter";
 import { AMRIA_PNEC_URL, ecoStricter, ingredientPnecs, ngl, WHO_GUIDANCE_URL } from "./pnec";
 import { hasEpaFlag, isDocumented, outsideBsiScope, productTierLabel } from "./tiers";
@@ -77,6 +78,7 @@ function summarySection({ rows, summary: s, preparedOn, dataGeneratedAt, buildMo
   const matched = rows.filter((r) => r.tier !== null);
   const undisclosed = s.counts.undisclosed + s.counts.hotspot_undisclosed;
   const epa = matched.filter((r) => r.candidates.every(hasEpaFlag)).length;
+  const ordered = matched.filter((r) => r.candidates.every((d) => orderedSites(d.factories, factories).length > 0)).length;
   const outside = matched.filter((r) => r.tier === "bsi_certified" && r.candidates.some((d) => outsideBsiScope(d, factories))).length;
   const metric = (label: string, n: number) => [label, number(n), percent(n, s.matched)];
 
@@ -103,6 +105,7 @@ function summarySection({ rows, summary: s, preparedOn, dataGeneratedAt, buildMo
         metric("Company disclosed", s.counts.company_disclosed),
         metric("Undisclosed: no public disclosure found, not in our reviewed BSI set", undisclosed),
         metric("US EPA compliance flag at a linked site", epa),
+        ...(ordered > 0 ? [metric("Indian tribunal or pollution board order at a linked site (permits, not antibiotic measurements)", ordered)] : []),
         metric("Site in a studied hotspot region (regional context only)", s.hotspot),
         metric("Mixed or conflicting site evidence", s.mixedEvidence),
       ]),
@@ -125,6 +128,16 @@ function summarySection({ rows, summary: s, preparedOn, dataGeneratedAt, buildMo
   );
 }
 
+/** Two different reasons for having no option. Only the first is a comparison that came back empty. */
+function splitNote(supply: SupplyStatus[]): string {
+  const notComparable = supply.filter((x) => x === "not_comparable").length;
+  const compared = supply.length - notComparable;
+  return [
+    compared > 0 && `This index offers no more-documented option for ${compared === supply.length ? (compared === 1 ? "it" : "them") : number(compared)}.`,
+    notComparable > 0 && `${notComparable === supply.length ? (notComparable === 1 ? "It" : "They") : number(notComparable)} cannot be compared, because a rating, form, strength or route is missing or not AB.`,
+  ].filter(Boolean).join(" ");
+}
+
 function supplySection(rows: AuditRow[], factories: FactoryMap | null, buildMode: Mode): string {
   const fdaOnly = isFdaOnly(buildMode);
   const lines = rows
@@ -140,7 +153,7 @@ function supplySection(rows: AuditRow[], factories: FactoryMap | null, buildMode
     "## 2. Continuity of supply",
     lines.length === 0
       ? `${fdaOnly ? "" : "Every line matched by NDC links to a certified site or has a more-documented AB-rated option. "}No line needs evidence escalation on supply grounds.`
-      : `**Preserve supply on ${plural(lines.length, "line")} and escalate the evidence request at contract renewal.** ${fdaOnly ? "This build does not load the sources used to compare documentation, so it offers no options." : `This index offers no more-documented option for ${lines.length === 1 ? "it" : "them"}.`} Missing evidence is not a reason to drop or restrict a product. WHO 2024, Section 6 asks buyers to weigh whether new criteria could disturb supply or raise prices.`,
+      : `**Preserve supply on ${plural(lines.length, "line")} and escalate the evidence request at contract renewal.** ${fdaOnly ? "This build does not load the sources used to compare documentation, so it offers no options." : splitNote(lines.map((l) => l.supply))} Missing evidence is not a reason to drop or restrict a product. WHO 2024, Section 6 asks buyers to weigh whether new criteria could disturb supply or raise prices.`,
     lines.length > 0 &&
       table(
         ["Line", "Product", "NDC", "Labeler", "Evidence tier", "Why it is listed"],

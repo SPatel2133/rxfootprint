@@ -2,7 +2,7 @@ import { buildEquivalenceIndex, findAlternatives, type EquivalenceIndex } from "
 import { buildNameIndex, type NameIndex } from "./drugNames";
 import { ndcKeys } from "./ndc";
 import { buildSearch, type SearchEntry } from "./search";
-import type { Drug } from "./types";
+import type { Drug, FactoryMap } from "./types";
 
 export interface DrugIndexes {
   search: SearchEntry[];
@@ -13,21 +13,33 @@ export interface DrugIndexes {
   withAlternative: Set<string>;
 }
 
-const cache = new WeakMap<Drug[], DrugIndexes>();
+type Options = Pick<DrugIndexes, "equivalents" | "withAlternative">;
+const cache = new WeakMap<Drug[], Omit<DrugIndexes, keyof Options>>();
+const options = new WeakMap<Drug[], WeakMap<object, Options>>();
+const NOT_LOADED = {};
 
-/** Built once per loaded dataset, then shared between pages. */
-export function indexesFor(drugs: Drug[]): DrugIndexes {
-  let ix = cache.get(drugs);
-  if (!ix) {
-    const equivalents = buildEquivalenceIndex(drugs);
-    ix = {
+/**
+ * Built once per loaded dataset, then shared between pages. Only the options
+ * depend on the factory records, which say which sites have a regulator's order
+ * against them, so only that part is built again when those arrive.
+ */
+export function indexesFor(drugs: Drug[], factories: FactoryMap | null = null): DrugIndexes {
+  let base = cache.get(drugs);
+  if (!base) {
+    base = {
       search: buildSearch(drugs),
       byNdc: new Map(drugs.map((d) => [ndcKeys(d.ndc)[0] ?? d.ndc, d])),
       names: buildNameIndex(drugs),
-      equivalents,
-      withAlternative: new Set(drugs.filter((d) => findAlternatives(d, equivalents).length > 0).map((d) => d.ndc)),
     };
-    cache.set(drugs, ix);
+    cache.set(drugs, base);
+    options.set(drugs, new WeakMap());
   }
-  return ix;
+  const known = options.get(drugs)!;
+  let own = known.get(factories ?? NOT_LOADED);
+  if (!own) {
+    const equivalents = buildEquivalenceIndex(drugs, factories);
+    own = { equivalents, withAlternative: new Set(drugs.filter((d) => findAlternatives(d, equivalents).length > 0).map((d) => d.ndc)) };
+    known.set(factories ?? NOT_LOADED, own);
+  }
+  return { ...base, ...own };
 }
