@@ -524,17 +524,17 @@ The published dataset mixes sources with different terms:
 
 | | Main dataset | `--fda-only` |
 |---|---:|---:|
-| Searchable products | 3,782 | 847, all antibiotics |
-| Product–factory links | 47,751 | 1,229 |
+| Searchable products | 3,782 | 2,004, all antibiotics |
+| Product–factory links | 47,751 | 3,023 |
 | Rows from ProPublica | 47,705 | 0 |
-| Sites | 967 | 138 |
+| Sites | 967 | 183 |
 | Products with a certified link | 70 | 0 |
 | PNEC targets, company reporting, study regions | Yes | None |
 | Products with a more-documented option | 1,089 | 0 |
 
 This removes the noncommercial sources. **It is not legal clearance.** Text inside public label records may carry separate rights, so take your own advice before selling anything built on it. Two more limits:
 
-- **The count depends on the label cache.** The run above had 887 of 2,910 label sets, all fetched earlier by the main build, which uses ProPublica links to decide what to fetch first. No ProPublica row is in the output, but the choice of labels was shaped by it. For a fully independent run, start with an empty `pipeline/.cache/spl/`. The count will differ.
+- **The count depends on the label cache.** The run above, on 25 December 2026, had 2,031 of 2,910 label sets, all fetched earlier by the main build, which uses ProPublica links to decide what to fetch first. No ProPublica row is in the output, but the choice of labels was shaped by it. For a fully independent run, start with an empty `pipeline/.cache/spl/`. The count will differ.
 - **It covers only products whose label names a site** that resolves to one FDA establishment.
 
 **The web app never reports a missing source as an empty search.** It reads `build_mode` from `meta.json`. In this mode a banner names the missing sources on every page. Certification, company reporting, discharge targets, study regions and options read "not checked" in the lookup, audit, CSV, P&T brief and letters. If `meta.json` cannot be read, the audit offers no report, brief or letter.

@@ -1,100 +1,71 @@
-# RxFootprint v3 — Evidence-Chain Pharmaceutical Wastewater Auditor
+# RxFootprint v5: design and data contracts
 
-## Mission & Core Epistemological Chain
-**Product label → declared operation → establishment → applicable certificate / regulatory event → remaining supplier evidence request.**
+## Mission
 
-Keep the exact same 4 routes (`/`, `/audit`, `/leaderboard`, `/hotspots`), zero backend, zero accounts, and 100% client-side privacy on `/audit`.
+Every record follows one chain: **product label → declared operation → establishment → certificate or regulatory record → what is still left to ask.**
 
-## Directory & File Ownership (v3 Execution)
-- **`codex`:** `pipeline/**`, `tests/**`, `web/public/data/**`. Do NOT touch `web/src/` or `docs/`.
-- **`claudeAgent`:** `web/src/**`, `web/next.config.ts`, `web/package.json`. Do NOT touch `pipeline/`, `tests/`, `web/public/data/`, or `docs/`.
-- **`claudeAgent_2`:** `docs/**`. Do NOT touch `pipeline/`, `tests/`, or `web/`.
+Four routes (`/`, `/audit`, `/leaderboard`, `/hotspots`), static JSON, no backend and no accounts. A formulary pasted into `/audit` stays in the browser. There is no pollution score.
 
-## v3 Normalized Data Contracts (`web/public/data/`)
+## Evidence rules
 
-### 1. Normalized `search_index.json` (Target <= 5.2 MB uncompressed with full coverage preserved!)
-- Remove duplicated `site_registered_operations` from each drug's `factories[]` entries (read it once per FEI from `factories.json`!) to restore >1.5 MB headroom without dropping drugs.
-- Add `route: string | null` on every drug entry (from OpenFDA NDC Directory) so BOTH Python and TypeScript equivalence keys include `(generic_name, dosage_form, strength, route, te_code)`.
-- Add `spl_status: "direct_declared" | "source_linked" | "repack_only" | "no_operations" | "not_fetched"` on every drug entry (compact lookup indicator; full SPL detail lives in `spl_evidence.json`).
-- Add `options_overlap: { option_count: number; distinct_andas: number; distinct_factories: number; single_factory_concentration: boolean } | null` (descriptive only — NEVER a score!).
-- **BSI Re-Audit Rule:** Do NOT grant `tier = "bsi_certified"` / `best_tier = "bsi_certified"` when a product ONLY matches an API-stage certificate (`KM 787696`) while `api_identity === "unresolved"`! Those amoxicillin products stay `company_disclosed` (Sandoz) with `certificate_scope: "partially_documented"` and `bsi_certified: false`, keeping the API-stage certificate visible as partial site context.
+- Label declarations, ProPublica links and FDA site registrations stay separate. A registration never shows what a site did for one product, and a label never shows which site made a lot.
+- Certificate credit needs an in-date certificate, every active ingredient, the same company and address, and the right form and stage. API credit needs an API declaration at that FEI. A certificate with no stated stage, at a site registered for both stages, certifies nothing.
+- AMRIA certification is not WHO Good or Stringent (WHO 2024, Box 5).
+- Company reporting, EPA records and regional studies never stand in for a measurement at a site. Zero exceedances is not a clean antibiotic result.
+- Tiers, strongest first: `bsi_certified`, `company_disclosed`, `undisclosed`, `epa_flagged`, `hotspot_undisclosed`. A product's headline tier is its strongest link, so conflicting sites are shown beside it.
+- "More documented" means more public paperwork. It is not lower emissions or a switching recommendation.
 
-### 2. NEW Normalized `web/public/data/spl_evidence.json`
-Keyed by `ndc` (product NDC) for all fetched DailyMed SPL records (covers 100% of `sample_formulary.csv`, all key frozen regression NDCs, and prioritized antibiotic SETIDs):
-```json
-{
-  "50090-1648": {
-    "ndc": "50090-1648",
-    "set_ids": ["c12b316f-811c-48b6-a320-d314991aa74f"],
-    "spl_version": 8,
-    "effective_date": "2025-10-14",
-    "retrieved_at": "2026-12-25",
-    "source_url": "https://dailymed.nlm.nih.gov/dailymed/services/v2/spls/c12b316f-811c-48b6-a320-d314991aa74f.xml",
-    "direct_declarations": [
-      {
-        "fei": "1450743",
-        "duns": "830016429",
-        "firm_name": "A-S Medication Solutions",
-        "operations": ["REPACK", "RELABEL"],
-        "operation_codes": ["C73606", "C73607"],
-        "referenced_product_code": "50090-1648"
-      }
-    ],
-    "source_ndc": "16571-412",
-    "source_traversal_status": "form_discrepancy",
-    "source_discrepancy_note": "Label dosage form TABLET differs from source 16571-412 TABLET, FILM COATED (same ANDA076639, 500 mg).",
-    "source_declarations": [
-      {
-        "fei": "3003053502",
-        "duns": "...",
-        "firm_name": "Unique Pharmaceutical Laboratories",
-        "operations": ["MANUFACTURE", "ANALYSIS"],
-        "operation_codes": ["C43360", "C25391"],
-        "referenced_product_code": "16571-412"
-      }
-    ],
-    "lot_genealogy_note": "Label declarations list establishments registered for this product; they do not identify which factory made a specific bottle or lot."
-  }
-}
-```
+## Pipeline (`pipeline/`)
 
-### 3. `factories.json` Additions (EPA DMR Breakdowns + BSI Certificate Lifecycle)
-- On `epa_echo` (for all 25 EPA-flagged facilities, fetched from `dfr_rest_services.get_dfr` + `eff_rest_services.get_effluent_chart`):
-  ```json
-  "dmr_summary": {
-    "permits_checked": ["NY0258636"],
-    "dmr_rows_reviewed": 3896,
-    "numeric_exceedances": 2,
-    "overdue_report_violations": 2,
-    "action_level_results": 2,
-    "antibiotic_parameters_monitored": 0,
-    "antibiotic_monitoring_note": "Reviewed EPA NPDES parameters did not include antibiotic concentrations. Antibiotic effluent compliance remains unknown.",
-    "top_numeric_exceedances": [
-      {
-        "permit_id": "NY0258636",
-        "outfall": "001",
-        "parameter": "Solids, total suspended",
-        "monitoring_date": "2024-06-30",
-        "measured_value": 32.8,
-        "limit_value": 10.0,
-        "unit": "mg/L",
-        "exceedance_pct": 228.0,
-        "npdes_violation_id": "3677031171",
-        "violation_code": "E90"
-      }
-    ],
-    "retrieved_at": "2026-12-25"
-  }
-  ```
-- On `bsi_amr`: add `effective_date`, `valid_until`, `dosage_form_scope`, and `certificates[]` array when a site has multiple verified certificates (`KM 787696`, `KM 797867`, `KM 788566`, `KM 828850`, plus any newly verified certificates that pass strict address + stage + salt + dosage-form verification!).
+Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) holds the join rules.
 
-### 4. `meta.json` Additions
-- Add `spl_coverage`: `{ "set_ids_fetched": N, "ndcs_covered": N, "direct_manufacture_ndcs": N, "source_linked_ndcs": N, "repack_only_ndcs": N, "source_url": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm", "retrieved_at": "2026-12-25" }`
-- Add `data_licensing`: explicit separation noting FDA/EPA/WHO public domain sources vs. ProPublica `rx-inspector-data` (`CC BY-NC 4.0`).
+| File | Role |
+|---|---|
+| `build_data.py` | Builds `web/public/data/`. `--refresh` downloads again, `--fda-only --out <DIR>` builds the government-only set |
+| `spl.py` | DailyMed labels, operation codes, and one verified hop from a repackager's label to its source |
+| `bsi.py` | Snapshots BSI's full directory to `bsi_directory.csv`. The build reads it offline |
+| `reference_data.py` | Hand-reviewed site matches (`BSI_SITES`), near misses (`BSI_NOT_MATCHED`), companies and studies |
+| `who_rules.py` | WHO and AMRIA effluent rules |
+| `datapackage.py` | Writes `datapackage.json` |
+| `coverage_guard.py` | Fails a refresh if label coverage drops by more than 5% |
 
-### 5. Web App (`web/src/`) v3 Requirements
-- **DrugDrawer & Evidence Matrix:** Load `spl_evidence.json` (gracefully optional if missing); render `Declared on FDA label (DailyMed SPL)` strictly separated from historical ProPublica links and DECRS site capabilities, including the mandatory lot-genealogy disclaimer and dosage-form discrepancy warnings. Fix `evidence.ts` so it reflects real SPL FDF/API declarations rather than hardcoding unresolved FDF!
-- **EPA DMR Display (`EpaRecord.tsx`):** Render numeric `E90` exceedances vs. overdue reporting violations vs. `ALR` action levels (never a green zero!) plus the mandatory `antibiotic_monitoring_note`.
-- **Descriptive Overlap Warning (`DrugDrawer.tsx`, `Auditor.tsx`):** Show `N labeled options across X ANDA(s) and Y linked establishment(s)` with a calm warning when all options share one ANDA or one establishment.
-- **Contract-Aware Letters (`letter.ts`, `LetterPanel.tsx`):** Generate letters for **ALL suppliers with open evidence gaps** (`undisclosed`, `company_disclosed`, `partially_documented` certs, `epa_flagged`) with 4 accurate opening modes AND 3 recipient modes (`Confirmed contract supplier`, `Repackager/relabeler forwarding request`, `Unconfirmed editable recipient`).
-- **Portable Supplier Follow-Up Register (`register.ts`, `LetterPanel.tsx`):** Exportable CSV + local JSON save/re-import + copyable/printable follow-up text tracking per-supplier response status (`evidenced`, `claimed_not_evidenced`, `not_answered`), evidence ref, document date, deficiency, and next action across the 5 concrete evidence domains (Sites, Certificate, PNEC, Result/LOQ, Regulatory) — zero composite score, zero server upload!
+## Data contracts (`web/public/data/`)
+
+`datapackage.json` is a [Data Package v2](https://datapackage.org) descriptor listing each published file with its fields, size, SHA-256, licenses and sources. [`CITATION.cff`](CITATION.cff) says how to cite the dataset.
+
+| File | Contents |
+|---|---|
+| `search_index.json` | Array of products keyed by `ndc`, with `factories[]`, `best_tier`, `evidence_summary`, `evidence_flags`, `spl_status`, `te_code`, `route` and `options_overlap`. The build fails above 5,500,000 bytes |
+| `factories.json` | Sites by FEI: address, `registered_operations`, `bsi_amr.certificates[]`, `epa_echo.dmr_summary`, `hotspot_id` and `evidence[]` |
+| `spl_evidence.json` | Label records by NDC: `direct_declarations`, `source_declarations`, `source_traversal_status`, `source_discrepancy_note` and `label_sets` |
+| `companies.json` | Site counts, disclosure gap, Benchmark reporting and company-level BSI counts |
+| `hotspots.json` | Three study regions and their studies |
+| `pnec_table.json` | 134 targets (125 WHO, 126 AMRIA) in ng/L |
+| `meta.json` | Build mode, counts, sources, `spl_coverage`, `bsi_directory_review` and `global_context_studies` |
+| `sample_formulary.csv` | 25 real NDCs with made-up quantities |
+
+`spl_status` is `direct_declared`, `source_linked`, `repack_only`, `no_operations` or `not_fetched`. Product equivalence uses generic name, dosage form, strength, route and Orange Book code.
+
+### Version 5 coverage
+
+- **Labels:** 2,420 SETIDs. 3,002 of 3,018 indexed antibiotic NDCs have a label read (99.5%).
+- **Label links:** where a label declares API or finished-dose manufacture, the historical data lacks the site and DECRS gives one FEI, the full build adds a link with `linkage_method: DAILYMED_SPL` (46 links, 13 sites). Packing, labeling and testing never add one.
+- **BSI:** 157 certificates (177 listings). 56 are matched to 15 US-linked sites, 13 were reviewed and not matched, and 88 have no linked site.
+- **Company-level BSI:** `bsi_company_certificate_count`, `bsi_company_has_certified_sites` and `bsi_company_sites_note` describe a company. They never certify a site or product.
+- **Certificate expiry:** `lifecycle_status` is `expiring_soon` at 30 days or fewer and `expired` after the date. The browser rechecks on the day.
+- **Regions:** Patancheru–Bollaram, Baddi–Barotiwala–Nalagarh and the Pearl River Delta. Global context studies change no tier.
+
+### `--fda-only` mode
+
+Reads the FDA NDC Directory, DailyMed, DECRS, the Orange Book and EPA ECHO. It loads no ProPublica rows, WHO product export, BSI, company, region or PNEC data, and sets `meta.build_mode` to `fda_only`. The web app then shows a banner and says "not checked" wherever a source is missing. It removes the noncommercial sources but is not legal clearance.
+
+## Web app (`web/`)
+
+- **`/`:** search, evidence matrix, label declarations, EPA numeric exceedances, overdue reports and action levels, certificate warnings, more-documented AB-rated options.
+- **`/audit`:** CSV report, P&T brief, supplier letters (recipient: contract supplier, repackager or unconfirmed) and a follow-up register exported as CSV or JSON.
+- **`/leaderboard`:** disclosure gap by company, US-linked and worldwide certificates, and the 2026 AMR Benchmark figures.
+- **`/hotspots`:** study regions, global river and policy explainers, pathway diagram, policy timeline, glossary, methodology, WHO Good and Stringent levels, sources, data package download and BibTeX.
+
+## Verification
+
+`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. CI omits the journey. A quarterly workflow refreshes the data and opens a pull request.

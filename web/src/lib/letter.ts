@@ -8,7 +8,7 @@ import { companyCertificates } from "./leaderboard";
 import { date, oneLine, place, plural, siteName } from "./format";
 import { AMRIA_PNEC_URL, DEFAULT_PNEC_NG_L, ingredientPnecs, ngl, pnecNotes, strictest, WHO_GUIDANCE_URL } from "./pnec";
 import { declarationTexts, directDeclarations, isRepackaged, isRepackLabel, labelCited, sourceDeclarations, splFor } from "./spl";
-import { isUndisclosed } from "./tiers";
+import { isUndisclosed, namesDrug } from "./tiers";
 import type { BsiCertificate, BuildMode, Company, Drug, EvidenceKey, Factory, FactoryLink, FactoryMap, IngredientPnec, Pnec, SplEvidence, SplMap } from "./types";
 
 /**
@@ -323,13 +323,20 @@ ${
   }${counts.some((d) => d.action_level_results > 0) ? "An action-level result is not a breach of an enforceable limit. " : ""}These records cover permit and program compliance. They do not measure antibiotic concentrations, so they neither show nor rule out an antibiotic discharge.`;
 }
 
+/** Dosage form text that describes our own review of the entry. It is for the app, never for the supplier. */
+const REVIEW_TEXT = /\b(?:BSI|reviewed|provisional)\b/i;
+
+/** `stage_note` and the review text stay out: they explain how the record was built. The supplier is asked to confirm the reading instead. */
 function certificateLine(c: BsiCertificate, today: string): string {
   const gaps = certificateGaps(c, today);
   const stage = c.certified_stage;
+  const stageName = stage && STAGE_LABEL[stage].toLowerCase().replace(/\b(api|fdf)\b/g, (w) => w.toUpperCase());
   const forms = certificateForms(c);
   return [
     `  - ${c.scope.startsWith(c.number) ? c.scope : `${c.number}: ${c.scope}`}`,
-    `    Edition: ${certificateEdition(c) ?? "not recorded"}. Stage: ${stage ? STAGE_LABEL[stage].toLowerCase().replace(/\b(api|fdf)\b/g, (w) => w.toUpperCase()) : "not recorded"}.${forms ? ` Scope: ${forms.replace(/\.$/, "")}.` : ""}${c.stage_note ? ` ${c.stage_note}` : ""}`,
+    `    Edition: ${certificateEdition(c) ?? "not recorded"}. Stage: ${stageName ?? "not recorded"}${
+      stageName && c.stage_note ? ", as we read the public entry, which does not state one. Please confirm" : ""
+    }.${forms ? (REVIEW_TEXT.test(forms) ? " The public entry does not fully specify the dosage form." : ` Scope: ${forms.replace(/\.$/, "")}.`) : ""}`,
     `    ${
       gaps.includes("expired")
         ? `Our record says it ${c.valid_until ? `was valid until ${date(c.valid_until)}` : "has expired"}. Please send the current certificate.`
@@ -339,19 +346,42 @@ function certificateLine(c: BsiCertificate, today: string): string {
     }`,
     gaps.includes("stage") &&
       `    Still open: ${
-        stage === "api" ? "finished-dose manufacture, which this certificate does not cover" : stage === "fdf" ? "active ingredient (API) manufacture, which this certificate does not cover" : "which manufacturing stages it covers"
+        stage === "api" ? "finished-dose manufacture, which this certificate does not cover" : "active ingredient (API) manufacture, which this certificate does not cover"
       }.`,
   ].filter(Boolean).join("\n");
 }
 
+/** Lists the certificates that state a stage and name a product on this letter. The rest of a site's certificates get one sentence per kind. */
 function certificateParagraph(items: SupplierItem[], today: string): string {
   const sites = bySite(items.filter(holdsCertificate));
-  const certificates = sites.flatMap((i) => certificatesOf(i.factory));
-  return `We verified ${certificates.length > 1 ? "BSI certificates" : "a BSI certificate"} for antibiotic manufacturing at ${sentenceList(sites.map((i) => `${siteName(i.site)}, ${place(i.site)}`))}, and we recognize that work:
-
-${certificates.map((c) => certificateLine(c, today)).join("\n") || "  - The certificate details are not in our copy of the record. Please send them."}
-
-A certificate covers only the products, dosage forms and stages it names. For each product below, please tell us which certificate applies, and send the same evidence for every stage and site it does not cover.`;
+  const where = (i: SupplierItem) => `${siteName(i.site)}, ${place(i.site)}`;
+  const listed: string[] = [];
+  const summaries: string[] = [];
+  let total = 0;
+  for (const s of sites) {
+    const drugs = items.filter((i) => i.site.fei === s.site.fei).map((i) => i.drug);
+    const names = (c: BsiCertificate) => drugs.some((d) => namesDrug(d, `${c.scope} ${c.certified_products_note ?? ""}`));
+    const certificates = certificatesOf(s.factory);
+    const staged = certificates.filter((c) => c.certified_stage);
+    const relevant = staged.filter(names);
+    const unstaged = certificates.length - staged.length;
+    const other = staged.length - relevant.length;
+    const lists = (n: number) => `BSI's public directory lists ${n}${relevant.length > 0 ? " additional" : ""} ${n === 1 ? "certificate" : "certificates"} at ${sites.length === 1 ? "this address" : where(s)}`;
+    total += certificates.length;
+    listed.push(...relevant.map((c) => certificateLine(c, today)));
+    if (unstaged > 0) {
+      summaries.push(`${lists(unstaged)} whose manufacturing stage was not specified in the public entry; please confirm ${unstaged === 1 ? "whether it applies" : "which of them, if any, apply"} to the listed NDCs and stages.`);
+    }
+    if (other > 0) {
+      summaries.push(`${lists(other)} whose public ${other === 1 ? "entry does" : "entries do"} not name the products below; please tell us if ${other === 1 ? "it" : "any of them"} applies.`);
+    }
+  }
+  if (total === 0) listed.push("  - The certificate details are not in our copy of the record. Please send them.");
+  return [
+    `We verified ${total > 1 ? "BSI certificates" : "a BSI certificate"} for antibiotic manufacturing at ${sentenceList(sites.map(where))}, and we recognize that work${listed.length > 0 ? `:\n\n${listed.join("\n")}` : "."}`,
+    ...summaries,
+    "A certificate covers only the products, dosage forms and stages it names. For each product below, please tell us which certificate applies, and send the same evidence for every stage and site it does not cover.",
+  ].join("\n\n");
 }
 
 /** Facts first, in the third person: the reader may be a distributor or repackager, not the maker. */

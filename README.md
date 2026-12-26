@@ -47,7 +47,7 @@ Version 5, built 26 December 2026 (UTC). Counts come from [`meta.json`](web/publ
 
 ## Quick start
 
-Needs Python 3.9 or later and Node 22 or later.
+Needs Python 3.9 or later and Node 22.12 or later.
 
 ```bash
 # Run the web app
@@ -84,7 +84,7 @@ What the fuzzers first broke, and what changed, is in the [break report](docs/br
 python3 pipeline/build_data.py --fda-only --out <DIR>
 ```
 
-This writes a separate dataset from FDA, DailyMed and EPA inputs, with no ProPublica rows and no WHO, AMRIA or BSI data. The 25 December build holds 847 antibiotic NDCs, 1,229 links and 138 sites. The count depends on which labels are in your cache. It is meant for commercial reuse but is not legal clearance.
+This writes a separate dataset from FDA, DailyMed and EPA inputs, with no ProPublica rows and no WHO, AMRIA or BSI data. The count depends on which labels are in your cache. A run on 25 December 2026 from the version 5 cache, which holds 2,031 of the 2,910 label sets this mode asks for, gave 2,004 searchable antibiotics, 3,023 links and 183 sites. It is meant for commercial reuse but is not legal clearance.
 
 The web app recognizes this build. A banner on every page says which sources are missing, and the lookup, audit, brief, CSV and supplier letters say "not checked" where a full build would report a search result. The letters ask the supplier for its certificates and discharge targets directly. See the [methodology](docs/methodology-and-citations.md#licensing).
 
@@ -93,8 +93,8 @@ The web app recognizes this build. A banner on every page says which sources are
 - **No external practitioner has tested this yet.** The [test protocol](docs/practitioner-validation-protocol.md) is written, and no one has completed it.
 - **Missing evidence is not evidence of pollution.** "Undisclosed" means we found no public disclosure or certificate. A "more-documented" option has more public paperwork, not proven lower emissions.
 - **A label is not a batch record.** It lists the sites declared for a product, not the one that made your bottle. Listing is not FDA approval (21 CFR 207.77).
-- **Reading a label is not the same as finding a maker.** We have read 3,002 of 3,018 antibiotic labels. 513 of them declare no operation, and another 386 declare only repacking or relabeling.
-- **EPA permits here do not cover antibiotics.** Zero exceedances is not a clean result. Where no reports were returned, the result is unknown.
+- **Reading a label is not the same as finding a maker.** We have read 3,002 of 3,018 antibiotic labels. 513 of them declare no operation. Another 1,312 declare only repacking or relabeling, and for 387 of those we found no manufacturer on a source product's label.
+- **The EPA permits we reviewed monitor no antibiotic.** Zero exceedances is not a clean result. Where no reports were returned, the result is unknown.
 - **Certification is not WHO compliance.** BSI certifies the AMRIA standard. WHO's Good and Stringent levels go further (WHO 2024, Box 5). "Not in our reviewed BSI set" means we matched no certificate to that site and product. It does not mean that none exists.
 - **The register does not verify documents.** It checks that a reference looks like a file name, number or link. A person must open it.
 - **Never stop, skip or change a prescribed medicine without a clinician or pharmacist.** Finding no option does not prove a drug is sole source.
@@ -110,5 +110,6 @@ The main dataset is for **noncommercial use**. ProPublica's [`rx-inspector-data`
 - [web/](web/): Next.js app, with unit tests in `src/lib/__tests__/` and the fuzzer and browser journey in `tests/`
 - `web/public/data/`: the prebuilt dataset
 - [docs/](docs/): [methodology and sources](docs/methodology-and-citations.md), [practitioner test protocol](docs/practitioner-validation-protocol.md), [outreach playbook](docs/outreach-playbook.md) and [break report](docs/break-report.md)
-- [SPEC.md](SPEC.md): version 3 design and data contracts. It predates the expiry fields, the `--fda-only` build and version 5
+- [SPEC.md](SPEC.md): version 5 design and data contracts
+- [CITATION.cff](CITATION.cff) and [`datapackage.json`](web/public/data/datapackage.json): how to cite the data, and each file's fields, sources and licenses
 - [.github/workflows/](.github/workflows/): CI, and a quarterly data refresh that opens a pull request

@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { validateDataset, type DatasetName } from "../datasets";
 import { auditFormulary, parseFormulary } from "../formulary";
 import { indexesFor } from "../indexes";
 import {
@@ -385,5 +387,62 @@ describe("open-question suppliers", () => {
     expect(letter.match(/Site on record/g)).toHaveLength(2);
     expect(letter).toContain("Twin Labs (FEI 1): MANUFACTURE, PACK");
     expect(letter).toContain("Facility regulatory record: compliance flag (FEI 2)");
+  });
+});
+
+/** Runs on the committed dataset: the notes that leaked came from the pipeline, not from a fixture. */
+describe("supplier letters from the real data", () => {
+  const read = <K extends DatasetName>(n: K) => validateDataset(n, JSON.parse(readFileSync(`public/data/${n}.json`, "utf8")));
+  const drugs = read("search_index");
+  const factories = read("factories");
+  const sources = { factories, spl: read("spl_evidence"), companies: read("companies") };
+  const table = read("pnec_table");
+  const MODES: RecipientMode[] = ["contract_supplier", "repackager", "unconfirmed"];
+  const find = (list: Drug[]) => openQuestionSuppliers(auditFormulary(parseFormulary(list.map((d) => d.ndc).join("\n")), indexesFor(list)), sources, options.date);
+  const write = (s: Supplier, recipientMode: RecipientMode) => disclosureLetter(s, table, { ...options, recipientMode });
+  const pick = (...ndcs: string[]) => ndcs.map((ndc) => drugs.find((d) => d.ndc === ndc)!);
+  const certificates = Object.values(factories).flatMap((f) => f.bsi_amr?.certificates ?? []);
+  const INTERNAL = [
+    "never certifies a product link", "Confirm the dosage form independently", "Reviewed oral forms only", "Stage provisional",
+    ...new Set(certificates.flatMap((c) => c.stage_note ?? [])),
+  ];
+  const leaks = (letter: string) => INTERNAL.filter((t) => letter.toLowerCase().includes(t.toLowerCase()));
+
+  it("details Sandoz's two relevant certificates and sums up the other 14 in one sentence", () => {
+    // The data must still hold what leaked, or this proves nothing.
+    expect(factories["3002806523"]!.bsi_amr!.certificates!.filter((c) => c.stage_note?.includes("never certifies a product link"))).toHaveLength(14);
+    const [sandoz, ...others] = find(pick("0781-2613", "0781-1852"));
+    expect(others).toEqual([]);
+    for (const mode of MODES) {
+      const letter = write(sandoz!, mode);
+      expect(leaks(letter)).toEqual([]);
+      expect([...new Set(letter.match(/KM \d+/g))].sort()).toEqual(["KM 787696", "KM 797867"]);
+      expect(letter.split(
+        "BSI's public directory lists 14 additional certificates at this address whose manufacturing stage was not specified in the public entry; please confirm which of them, if any, apply to the listed NDCs and stages.",
+      )).toHaveLength(2);
+      expect(letter).toContain("Stage: finished dose (FDF), as we read the public entry, which does not state one. Please confirm.");
+    }
+  });
+
+  it("sums up certificates for products that are not on the letter", () => {
+    const letter = write(find(pick("67184-1007")).find((s) => s.name.startsWith("Qilu Antibiotics"))!, "unconfirmed");
+    expect([...new Set(letter.match(/KM \d+/g))]).toEqual(["KM 844306"]);
+    expect(letter).toContain("lists 6 additional certificates at this address whose public entries do not name the products below");
+  });
+
+  it("puts no internal review note in any letter, for every product at a certified site", () => {
+    const certified = drugs.filter((d) => d.factories.some((f) => factories[f.fei]?.bsi_amr?.certified));
+    expect(certified.length).toBeGreaterThan(70);
+    // One at a time as well as together: which certificates are relevant depends on the products.
+    for (const list of [certified, ...certified.map((d) => [d])]) {
+      for (const s of find(list)) {
+        for (const mode of MODES) {
+          const letter = write(s, mode);
+          expect(leaks(letter)).toEqual([]);
+          // A certified link always shows the certificate behind it.
+          if (s.items.some((i) => i.site.tier === "bsi_certified")) expect(letter).toMatch(/^  - KM \d+/m);
+        }
+      }
+    }
   });
 });
