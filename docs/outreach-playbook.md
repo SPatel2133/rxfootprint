@@ -2,7 +2,7 @@
 
 **Goal:** get specific corrections from people who can act on this evidence. Publicity comes later, if at all.
 
-**Status:** these are drafts for version 8.0.1. Nothing here has been sent, no organization named below has endorsed RxFootprint, and no external practitioner has completed the [validation protocol](practitioner-validation-protocol.md).
+**Status:** these are drafts for version 8.0.2. Nothing here has been sent, no organization named below has endorsed RxFootprint, and no external practitioner has completed the [validation protocol](practitioner-validation-protocol.md).
 
 **First gate: licensing.** ProPublica releases its data under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): noncommercial use, with attribution and a link back to Rx Inspector. RxFootprint's product list and factory links come from it, so adding FDA label data does not remove the limit. WHO's 2024 guidance, the source of the WHO PNECs, is also noncommercial (CC BY-NC-SA 3.0 IGO). **Ask ProPublica first. Do not contact Vizient, Premier or any other purchasing group until ProPublica has answered in writing**, and do not offer a commercial pilot before the rights are settled.
 

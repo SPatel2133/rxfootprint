@@ -171,54 +171,56 @@ def historical_links():
     return [dict(row, fei=row["fei"].lstrip("0")) for row in csv_rows("ndc.csv")]
 
 
-# One FEI can hold several addresses, and the file's last row is the one shown. Apotex's Toronto campus has
-# five, and its last is a laboratory. Show the plant instead. Every other FEI keeps its last row.
-DISPLAY_ADDRESS = {"3002906944": "150 Signet Drive,"}
-
-
-def registration_rows():
-    """The one registration row shown for each active FEI."""
+def active_registrations():
+    """Every non-excluded DECRS row, in file order, with a normalized FEI."""
     with zipfile.ZipFile(CACHE / "decrs.zip") as z:
         rows = z.read("drls_reg.txt").decode("cp1252").splitlines()
     if rows[0].split("\t")[5].strip() != "OPERATIONS":
         raise ValueError("Unexpected FDA DECRS layout")
-    result = {}
     for line in rows[1:]:
         cols = [v.strip() for v in line.split("\t")]
-        if len(cols) < 14 or not cols[0].isdigit() or cols[13] == "Y":
-            continue
-        fei = str(int(cols[0]))
-        if fei in result and fei in DISPLAY_ADDRESS and result[fei][3].startswith(DISPLAY_ADDRESS[fei]):
-            continue
-        result[fei] = cols
-    return result
+        if len(cols) >= 14 and cols[0].isdigit() and cols[13] != "Y":
+            yield str(int(cols[0])), cols, {op.strip() for op in cols[5].split(";") if op.strip()}
 
 
-def registrations():
+def registration_rows(keep_address=None):
+    """Prefer the last manufacturing row. Preserve an address-specific match on the last active row."""
+    last, plants, operations = {}, {}, {}
+    for fei, cols, declared in active_registrations():
+        last[fei] = cols
+        operations.setdefault(fei, set()).update(declared)
+        if declared & {"MANUFACTURE", "API MANUFACTURE"}:
+            plants[fei] = cols
+    for fei, cols in last.items():
+        plant = plants.get(fei, cols)
+        if plant is not cols and not (keep_address and keep_address(fei, cols[2], cols[3])):
+            last[fei] = plant
+        # Operations describe the FEI as a whole. Name, address and expiration stay on one row.
+        last[fei][5] = "; ".join(sorted(operations[fei]))
+    return last
+
+
+def registrations(rows=None):
     # Never copy personal contact fields.
+    if rows is None:
+        rows = registration_rows()
     return {
         fei: (cols[2], cols[3], [op.strip() for op in cols[5].split(";") if op.strip()])
-        for fei, cols in registration_rows().items()
+        for fei, cols in rows.items()
     }
 
 
 def manufacturing_sites():
-    """Active FEIs with any registration row for manufacture. One FEI can hold several addresses with different operations."""
-    with zipfile.ZipFile(CACHE / "decrs.zip") as z:
-        rows = z.read("drls_reg.txt").decode("cp1252").splitlines()
-    table = [[v.strip() for v in line.split("\t")] for line in rows[1:]]
-    return {
-        str(int(cols[0]))
-        for cols in table
-        if len(cols) >= 14 and cols[0].isdigit() and cols[13] != "Y"
-        and "MANUFACTURE" in {op.strip() for op in cols[5].split(";")}
-    }
+    """Only a declaration of MANUFACTURE can corroborate a finished-product label."""
+    return {fei for fei, _, operations in active_registrations() if "MANUFACTURE" in operations}
 
 
-def registration_expirations():
-    """ISO expiration date by FEI, from the same registration row registrations() keeps."""
+def registration_expirations(rows=None):
+    """ISO expiration date from the same row as the displayed address."""
+    if rows is None:
+        rows = registration_rows()
     result = {}
-    for fei, cols in registration_rows().items():
+    for fei, cols in rows.items():
         found = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", cols[4])
         result[fei] = f"{found[3]}-{int(found[1]):02}-{int(found[2]):02}" if found else None
     return result

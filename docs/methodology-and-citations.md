@@ -6,7 +6,7 @@ RxFootprint follows one chain of evidence for each US drug product code:
 
 It reports what each record establishes and what it leaves open. It holds no antibiotic discharge measurements for any factory, and it does not score pollution.
 
-**Data snapshot:** sources retrieved 25 and 26 December 2026. [`meta.json`](../web/public/data/meta.json) is the authority on counts, and holds SHA-256 values for the bulk downloads. If a number here disagrees with it, trust `meta.json`. This page describes **version 8.0.1**. Sections 1 to 12 cover the US data, [Section 13](#13-canada-methodology-and-sources) covers Canada, and [Section 14](#14-falsifiability-and-empirical-validation-agenda) says how the project could be proved wrong. How well the data repeats its sources is tested in the [accuracy audit](accuracy-audit.md). Build rules are in the [pipeline README](../pipeline/README.md).
+**Data snapshot:** sources retrieved 25 and 26 December 2026. [`meta.json`](../web/public/data/meta.json) is the authority on counts, and holds SHA-256 values for the bulk downloads. If a number here disagrees with it, trust `meta.json`. This page describes **version 8.0.2**. Sections 1 to 12 cover the US data, [Section 13](#13-canada-methodology-and-sources) covers Canada, and [Section 14](#14-falsifiability-and-empirical-validation-agenda) says how the project could be proved wrong. How well the data repeats its sources is tested in the [accuracy audit](accuracy-audit.md). Build rules are in the [pipeline README](../pipeline/README.md).
 
 ## Contents
 
@@ -75,6 +75,8 @@ ProPublica tied some products to a site by address alone (`ADDRESS_MATCH`). Vers
 ### A site can be linked and no longer registered
 
 Links go back years. `registration_active` is true only where FDA's registration file lists the site and its `EXPIRATION_DATE` had not passed on the build date. 949 of 995 sites pass. Of the 20 sites linked to Teva, 11 do. The other nine are historical links, not current suppliers.
+
+An FEI can cover several buildings. We show the last active row that lists manufacture or API manufacture. We keep the last active row instead if it already matches an EPA record or if none lists either type of manufacture. The name and expiration come from the displayed row. The operations cover every active row under that FEI, so the displayed building need not perform them all.
 
 ### What DailyMed labels declare
 
@@ -182,11 +184,12 @@ Many labels print a sentence such as "Manufactured by: Lupin Limited, Goa 403722
 | Which statement wins | "Manufactured by", then "Manufactured for", then "Distributed by" |
 | When it is null | No company is named, only a repackager is named, or two unrelated makers are named |
 | Country | Taken from the statement, or from a "Made in" line just after it. A distributor's address never sets it |
+| Flattened columns | Two names follow the order of the two headings. A Canadian province in the first address and a US ZIP in the second let us assign a single printed “Canada” to the first column |
 | Shared labels | A package panel counts only for the product codes it prints |
 | Devices | Instructions for Use that name no company found elsewhere on the label are skipped, so a nebulizer's maker is not taken for the drug's |
 | What it can change | It never closes a gap. It can support or contradict an address match, as described above, or add an unconfirmed link, as described next |
 
-The app marks it as an unverified statement. Against one person's reading of 100 labels, it was right on 80 of 81 after one fix (98.8%, 95% interval 93.3 to 99.8%). An independent AI reviewer then read 95 other labels from version 8.0.0 and found 97.5% precision and 95.1% recall. Version 8.0.1 fixes the defects it found. See the [audit](accuracy-audit.md#second-pass-by-an-ai-reviewer-v801).
+The app marks it as an unverified statement. Against one person's reading of 100 labels, it was right on 80 of 81 after one fix (98.8%, 95% interval 93.3 to 99.8%). An independent AI reviewer then read 95 other labels from version 8.0.0 and found 97.5% precision and 95.1% recall. Version 8.0.1 corrected the maker and role errors. Version 8.0.2 recovered the printed country on three flattened labels. See the [audit](accuracy-audit.md#second-pass-by-an-ai-reviewer-v801).
 
 ### A maker and place printed on the label
 
@@ -544,9 +547,9 @@ WHO asks adopters to assess whether added criteria could disturb supply chains o
 
 ### How a site is matched
 
-120 US sites have an EPA record, and 36 of them pass our flag threshold. Of the 76 US sites linked to an antibiotic, 63 have a record.
+121 US sites have an EPA record, and 36 of them pass our flag threshold. Of the 76 US sites linked to an antibiotic, 64 have a record.
 
-- **79 were matched by rule:** same firm, street, city, state and ZIP.
+- **80 were matched by rule** with the same firm, street, city, state and ZIP.
 - **41 were matched by hand, new in version 8.** EPA often shows a former occupant's name, so the rule missed them. Each has a permit record, under the same EPA registry ID, that names the FDA firm at the FDA address.
 
 **Read the note beside the counts.** 24 records carry `epa_caveat_note`, which the app shows next to the figures. For example:
@@ -767,7 +770,7 @@ Checked on 25 December 2026. Four entries are easy to overstate. **India's draft
 
 This removes the noncommercial sources. **It is not legal clearance.** Text inside public label records may carry separate rights, so take your own advice before selling anything built on it. Two more limits:
 
-- **The count depends on the label cache.** The run above, on 26 December 2026 with version 8.0.1, read cached labels only and had 3,039 of the 3,040 label sets it asks for. The main build had fetched them earlier, using ProPublica links to decide what to fetch first. No ProPublica row is in the output. For a fully independent run, start with an empty `pipeline/.cache/spl/`. The count may differ.
+- **The count depends on the label cache.** The run above, on 26 December 2026 with version 8.0.2, read cached labels only and had 3,039 of the 3,040 label sets it asks for. The main build had fetched them earlier, using ProPublica links to decide what to fetch first. No ProPublica row is in the output. For a fully independent run, start with an empty `pipeline/.cache/spl/`. The count may differ.
 - **718 of its products have no linked site.** A link needs a label declaration that resolves to one FDA establishment. The rest are listed as `unlinked_fda_listed`.
 
 **The web app never reports a missing source as an empty search.** It reads `build_mode` from `meta.json`. In this mode a banner names the missing sources on every page. Certification, company reporting, discharge targets, study regions and options read "not checked" in the lookup, audit, CSV, P&T brief and letters. If `meta.json` cannot be read, the audit offers no report, brief or letter.
@@ -782,7 +785,7 @@ All were retrieved or reviewed on **25 December 2026**. "Edition" is the source'
 
 | Source | Edition | Used for |
 |---|---|---|
-| [ProPublica Rx Inspector, `ndc_fei.csv`](https://raw.githubusercontent.com/propublica/rx-inspector-data/main/ndc_fei.csv) ([README](https://github.com/propublica/rx-inspector-data)) | Last updated November 2025 | 47,705 source rows linking NDCs to factories, `api_mfr`. Two are left out, because FDA now lists those codes under a new application |
+| [ProPublica Rx Inspector, `ndc_fei.csv`](https://raw.githubusercontent.com/propublica/rx-inspector-data/main/ndc_fei.csv) ([README](https://github.com/propublica/rx-inspector-data)) | Last updated November 2025 | 47,705 source rows linking 39,008 distinct NDCs to factories, `api_mfr`. Two are left out, because FDA now lists those codes under a new application |
 | [FDA NDC Directory via openFDA](https://download.open.fda.gov/drug/ndc/drug-ndc-0001-of-0001.json.zip) | Current file | Product names, forms, strengths |
 | [FDA DECRS](https://www.accessdata.fda.gov/cder/drls_reg.zip) | Current file | Addresses and registered operations, 949 sites |
 | [FDA Orange Book](https://www.fda.gov/media/76860/download) | Current file | Equivalence codes and `ob_group_id` |

@@ -1,4 +1,4 @@
-# RxFootprint v8.0.1: design and data contracts
+# RxFootprint v8.0.2: design and data contracts
 
 ## Mission
 
@@ -62,11 +62,11 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 
 ## Data contracts (`web/public/data/`)
 
-`datapackage.json` is a [Data Package v2](https://datapackage.org) descriptor at version 8.0.1. It lists each published file, `canada/` included, with its fields, size, SHA-256, licenses and sources. [`CITATION.cff`](CITATION.cff) says how to cite the dataset.
+`datapackage.json` is a [Data Package v2](https://datapackage.org) descriptor at version 8.0.2. It lists each published file, `canada/` included, with its fields, size, SHA-256, licenses and sources. [`CITATION.cff`](CITATION.cff) says how to cite the dataset.
 
 | File | Contents |
 |---|---|
-| `search_index.json` | Array of products keyed by `ndc`, with `factories[]`, `best_tier`, `evidence_summary`, `evidence_flags`, `spl_status`, `te_code`, `route`, `more_documented_alternatives` and the fields below. The build fails above 7,000,000 bytes. It now holds 6,925,251 |
+| `search_index.json` | Array of products keyed by `ndc`, with `factories[]`, `best_tier`, `evidence_summary`, `evidence_flags`, `spl_status`, `te_code`, `route`, `more_documented_alternatives` and the fields below. The build fails above 7,000,000 bytes. It now holds 6,925,146 |
 | `factories.json` | Sites by FEI: address, `registered_operations`, `registration_active`, `bsi_amr.certificates[]`, `epa_echo.dmr_summary`, `hotspot_id`, `evidence[]`, `regulatory_orders[]`, `wastewater_destination`, `eprtr_archive` and `parent_disclosure_unconfirmed` |
 | `spl_evidence.json` | Label records by NDC: `direct_declarations`, `source_declarations`, `source_traversal_status`, `source_discrepancy_note`, `source_chain`, `repack_operation_declared`, `label_sets`, `label_prose_maker` and `prose_site_match` |
 | `companies.json` | 44 companies: site counts, current registrations, reporting channel, Benchmark review or own report, and company-level BSI counts |
@@ -74,6 +74,10 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 | `pnec_table.json` | 134 targets (125 WHO, 126 AMRIA) in ng/L |
 | `meta.json` | Build mode, counts, sources, `data_licensing`, `spl_coverage`, `application_counts`, `bsi_certificate_review`, `global_context_studies`, `medicaid_summary` and `quality_metrics` |
 | `sample_formulary.csv` | 25 real NDCs, 16 of them injectables, with made-up quantities |
+
+`registered_operations` lists the union of operations across active DECRS rows for the FEI. The name, address and expiration come from one row. The last manufacturing or API manufacturing row wins, unless the last active row already matches an EPA record. Without a manufacturing row, the last active row wins. An operation can belong to another building under the same FEI.
+
+The ProPublica coverage note in `meta.json` counts rows and distinct NDCs in the raw CSV before any filtering or label additions.
 
 `spl_status` is `direct_declared`, `source_linked`, `repack_only`, `no_operations` or `not_fetched`. Product equivalence uses `ob_group_id` alone.
 
@@ -85,7 +89,7 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 | `anda_leads` | Product | `application_number`, `feis[]`, `donor_ndcs[]`, `multi_site`, `evidence_method` and `note`. Only on unlinked products |
 | `source_chain`, `repack_operation_declared` | Label | The source products followed, in order, and whether this label itself declares repacking |
 | `prose_site_match` | Label | The one registration the printed maker and place match, with the statement and the basis |
-| `epa_echo.epa_caveat_note` | Factory | What a reader must know before using the counts. 24 of the 120 matched sites carry one |
+| `epa_echo.epa_caveat_note` | Factory | What a reader must know before using the counts. 24 of the 121 matched sites carry one |
 | `eprtr_archive` | Factory | EU pollutant register, 2007–2019: latest water releases and wastewater transfers, years and `caveat`. An empty list means nothing above the threshold, not zero |
 | `parent_disclosure_unconfirmed` | Factory | Ownership only, as above. 5 sites |
 | `wastewater_destination.type` | Factory | Also `industrial_park_wwtp`, with `source_url` |
@@ -154,7 +158,7 @@ Read a missing flag as false. Read missing Medicaid volume as unknown, not zero,
 - **BSI:** 57 reviewed certificates at 16 US-linked sites. 13 more were reviewed and not matched. 79 products earn credit.
 - **Medicaid:** 1,531 antibiotic NDCs, 57.3 million prescriptions, $1.705 billion before rebates.
 - **Companies:** 44. Six publish results against antibiotic limits, all of them among the 14 reviewed against the Benchmark. 0 of the other 30 do.
-- **EPA:** 120 US sites matched, 36 flagged. 41 were matched by hand through a permit record that names the FDA firm. Of 76 US sites linked to an antibiotic, 63 have a record.
+- **EPA:** 121 US sites matched, 36 flagged. 41 were matched by hand through a permit record that names the FDA firm. Of 76 US sites linked to an antibiotic, 64 have a record.
 - **EU register archive:** 14 sites. **Wastewater destinations:** 9 sites.
 - **Indian orders:** 5 factories. 172 antibiotics are tied to one by ID. All 172 carry both product flags, and none is offered as an option.
 - **Company-level BSI:** `bsi_company_certificate_count`, `bsi_company_has_certified_sites` and `bsi_company_sites_note` describe a company. They never certify a site or product.
@@ -213,4 +217,4 @@ The audit's "Hotspot-linked" count and its `hotspot_linked` CSV column use a fac
 
 ## Verification
 
-`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. At version 8.0.1 that is 164 Python tests, 655 web tests, 28,638 fuzzer trials over three seeds with 0 failures, and 39 browser journey steps. CI omits the journey, and runs the Python tests on 3.9 and 3.12. A quarterly workflow refreshes the data and opens a pull request.
+`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. At version 8.0.2 that is 167 Python tests, 655 web tests, 28,638 fuzzer trials over three seeds with 0 failures, and 39 browser journey steps. CI omits the journey, and runs the Python tests on 3.9 and 3.12. A quarterly workflow refreshes the data and opens a pull request.

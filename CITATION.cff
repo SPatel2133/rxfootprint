@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: If you use this dataset or software, please cite it as below and follow the licenses of its sources.
 title: "RxFootprint: antibiotic products, factories and environmental evidence"
 type: dataset
-version: 8.0.1
+version: 8.0.2
 date-released: "2026-12-26"
 authors:
   - name: RxFootprint contributors

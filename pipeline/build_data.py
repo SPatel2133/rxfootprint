@@ -999,12 +999,27 @@ def application_leads(products, labels, links, registrations):
     return leads
 
 
+def display_rows(epa):
+    """Do not move an existing EPA match to another building under the same FEI."""
+    def matched(fei, name, address):
+        street, city, _, state_zip = src.address_parts(address)
+        return reviewed_sites.pinned(reviewed_sites.EPA, fei, name, address) or (
+            state_zip and epa.get(src.epa_key(name, street, city, *state_zip))
+        )
+
+    return src.registration_rows(matched)
+
+
 def assemble(refresh=False, *, fda_only=False, build_date=None, spl_seconds=240):
     build_date = build_date or utc_today()
     rows = [] if fda_only else src.historical_links()
-    registrations, expirations = src.registrations(), src.registration_expirations()
+    # Count the input before dropping reassigned NDCs or adding any label-derived links.
+    raw_ndcs = len({row["ndc"] for row in rows})
+    raw_coverage = f"{len(rows):,} source rows across {raw_ndcs:,} NDCs. Duplicate FEI pairs consolidated."
     echo = json.loads((src.CACHE / "echo.json").read_bytes())
     epa = src.echo_index(echo)
+    selected = display_rows(epa)
+    registrations, expirations = src.registrations(selected), src.registration_expirations(selected)
     applications, links, supplied = defaultdict(set), defaultdict(dict), defaultdict(set)
     factories = {}
     for r in rows:
@@ -1083,6 +1098,7 @@ def assemble(refresh=False, *, fda_only=False, build_date=None, spl_seconds=240)
         labels,
         spl_coverage,
         cms,
+        raw_coverage,
     )
 
 
@@ -1137,6 +1153,7 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
         labels,
         spl_coverage,
         cms,
+        raw_coverage,
     ) = assemble(refresh, fda_only=fda_only, build_date=build_date, spl_seconds=spl_seconds)
     if fda_only:
         who, co, hot, pn = [], [], [], []
@@ -1206,7 +1223,7 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
         "factories_with_regulatory_orders": sum(bool(f.get("regulatory_orders")) for f in fs),
     }
     coverage = {
-        "ndc.csv": f"{len(rows) - label_links:,} source rows across {len(links):,} NDCs. Duplicate FEI pairs consolidated.",
+        "ndc.csv": raw_coverage,
         "ndc.zip": f"{exact:,} NDC hits, {len(drugs):,} retained after identity and application checks. {len(index):,} searchable.",
         "decrs.zip": f"{counts['decrs_matched_factories']} current registrations matched by FEI. Missing addresses remain unknown.",
         "orange.zip": f"{counts['orange_book_codes']:,} products with one unambiguous marketed code at the same application and strength.",

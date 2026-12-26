@@ -1596,7 +1596,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(licenses["pnec-table"], {"CC-BY-NC-SA-3.0-IGO", "AMRIA-all-rights-reserved"})
         pnec = next(r for r in package["resources"] if r["name"] == "pnec-table")
         self.assertIn("permission required for redistribution", pnec["description"])
-        self.assertEqual(package["version"], "8.0.1")
+        self.assertEqual(package["version"], "8.0.2")
         citation = (etl.OUT.parents[2] / "CITATION.cff").read_text(encoding="utf-8")
         self.assertIn(f"\nversion: {datapackage.VERSION}\n", citation)
         self.assertLessEqual(
@@ -1675,6 +1675,13 @@ class PipelineTests(unittest.TestCase):
         self.assertFalse([d["ndc"] for d in drugs if not d["is_antibiotic"]])
         self.assertFalse([d["ndc"] for d in drugs if "vancomycin" in d["generic_name"] and d not in injected])
 
+    @unittest.skipUnless((src.CACHE / "ndc.csv").exists(), "Run build_data.py for raw coverage verification")
+    def test_propublica_coverage_before_filtering_or_label_additions(self):
+        rows = src.csv_rows("ndc.csv")
+        ndcs = {row["ndc"] for row in rows}
+        source = next(s for s in self.meta["sources"] if s["id"] == "propublica_rx_inspector")
+        self.assertEqual(source["coverage"], f"{len(rows):,} source rows across {len(ndcs):,} NDCs. Duplicate FEI pairs consolidated.")
+
     @unittest.skipUnless(
         all((src.CACHE / k).exists() for k in src.FILES),
         "Run build_data.py for raw data verification",
@@ -1725,11 +1732,11 @@ class PipelineTests(unittest.TestCase):
             {n for n in declared_ndcs if n in self.drugs and self.drugs[n]["is_antibiotic"]},
             {d["ndc"] for d in self.rows if d["is_antibiotic"] and d["api_site_declared"]},
         )
-        direct = src.registrations()
         raw_echo = json.loads((src.CACHE / "echo.json").read_bytes())
         echoes = {e["RegistryID"]: e for e in raw_echo}
         self.assertEqual(len(echoes), len(raw_echo))
         index = src.echo_index(raw_echo)
+        direct = src.registrations(etl.display_rows(index))
         for fei, f in self.sites.items():
             if f["registered_address"]:
                 self.assertEqual(
@@ -1911,7 +1918,7 @@ class EnrichmentTests(unittest.TestCase):
     # --- Label text ---
 
     def test_prose_match_never_carries_a_site_fact(self):
-        # 188 at version 8.0.1. Labels change weekly, so these counts are bounded, not fixed.
+        # 188 at version 8.0.2. Labels change weekly, so these counts are bounded, not fixed.
         links = sum(bool(f.get("prose_match_unconfirmed")) for d in self.rows for f in d["factories"])
         self.assertEqual(self.meta["counts"]["unconfirmed_prose_links"], links)
         self.assertGreater(links, 100)
@@ -1937,7 +1944,7 @@ class EnrichmentTests(unittest.TestCase):
         self.assertEqual(self.drugs["0456-2700"]["best_tier"], "undisclosed")
 
     def test_shown_registration_row(self):
-        """One FEI, several addresses. Only the reviewed FEI departs from the file's last row."""
+        """The display row supplies the expiry. All active rows supply the FEI's operations."""
         head = ["FEI_NUMBER", "DUNS_NUMBER", "FIRM_NAME", "ADDRESS", "EXPIRATION_DATE", "OPERATIONS"] + [""] * 8
 
         def row(fei, address, operations, expires="12/31/2027", excluded="N"):
@@ -1945,7 +1952,13 @@ class EnrichmentTests(unittest.TestCase):
 
         plant = row("3002906944", "150 Signet Drive, Toronto", "ANALYSIS; MANUFACTURE")
         laboratory = row("3002906944", "3701 Weston Raod, Toronto", "ANALYSIS", "12/31/2026")
-        others = [row("0009", "1 Plant St", "MANUFACTURE"), row("0009", "2 Office St", "ANALYSIS")]
+        others = [
+            row("0009", "1 Plant St", "MANUFACTURE"),
+            row("9", "2 Office St", "ANALYSIS; PACK; LABEL"),
+            row("9", "3 Plant St", "API MANUFACTURE; PACK"),
+            row("9", "4 Office St", "LABEL"),
+            row("9", "5 Closed St", "STERILIZE; MANUFACTURE", excluded="Y"),
+        ]
 
         def read_rows(*rows):
             with TemporaryDirectory() as folder, patch.object(src, "CACHE", Path(folder)):
@@ -1957,10 +1970,30 @@ class EnrichmentTests(unittest.TestCase):
             shown, expires = read_rows(*rows, *others)
             self.assertEqual(shown["3002906944"], ("Firm", "150 Signet Drive, Toronto", ["ANALYSIS", "MANUFACTURE"]))
             self.assertEqual(expires["3002906944"], "2027-12-31")
-            self.assertEqual(shown["9"][1], "2 Office St")
+            self.assertEqual(shown["9"], (
+                "Firm", "3 Plant St", ["ANALYSIS", "API MANUFACTURE", "LABEL", "MANUFACTURE", "PACK"]
+            ))
+        self.assertEqual(read_rows(*others[:2])[0]["9"][1], "1 Plant St")
+        self.assertEqual(read_rows(*reversed(others))[0]["9"][1], "1 Plant St")
+        self.assertEqual(read_rows(others[1], others[3])[0]["9"][1], "4 Office St")
         # Without the plant's row, the site keeps what FDA still lists.
         self.assertEqual(read_rows(laboratory)[0]["3002906944"][1], "3701 Weston Raod, Toronto")
-        self.assertIn("MANUFACTURE", read("factories")["3002906944"]["registered_operations"])
+        apotex = self.sites["3002906944"]
+        self.assertTrue(apotex["registered_address"].startswith("150 Signet Drive,"))
+        self.assertEqual(apotex["registered_operations"], ["ANALYSIS", "MANUFACTURE", "PACK"])
+
+    def test_multi_address_epa_matches_stay_at_the_matched_building(self):
+        # ONY has two different registry IDs. Amneal's permit was reviewed for building C only.
+        for fei, street, registry in (
+            ("1319086", "455 Commerce Dr", "110004508033"),
+            ("3008861605", "1045 Centennial Ave Bldg C", "110070225370"),
+            # Carlsbad's manufacturing address has its own exact ECHO match.
+            ("1000135190", "5923 BALFOUR CT", "110028198439"),
+        ):
+            site = self.sites[fei]
+            self.assertEqual(site["address"], street)
+            self.assertEqual(site["epa_echo"]["registry_id"], registry)
+            self.assertIn("MANUFACTURE", site["registered_operations"])
 
     def test_prose_link_to_a_flagged_site(self):
         """The worst case: a flagged, certified, reporting site in a studied region with an order against it."""

@@ -1,0 +1,2170 @@
+{
+  "note": "AI-assisted second-pass readings (not human practitioner review) of RxFootprint v8.0.0 (c0a25c6), before the v8.0.1 and v8.0.2 parser fixes. The findings and accuracy estimates describe that earlier snapshot.",
+  "audited_at": "2026-12-26T18:12:42Z",
+  "commit": "c0a25c6",
+  "auditor": "Claude (Opus 5.6), read-only sub-agent review",
+  "data_note": "search_index.json and spl_evidence.json are byte-identical to commit c0a25c6. pipeline/canada.py, pipeline/equivalence.py and two test files changed in the working tree during the audit; this reviewer did not edit them.",
+  "prose_total_ndcs": 194,
+  "prose_checked_distinct_feis": 44,
+  "prose_approved_count": 188,
+  "prose_flagged_count": 6,
+  "prose_approved_distinct_feis": 42,
+  "prose_verdict_note": "Approved means the printed firm and place match one active DECRS firm registered for MANUFACTURE. It does not prove that the product was made there. No flagged link is proven to name a wrong factory; each fails the claim of being the unique one.",
+  "prose_flagged_false_positives": [
+    {
+      "ndc": "60505-4833",
+      "fei": "3002906944",
+      "prose_text": "Manufactured by: Apotex Inc., Toronto, Ontario, Canada M9L 1T9",
+      "fda_name": "Apotex Inc.",
+      "fda_address": "3701 Weston Raod, Toronto, Ontario M9L 2S8, Canada (CAN)",
+      "registered_operations": [
+        "ANALYSIS"
+      ],
+      "via_source_ndc": null,
+      "certainty": "probable",
+      "category": "corporate_address_not_site_specific",
+      "reason": "M9L 1T9 is 150 Signet Drive, which looks like a company-wide address on Apotex labels, not proof of the plant. Counter-example in our own data: 60505-4775 (doxycycline) prints 'Apotex Inc., Toronto, Ontario, Canada M9L 1T9', but the only Apotex Inc. establishment its SPL lists (without operations) is DUNS 205576023 = FEI 3002808376, 50 Steinway Blvd., Etobicoke. That Etobicoke FEI and Richmond Hill (3001617666) are also active Apotex Inc. sites registered for MANUFACTURE; the rule's comment considers only the M9L addresses. No label of this product declares a site, so the true plant is unknown. This does not show the linked FEI is wrong, only that it is not unique.",
+      "published_record_issue": "factories.json shows this FEI as 3701 Weston Raod, ANALYSIS only. The DECRS row that would support the match is 150 Signet Drive, M9L 1T9, ANALYSIS; MANUFACTURE (DUNS 209429182), and it is not the row displayed.",
+      "alternative_feis": [
+        "3002808376",
+        "3001617666"
+      ],
+      "recommended_action": "Withdraw the rule. In any case, publish the matched DECRS row, not another row of the same FEI."
+    },
+    {
+      "ndc": "60687-969",
+      "fei": "3002906944",
+      "prose_text": "Manufactured by: Apotex Inc., Toronto, Ontario, Canada M9L 1T9",
+      "fda_name": "Apotex Inc.",
+      "fda_address": "3701 Weston Raod, Toronto, Ontario M9L 2S8, Canada (CAN)",
+      "registered_operations": [
+        "ANALYSIS"
+      ],
+      "via_source_ndc": "60505-4833",
+      "certainty": "probable",
+      "category": "corporate_address_not_site_specific",
+      "reason": "M9L 1T9 is 150 Signet Drive, which looks like a company-wide address on Apotex labels, not proof of the plant. Counter-example in our own data: 60505-4775 (doxycycline) prints 'Apotex Inc., Toronto, Ontario, Canada M9L 1T9', but the only Apotex Inc. establishment its SPL lists (without operations) is DUNS 205576023 = FEI 3002808376, 50 Steinway Blvd., Etobicoke. That Etobicoke FEI and Richmond Hill (3001617666) are also active Apotex Inc. sites registered for MANUFACTURE; the rule's comment considers only the M9L addresses. No label of this product declares a site, so the true plant is unknown. This does not show the linked FEI is wrong, only that it is not unique.",
+      "published_record_issue": "factories.json shows this FEI as 3701 Weston Raod, ANALYSIS only. The DECRS row that would support the match is 150 Signet Drive, M9L 1T9, ANALYSIS; MANUFACTURE (DUNS 209429182), and it is not the row displayed.",
+      "alternative_feis": [
+        "3002808376",
+        "3001617666"
+      ],
+      "recommended_action": "Withdraw the rule. In any case, publish the matched DECRS row, not another row of the same FEI."
+    },
+    {
+      "ndc": "60505-4946",
+      "fei": "3009831352",
+      "prose_text": "Manufactured by: QILU Antibiotics Pharmaceutical Co., Ltd., Jinan, 250105, China",
+      "fda_name": "Qilu Antibiotics Pharmaceutical Co., Ltd.",
+      "fda_address": "No.849 Dongjia Town, Licheng District, Jinan, Shandong 250105, China (CHN)",
+      "registered_operations": [
+        "ANALYSIS",
+        "API MANUFACTURE",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "via_source_ndc": null,
+      "certainty": "confirmed",
+      "category": "multi_site_label_presented_as_unique",
+      "reason": "The label names TWO finished-dose makers, each under its own 'Manufactured by:' heading: Qilu Pharmaceutical Co., Ltd., High Tech Zone, Jinan 250101 (FEI 3003802432, registered for MANUFACTURE) and QILU Antibiotics Pharmaceutical Co., Ltd., Jinan 250105 (FEI 3009831352). The first heading sits in a two-column table beside 'Manufactured for:', so label_prose.py dropped it and prose_sites.match() saw one maker. 60505-6124's package panels are also printed separately as 'High Tech Zone' and 'Antibiotic Site'. The label cannot say which site made this product, so a single unique FEI is wrong. Qilu Antibiotics is one of the two named sites, not an unrelated one.",
+      "raw_label_text": "Manufactured by: Qilu Pharmaceutical Co., Ltd. / High Tech Zone / Jinan, 250101, China ... Manufactured by: QILU Antibiotics Pharmaceutical Co., Ltd. / Jinan, 250105, China",
+      "alternative_feis": [
+        "3003802432"
+      ],
+      "recommended_action": "Remove the unique link, or show both sites as a multi-site lead."
+    },
+    {
+      "ndc": "60505-4947",
+      "fei": "3009831352",
+      "prose_text": "Manufactured by: QILU Antibiotics Pharmaceutical Co., Ltd., Jinan, 250105, China",
+      "fda_name": "Qilu Antibiotics Pharmaceutical Co., Ltd.",
+      "fda_address": "No.849 Dongjia Town, Licheng District, Jinan, Shandong 250105, China (CHN)",
+      "registered_operations": [
+        "ANALYSIS",
+        "API MANUFACTURE",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "via_source_ndc": null,
+      "certainty": "confirmed",
+      "category": "multi_site_label_presented_as_unique",
+      "reason": "The label names TWO finished-dose makers, each under its own 'Manufactured by:' heading: Qilu Pharmaceutical Co., Ltd., High Tech Zone, Jinan 250101 (FEI 3003802432, registered for MANUFACTURE) and QILU Antibiotics Pharmaceutical Co., Ltd., Jinan 250105 (FEI 3009831352). The first heading sits in a two-column table beside 'Manufactured for:', so label_prose.py dropped it and prose_sites.match() saw one maker. 60505-6124's package panels are also printed separately as 'High Tech Zone' and 'Antibiotic Site'. The label cannot say which site made this product, so a single unique FEI is wrong. Qilu Antibiotics is one of the two named sites, not an unrelated one.",
+      "raw_label_text": "Manufactured by: Qilu Pharmaceutical Co., Ltd. / High Tech Zone / Jinan, 250101, China ... Manufactured by: QILU Antibiotics Pharmaceutical Co., Ltd. / Jinan, 250105, China",
+      "alternative_feis": [
+        "3003802432"
+      ],
+      "recommended_action": "Remove the unique link, or show both sites as a multi-site lead."
+    },
+    {
+      "ndc": "60505-6124",
+      "fei": "3009831352",
+      "prose_text": "Manufactured by: QILU Antibiotics Pharmaceutical Co., Ltd., Jinan, 250105, China",
+      "fda_name": "Qilu Antibiotics Pharmaceutical Co., Ltd.",
+      "fda_address": "No.849 Dongjia Town, Licheng District, Jinan, Shandong 250105, China (CHN)",
+      "registered_operations": [
+        "ANALYSIS",
+        "API MANUFACTURE",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "via_source_ndc": null,
+      "certainty": "confirmed",
+      "category": "multi_site_label_presented_as_unique",
+      "reason": "The label names TWO finished-dose makers, each under its own 'Manufactured by:' heading: Qilu Pharmaceutical Co., Ltd., High Tech Zone, Jinan 250101 (FEI 3003802432, registered for MANUFACTURE) and QILU Antibiotics Pharmaceutical Co., Ltd., Jinan 250105 (FEI 3009831352). The first heading sits in a two-column table beside 'Manufactured for:', so label_prose.py dropped it and prose_sites.match() saw one maker. 60505-6124's package panels are also printed separately as 'High Tech Zone' and 'Antibiotic Site'. The label cannot say which site made this product, so a single unique FEI is wrong. Qilu Antibiotics is one of the two named sites, not an unrelated one.",
+      "raw_label_text": "Manufactured by: Qilu Pharmaceutical Co., Ltd. / High Tech Zone / Jinan, 250101, China ... Manufactured by: QILU Antibiotics Pharmaceutical Co., Ltd. / Jinan, 250105, China",
+      "alternative_feis": [
+        "3003802432"
+      ],
+      "recommended_action": "Remove the unique link, or show both sites as a multi-site lead."
+    },
+    {
+      "ndc": "60505-6125",
+      "fei": "3009831352",
+      "prose_text": "Manufactured by: QILU Antibiotics Pharmaceutical Co., Ltd., Jinan, 250105, China",
+      "fda_name": "Qilu Antibiotics Pharmaceutical Co., Ltd.",
+      "fda_address": "No.849 Dongjia Town, Licheng District, Jinan, Shandong 250105, China (CHN)",
+      "registered_operations": [
+        "ANALYSIS",
+        "API MANUFACTURE",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "via_source_ndc": null,
+      "certainty": "confirmed",
+      "category": "multi_site_label_presented_as_unique",
+      "reason": "The label names TWO finished-dose makers, each under its own 'Manufactured by:' heading: Qilu Pharmaceutical Co., Ltd., High Tech Zone, Jinan 250101 (FEI 3003802432, registered for MANUFACTURE) and QILU Antibiotics Pharmaceutical Co., Ltd., Jinan 250105 (FEI 3009831352). The first heading sits in a two-column table beside 'Manufactured for:', so label_prose.py dropped it and prose_sites.match() saw one maker. 60505-6124's package panels are also printed separately as 'High Tech Zone' and 'Antibiotic Site'. The label cannot say which site made this product, so a single unique FEI is wrong. Qilu Antibiotics is one of the two named sites, not an unrelated one.",
+      "raw_label_text": "Manufactured by: Qilu Pharmaceutical Co., Ltd. / High Tech Zone / Jinan, 250101, China ... Manufactured by: QILU Antibiotics Pharmaceutical Co., Ltd. / Jinan, 250105, China",
+      "alternative_feis": [
+        "3003802432"
+      ],
+      "recommended_action": "Remove the unique link, or show both sites as a multi-site lead."
+    }
+  ],
+  "prose_check_results": {
+    "country_or_state_mismatch": 0,
+    "distributor_address_mistaken_for_site": 0,
+    "corporate_address_not_site_specific": 2,
+    "ambiguous_multi_site": 4,
+    "published_operations_without_manufacture": [
+      "60505-4833",
+      "60687-969"
+    ],
+    "wrong_subsidiary": 0
+  },
+  "prose_borderline_notes": [
+    {
+      "topic": "Region-only match",
+      "fei": "3009592290",
+      "ndcs": [
+        "63629-9570",
+        "63629-9571",
+        "63629-9572",
+        "80425-0260"
+      ],
+      "note": "Label says only 'Rafarm S.A, Attiki, Greece'. Attiki is a region. Accepted because it is Rafarm's only active DECRS row (Paiania, Attiki, MANUFACTURE)."
+    },
+    {
+      "topic": "Country-only match",
+      "fei": "3004537783",
+      "ndcs": [
+        "0781-3288",
+        "0781-3289",
+        "0781-3290",
+        "0781-3431",
+        "0781-3433"
+      ],
+      "note": "Label says 'Manufactured in Switzerland by InfoRLife SA' with no town. Accepted because Campascio is the only InfoRLife row in DECRS."
+    },
+    {
+      "topic": "Older own label names a different company name",
+      "fei": "3002037047",
+      "ndcs": [
+        "71205-330"
+      ],
+      "note": "Own label names 'S.A. ALCON-COUVREUR N.V., Puurs, Belgium'; the match uses the source label's newer 'Novartis Manufacturing NV, Puurs-Sint-Amands'. Same town and product line, and DECRS lists no Alcon-Couvreur row in Belgium, so the site is probably the same. But match() never checks the product's own maker statement when it follows a source label."
+    },
+    {
+      "topic": "Own label names only a distributor; maker comes from a newer source label",
+      "fei": "3002037047",
+      "ndcs": [
+        "68071-5281",
+        "80425-0366"
+      ],
+      "note": "Own labels date from December 2017 and May 2021; the source labels date from 2024. The site is inferred across label versions."
+    },
+    {
+      "topic": "Maker known only through a source label",
+      "fei": null,
+      "ndcs": [
+        "50090-1135",
+        "50090-1136",
+        "50090-4435",
+        "50090-7631",
+        "60687-969",
+        "63629-1386",
+        "68071-5281",
+        "70518-1240",
+        "70518-1241",
+        "70518-3441",
+        "70518-3717",
+        "70518-3994",
+        "70518-4565",
+        "70518-4658",
+        "71205-330",
+        "71335-2948",
+        "71335-2950",
+        "73190-037",
+        "80425-0366",
+        "81033-012",
+        "83939-0002",
+        "85766-077"
+      ],
+      "note": "22 of the 194 rest on the source label, one or two steps away. All 22 source statements were read. This list includes the flagged 60687-969."
+    },
+    {
+      "topic": "Old label, two sites under the application",
+      "fei": "3004082076",
+      "ndcs": [
+        "60760-336"
+      ],
+      "note": "This 2016 label names Ghaziabad only. Newer labels under ANDA-203458 declare both Ghaziabad and Goa (3005497507). Accepted for the label as printed."
+    },
+    {
+      "topic": "Street or division decides between sites of one firm",
+      "fei": null,
+      "ndcs": [
+        "44647-032",
+        "44647-033",
+        "44647-051",
+        "46708-623",
+        "60505-4956",
+        "60505-6196",
+        "67457-445",
+        "71288-017"
+      ],
+      "note": "Savior (Chuangye Rd. against Nanke 6th Rd.), Nanjing King-Friend (16 Xuefu Road against MA010-1), OneSource (Sterile Product Division against Beta Lactam Division at the same postal code) and Alembic (Derma Division against Formulation Division III on the same plots). Each printed detail matches one row. Accepted."
+    },
+    {
+      "topic": "Displayed address is not the one on the label (same FEI)",
+      "fei": "3002808536",
+      "ndcs": [
+        "62135-480",
+        "62135-481",
+        "81948-6250"
+      ],
+      "note": "Label postal code 43769 is the Youth Factory row (No. 27 Kung Chiu Rd.). factories.json shows No. 1191 Zhongshan Rd., 437003. Both rows cover MANUFACTURE, so the link stands."
+    },
+    {
+      "topic": "Wrong country in the label statement (link itself is right)",
+      "fei": "3011640199",
+      "ndcs": [
+        "67296-1848",
+        "68071-2383",
+        "68071-2384",
+        "68071-2404",
+        "71335-1229"
+      ],
+      "note": "label_prose_maker.country_mentioned is 'United States' for a plant in Shijiazhuang, China, because 'Distributor: ... Las Vegas, NV 89108, USA' is swallowed into the maker text. 16 index products have this."
+    },
+    {
+      "topic": "Registration expires 2026-12-31",
+      "fei": null,
+      "ndcs": [
+        "0378-8688",
+        "44567-705",
+        "67296-1848",
+        "68071-2383",
+        "68071-2384",
+        "68071-2404",
+        "71335-1229"
+      ],
+      "note": "Yiling, Kavis and Zambon were active in the DECRS file of 25 December 2026. If they do not renew, a January rebuild will drop these 7 links."
+    },
+    {
+      "topic": "The documented '205 agreed, 0 disagreed' check tests membership, not uniqueness",
+      "fei": "3009831352",
+      "ndcs": [],
+      "note": "Repeated on the index: 127 agree, 0 disagree, covering 19 rules. But 20 of the 127 labels declare two finished-dose sites, 14 of them Qilu labels naming both Qilu sites. So the check could not catch the Qilu error."
+    }
+  ],
+  "prose_distinct_fei_review": [
+    {
+      "fei": "1000173162",
+      "fda_name": "FAREVA Mirabel",
+      "fda_address": "Route de Marsat, Riom,  63200, France (FRA)",
+      "country": "FR",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "By: Fareva Mirabel, Route de Marsat, Riom, 63200, France, Formulated in France."
+      ]
+    },
+    {
+      "fei": "1000282452",
+      "fda_name": "Teva Czech Industries s.r.o.",
+      "fda_address": "305/29 Ostravska, Opava,  747 70, Czech Republic (CZE)",
+      "country": "CZ",
+      "registered_operations": [
+        "ANALYSIS",
+        "API MANUFACTURE",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 6,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured In Czech Republic By: TEVA CZECH INDUSTRIES s.r.o., Opava-Komarov, Czech Republic",
+        "Manufactured In Czech Republic By: Teva Czech Industries s.r.o., Opava-Komarov, Czech Republic"
+      ]
+    },
+    {
+      "fei": "1419377",
+      "fda_name": "Woodstock Sterile Solutions, Inc.",
+      "fda_address": "2210 Lake Shore Drive, Woodstock, Illinois (IL) 60098, United States (USA)",
+      "country": "US",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK",
+        "REPACK"
+      ],
+      "ndc_count": 3,
+      "verdict": "approved",
+      "prose_texts": [
+        "By: Woodstock Sterile Solutions, Inc., Woodstock, Illinois 60098",
+        "By: Woodstock Sterile Solutions, Inc., Woodstock, Illinois 60098, Printed in USA",
+        "Manufactured by: Woodstock Sterile Solutions, Inc., Woodstock, IL 60098 U.S.A."
+      ]
+    },
+    {
+      "fei": "1610608",
+      "fda_name": "Kavis Pharma LLC",
+      "fda_address": "12720 Dairy Ashford Rd, Sugar Land, Texas (TX) 77478, United States (USA)",
+      "country": "US",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Kavis Pharma LLC, Sugar Land, TX 77478 U.S.A., 1188.10"
+      ]
+    },
+    {
+      "fei": "2000033505",
+      "fda_name": "Zhejiang Jingxin Pharmaceutical Co., Ltd.",
+      "fda_address": "No.800, Xinchang Ave. East Rd., Yulin St., Xinchang County, Shaoxing, Zhejiang 312500, China (CHN)",
+      "country": "CN",
+      "registered_operations": [
+        "ANALYSIS",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 13,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Zhejiang Jingxin Pharmaceutical Co., Ltd., Zhejiang, 312500, China"
+      ]
+    },
+    {
+      "fei": "2111358",
+      "fda_name": "ANI Pharmaceuticals, Inc.",
+      "fda_address": "210 Main Street West, Baudette, Minnesota (MN) 56623, United States (USA)",
+      "country": "US",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 9,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: ANI Pharmaceuticals, Inc., Baudette, MN 56623"
+      ]
+    },
+    {
+      "fei": "2243092",
+      "fda_name": "Everest Life Sciences LLC",
+      "fda_address": "31 SCHALKS CROSSING RD, PLAINSBORO, New Jersey (NJ) 08536, United States (USA)",
+      "country": "US",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK",
+        "REPACK"
+      ],
+      "ndc_count": 7,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Everest Life Sciences LLC, Plainsboro, NJ 08536"
+      ]
+    },
+    {
+      "fei": "3001904238",
+      "fda_name": "Padagis Israel Pharmaceuticals Ltd",
+      "fda_address": "1 Burnstein Zvi, Yeruham,  8050315, Israel (ISR)",
+      "country": "IL",
+      "registered_operations": [
+        "MANUFACTURE"
+      ],
+      "ndc_count": 2,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured By: Padagis, Yeruham, Israel"
+      ]
+    },
+    {
+      "fei": "3002037047",
+      "fda_name": "Novartis Manufacturing NV",
+      "fda_address": "Rijksweg 14, Puurs-Sint-Amands,  2870, Belgium (BEL)",
+      "country": "BE",
+      "registered_operations": [
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 12,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Novartis Manufacturing NV, Puurs-Sint-Amands, Belgium for Sandoz Inc., Princeton, NJ 08540"
+      ]
+    },
+    {
+      "fei": "3002721084",
+      "fda_name": "Teva Pharmaceutical Industries Ltd.",
+      "fda_address": "18 Eli Hurvitz Street, Industrial Zone, Kfar Saba,  4410202, Israel (ISR)",
+      "country": "IL",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK",
+        "STERILIZE"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured In Israel By: Teva Pharmaceutical Ind. Ltd., Kfar Saba, 4410202, Israel"
+      ]
+    },
+    {
+      "fei": "3002806351",
+      "fda_name": "Hikma Pharmaceuticals LLC",
+      "fda_address": "Saleem Bin Al Hareth, Industrial Area, Building no. 21, Bayader Wadi El Seer, PO. 182400, Amman,  11118, Jordan (JOR)",
+      "country": "JO",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 23,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: HIKMA Pharmaceuticals, P.O. Box 182400, Amman 11118 - Jordan",
+        "Manufactured by: Hikma Pharmaceuticals, P.O. Box 182400, Amman 11118 - Jordan",
+        "Manufactured by: Hikma Pharmaceuticals, P.O. Box 182400, Amman 11118 − Jordan",
+        "Manufactured by: Hikma Pharmaceuticals, P.O. Box 182400, Amman, 11118 - Jordan"
+      ]
+    },
+    {
+      "fei": "3002806661",
+      "fda_name": "Changzhou Pharmaceutical Factory",
+      "fda_address": "No.518 Laodong East Road, Changzhou, Jiangsu Province 213018, China (CHN)",
+      "country": "CN",
+      "registered_operations": [
+        "ANALYSIS",
+        "API MANUFACTURE",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 3,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Changzhou Pharmaceutical Factory, No. 518 Laodong East Road, Changzhou, Jiangsu, 213018, China, For, Cranbury Pharmaceuticals, LLC, Monmouth Junction, NJ 08852 USA"
+      ]
+    },
+    {
+      "fei": "3002807084",
+      "fda_name": "ACS Dobfar SpA",
+      "fda_address": "Via Alessandro Fleming 2,, Verona,  37135, Italy (ITA)",
+      "country": "IT",
+      "registered_operations": [
+        "ANALYSIS",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: ACS Dobfar SpA, Via Alessandro Fleming, 2, Verona 37135, Italy"
+      ]
+    },
+    {
+      "fei": "3002807173",
+      "fda_name": "HIKMA FARMACEUTICA (PORTUGAL), S.A",
+      "fda_address": "ESTRADA RIO DA MO, 8/8A/8B, TERRUGEM SINTRA,  2705-906, Portugal (PRT)",
+      "country": "PT",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 31,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: HIKMA FARMACÊUTICA (PORTUGAL) S.A., Estrada do Rio da Mó, 8, 8A e 8B – Fervença, 2705-906 Terrugem SNT PORTUGAL",
+        "Manufactured by: HIKMA FARMACÊUTICA (PORTUGAL) S.A., Estrada do Rio da Mó, nº8, 8A and 8B – Fervença, 2705-906 Terrugem SNT PORTUGAL",
+        "Manufactured by: HIKMA FARMACÊUTICA (PORTUGAL), S.A., Estrada do Rio da Mó, 8, 8A e 8B – Fervença – 2705-906 Terrugem SNT, PORTUGAL",
+        "Manufactured by: HIKMA FARMACÊUTICA (PORTUGAL), S.A., Estrada do Rio da Mó, 8, 8A e 8B – Fervença – 2705-906 – Terrugem SNT, PORTUGAL",
+        "Manufactured by: HIKMA FARMACÊUTICA (PORTUGAL), S.A., Estrada do Rio da Mó, nº 8, 8A e 8B - Fervença, 2705 – 906 Terrugem SNT, PORTUGAL",
+        "Manufactured by: HIKMA FARMACÊUTICA (PORTUGAL), S.A., Estrada do Rio da Mó, nº 8, 8A e 8B – Fervença – 2705-906 Terrugem SNT, PORTUGAL",
+        "Manufactured by: HIKMA FARMACÊUTICA (PORTUGAL), S.A., Estrada do Rio da Mó, nº 8, 8A e 8B – Fervença, 2705 – 906 Terrugem SNT, PORTUGAL",
+        "Manufactured by: Hikma Farmacêutica (Portugal), S.A., Estrada do Rio da Mó, 8, 8A e 8B – Fervença – 2705-906 Terrugem SNT, Portugal",
+        "Manufactured by: Hikma Farmacêutica (Portugal), S.A., Estrada do Rio da Mó, 8, 8A e 8B – Fervença – 2705-906 Terrugem, SNT, Portugal"
+      ]
+    },
+    {
+      "fei": "3002807208",
+      "fda_name": "HOVIONE FARMACIENCIA, S.A.",
+      "fda_address": "Quinta Sao Pedro, Loures,  2674-506, Portugal (PRT)",
+      "country": "PT",
+      "registered_operations": [
+        "ANALYSIS",
+        "API MANUFACTURE",
+        "MANUFACTURE"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Hovione FarmaCiencia, S.A., Quinta Sao Pedro, Sete Casas, 2674-506 Loures, Portugal"
+      ]
+    },
+    {
+      "fei": "3002807274",
+      "fda_name": "Zambon Switzerland Ltd",
+      "fda_address": "Via Industria 13, CADEMPINO, Ticino 6814, Switzerland (CHE)",
+      "country": "CH",
+      "registered_operations": [
+        "MANUFACTURE"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Zambon Switzerland Ltd., Via Industria 13, CH-6814 Cadempino"
+      ]
+    },
+    {
+      "fei": "3002807904",
+      "fda_name": "Pliva Hrvatska d.o.o.",
+      "fda_address": "Prilaz Baruna Filipovica 25, Zagreb,  10000, Croatia (HRV)",
+      "country": "HR",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK",
+        "REPACK",
+        "STERILIZE"
+      ],
+      "ndc_count": 6,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured In Croatia By: PLIVA HRVATSKA d.o.o, Zagreb, Croatia",
+        "Manufactured In Croatia By: PLIVA HRVATSKA d.o.o., Zagreb, Croatia",
+        "Manufactured In Croatia By: Pliva Hrvatska d.o.o., Zagreb, Croatia"
+      ]
+    },
+    {
+      "fei": "3002808536",
+      "fda_name": "YUNG SHIN PHARM. IND. CO., LTD.",
+      "fda_address": "No. 1191, Sec. 1, Zhongshan Rd., Dajia Dist., Taichung City,  437003, Taiwan (TWN)",
+      "country": "TW",
+      "registered_operations": [
+        "MANUFACTURE"
+      ],
+      "ndc_count": 3,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Yung Shin Pharmaceutical Ind. Co., Ltd. Tachia, Taichung 43769, TAIWAN",
+        "Manufactured by: Yung Shin Pharmaceutical Ind. Co., Ltd., Tachia, Taichung 43769, Taiwan"
+      ]
+    },
+    {
+      "fei": "3002894596",
+      "fda_name": "Siegfried El Masnou, S.A.",
+      "fda_address": "Calle Camil Fabra 58, El Masnou, Barcelona 08320, Spain (ESP)",
+      "country": "ES",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 3,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Siegfried El Masnou, S.A., El Masnou, Barcelona, Spain for Sandoz Inc., Princeton, NJ 08540"
+      ]
+    },
+    {
+      "fei": "3002906944",
+      "fda_name": "Apotex Inc.",
+      "fda_address": "3701 Weston Raod, Toronto, Ontario M9L 2S8, Canada (CAN)",
+      "country": "CA",
+      "registered_operations": [
+        "ANALYSIS"
+      ],
+      "ndc_count": 2,
+      "verdict": "flagged",
+      "prose_texts": [
+        "Manufactured by: Apotex Inc., Toronto, Ontario, Canada M9L 1T9"
+      ]
+    },
+    {
+      "fei": "3003516812",
+      "fda_name": "Patheon Inc.",
+      "fda_address": "111 Consumers Drive, Whitby, Ontario L1N 5Z5, Canada (CAN)",
+      "country": "CA",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 2,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured In Canada By: Patheon Inc., Whitby, ON, Canada L1N 5Z5"
+      ]
+    },
+    {
+      "fei": "3003773810",
+      "fda_name": "Groupe PARIMA Inc.",
+      "fda_address": "4450 Cousens, Montreal, Quebec H4S 1X6, Canada (CAN)",
+      "country": "CA",
+      "registered_operations": [
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 2,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Groupe Parima, Montreal, QC H4S 1X6, Canada"
+      ]
+    },
+    {
+      "fei": "3003813519",
+      "fda_name": "ONESOURCE SPECIALTY PHARMA LIMITED",
+      "fda_address": "Sterile Product Division, Opp IIM, Bilekahalli, Bannerghatta Road,, Bengaluru, Karnataka 560076, India (IND)",
+      "country": "IN",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK",
+        "STERILIZE"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: OneSource Specialty Pharma Limited, (Sterile Product Division), Bengaluru 560076, India"
+      ]
+    },
+    {
+      "fei": "3003925187",
+      "fda_name": "Norton Healthcare Limited",
+      "fda_address": "Aston Lane North, Whitehouse Vale Industrial Estate, Preston Brook, Runcorn, Cheshire WA7 3FA, United Kingdom (GBR)",
+      "country": "GB",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK",
+        "STERILIZE"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured In England By: Norton Healthcare Limited T/A Ivax Pharmaceuticals UK, Runcorn, Cheshire WA7 3FA England"
+      ]
+    },
+    {
+      "fei": "3004082076",
+      "fda_name": "Unichem Laboratories Limited",
+      "fda_address": "C-31, 32 & D-10, Industrial Area, Meerut Road, Ghaziabad, Uttar Pradesh 201003, India (IND)",
+      "country": "IN",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: UNICHEM LABORATORIES LTD., Ind. Area, Meerut Road, Ghaziabad-201 003, India."
+      ]
+    },
+    {
+      "fei": "3004086192",
+      "fda_name": "USV Private Limited",
+      "fda_address": "H-13, 16, 16A, 17, 18, 19, 20, 21 & E-22, OIDC, Mahatma Gandhi Udyog Nagar, Dabhel, Daman, Daman & Diu 396210, India (IND)",
+      "country": "IN",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK",
+        "STERILIZE"
+      ],
+      "ndc_count": 2,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: USV Private Limited, Daman - 396210, India"
+      ]
+    },
+    {
+      "fei": "3004537783",
+      "fda_name": "InfoRLife SA",
+      "fda_address": "Casai, Campascio,  7748, Switzerland (CHE)",
+      "country": "CH",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK",
+        "STERILIZE"
+      ],
+      "ndc_count": 7,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: InfoRLife SA, Campascio, Switzerland",
+        "Manufactured in Switzerland by: InfoRLife S.A., for Sandoz Inc., Princeton, NJ 08540",
+        "Manufactured in Switzerland by: InfoRLife SA, for Sandoz Inc., Princeton, NJ 08540"
+      ]
+    },
+    {
+      "fei": "3005669319",
+      "fda_name": "Encube Ethicals Limited",
+      "fda_address": "Plot No C-1 Madkaim Industrial Estate, Ponda,  403404, India (IND)",
+      "country": "IN",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Encube Ethicals Pvt. Ltd., Plot No. C-1, Madkaim Industrial Estate, Madkaim, Post: Mardol, Ponda, Goa - 403 404, India."
+      ]
+    },
+    {
+      "fei": "3005719315",
+      "fda_name": "Watson Pharma Private Limited",
+      "fda_address": "Plot No. A3-A-6, Phase 1A Verna Industrial Estate, Verna, Salcette, Goa 403722, India (IND)",
+      "country": "IN",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 3,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured In India By: Watson Pharma Private Limited, Verna, Salcette Goa 403 722 India",
+        "Manufactured In India By: Watson Pharma Private Limited, Verna, Salcette Goa 403 722, India"
+      ]
+    },
+    {
+      "fei": "3006415014",
+      "fda_name": "Savior Lifetec Corporation Tainan Branch Injection Plant",
+      "fda_address": "4F, 12 & 16, Chuangye Rd., Tainan City,  744094, Taiwan (TWN)",
+      "country": "TW",
+      "registered_operations": [
+        "ANALYSIS",
+        "MANUFACTURE"
+      ],
+      "ndc_count": 5,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Savior Lifetec Corporation Tainan Branch Injection Plant 4F, 12 & 16, Chuangye Rd., Xinshi Dist., Tainan City, 74144, Taiwan.",
+        "Manufactured by: Savior Lifetec Corporation, 4F., No. 12 & 16, Chuangye Rd., Xinshi Dist., Tainan City 74144, Taiwan, R.O.C."
+      ]
+    },
+    {
+      "fei": "3006524831",
+      "fda_name": "APL Strangnas AB",
+      "fda_address": "Mariefredsvagen 35, Strangnas,  64541, Sweden (SWE)",
+      "country": "SE",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: APL Strängnäs AB, Mariefredsvägen 35, SE-645 41 Strängnäs, Sweden"
+      ]
+    },
+    {
+      "fei": "3008585015",
+      "fda_name": "Steri-Pharma, LLC",
+      "fda_address": "429 S West Street, Syracuse, New York (NY) 13202, United States (USA)",
+      "country": "US",
+      "registered_operations": [
+        "ANALYSIS",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Steri-Pharma, LLC, Syracuse, NY 13202, USA, For"
+      ]
+    },
+    {
+      "fei": "3009526337",
+      "fda_name": "Balkanpharma Dupnitsa AD",
+      "fda_address": "3, Samokovsko Shosse Str., Dupnitsa,  2600, Bulgaria (BGR)",
+      "country": "BG",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 3,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured in Bulgaria By: Balkanpharma-Dupnitsa AD, Dupnitsa 2600, Bulgaria"
+      ]
+    },
+    {
+      "fei": "3009592290",
+      "fda_name": "Rafarm S.A.",
+      "fda_address": "Thesi Pousi-Hatzi Agiou Louka, Paiania, Attiki 19002, Greece (GRC)",
+      "country": "GR",
+      "registered_operations": [
+        "MANUFACTURE"
+      ],
+      "ndc_count": 4,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured By: Rafarm S.A, Attiki, Greece"
+      ]
+    },
+    {
+      "fei": "3009685660",
+      "fda_name": "STERISCIENCE SP Z O O",
+      "fda_address": "Ul Daniszewska 10, Warszawa, Mazowieckie 03-230, Poland (POL)",
+      "country": "PL",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK",
+        "STERILIZE"
+      ],
+      "ndc_count": 2,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Steriscience Sp, z.o.o., No. 10, Daniszewska Street, Warsaw, Poland-03-230"
+      ]
+    },
+    {
+      "fei": "3009831352",
+      "fda_name": "Qilu Antibiotics Pharmaceutical Co., Ltd.",
+      "fda_address": "No.849 Dongjia Town, Licheng District, Jinan, Shandong 250105, China (CHN)",
+      "country": "CN",
+      "registered_operations": [
+        "ANALYSIS",
+        "API MANUFACTURE",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 4,
+      "verdict": "flagged",
+      "prose_texts": [
+        "Manufactured by: QILU Antibiotics Pharmaceutical Co., Ltd., Jinan, 250105, China"
+      ]
+    },
+    {
+      "fei": "3010625707",
+      "fda_name": "Nanjing King-Friend Biochemical Pharmaceutical Co., Ltd (API and FDF Site)",
+      "fda_address": "No. 16, Xuefu Road, Nanjing High and New Technology Development Zone, Nanjing, 210061, CN, Nanjing, Jiangsu 210061, China (CHN)",
+      "country": "CN",
+      "registered_operations": [
+        "ANALYSIS",
+        "API MANUFACTURE",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK",
+        "REPACK",
+        "STERILIZE"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Mfd. by: Nanjing King-Friend Biochemical Pharmaceutical Co., Ltd., No. 16 Xuefu Road, Nanjing High & New Technology Development Zone, Nanjing, China 210061"
+      ]
+    },
+    {
+      "fei": "3011640199",
+      "fda_name": "Yiling Pharmaceutical Ltd",
+      "fda_address": "No.36 Zhujiang Road, Shijiazhuang,  050035, China (CHN)",
+      "country": "CN",
+      "registered_operations": [
+        "MANUFACTURE"
+      ],
+      "ndc_count": 5,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufacturer: Yiling Pharmaceutical Ltd, No. 36 Zhujiang Road, Shijiazhuang, 050035, China., Distributor, Yiling Pharmaceutical, Inc., 5348 Vegas Dr., Las Vegas, NV 89108, USA"
+      ]
+    },
+    {
+      "fei": "3011773475",
+      "fda_name": "Swiss Pharmaceutical Company Limited",
+      "fda_address": "No. 182, Zhongshan Rd., Xinshi Dist., Tainan City,  74442, Taiwan (TWN)",
+      "country": "TW",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 14,
+      "verdict": "approved",
+      "prose_texts": [
+        "Mfg. By: Swiss Pharmaceutical Co. Inc., Tainan City, 74442 Taiwan",
+        "Mfg. By: Swiss Pharmaceutical Co. Ltd., Tainan City, 74442 Taiwan"
+      ]
+    },
+    {
+      "fei": "3012152381",
+      "fda_name": "Saptalis Pharmaceuticals, LLC",
+      "fda_address": "45 Davids Drive, Hauppauge, New York (NY) 11788, United States (USA)",
+      "country": "US",
+      "registered_operations": [
+        "MANUFACTURE"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Saptalis Pharmaceuticals LLC, Hauppauge, NY 11788 (made in United States)"
+      ]
+    },
+    {
+      "fei": "3012279978",
+      "fda_name": "CELLTRION PHARM, INC",
+      "fda_address": "82 2sandan-ro, Ochang-eup, Cheongwon-gu, Cheongju, Chungcheongbuk-do 28117, Korea, South (KOR)",
+      "country": "KR",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Celltrion PHARM, INC., 82, 2sandan-ro, Ochang-eup, Cheongwon-gu, Cheongju-si, Chungcheongbuk-do, 28117, Republic of Korea"
+      ]
+    },
+    {
+      "fei": "3013826490",
+      "fda_name": "Alembic Pharmaceuticals Limited",
+      "fda_address": "Derma Division, Plot no 779/P and 790/P, Vadodara, Gujarat 391450, India (IND)",
+      "country": "IN",
+      "registered_operations": [
+        "ANALYSIS",
+        "MANUFACTURE"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Alembic Pharmaceuticals Limited, (Derma Division), Karakhadi, Vadodara 391450, India."
+      ]
+    },
+    {
+      "fei": "3015204529",
+      "fda_name": "Aucta Pharmaceuticals, Inc.",
+      "fda_address": "71 Suttons Lane, Piscataway, New Jersey (NJ) 08854, United States (USA)",
+      "country": "US",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Aucta Pharmaceuticals, Inc., Piscataway, NJ 08854"
+      ]
+    },
+    {
+      "fei": "3027393896",
+      "fda_name": "Esjay Pharma Private Limited",
+      "fda_address": "Plot No. G28 & 29, 12th Main Road, SIPCOT Industrial Park, Sriperumbudur Taluka, Irungattukottai, Kancheepuram, TN 602117, India (IND)",
+      "country": "IN",
+      "registered_operations": [
+        "ANALYSIS",
+        "LABEL",
+        "MANUFACTURE",
+        "PACK"
+      ],
+      "ndc_count": 1,
+      "verdict": "approved",
+      "prose_texts": [
+        "Manufactured by: Esjay Pharma Private Limited, Sipcot Industrial Park, Kanchipuram, Tamilnadu, India – 602117"
+      ]
+    }
+  ],
+  "label_audit_reviewed": 95,
+  "label_audit_tp": 77,
+  "label_audit_fp": 2,
+  "label_audit_fn": 4,
+  "label_audit_tn": 14,
+  "label_audit_summary": {
+    "label_audit_reviewed": 95,
+    "label_audit_tp": 77,
+    "label_audit_fp": 2,
+    "label_audit_fn": 4,
+    "label_audit_tn": 14,
+    "precision": {
+      "hits": 77,
+      "total": 79,
+      "percent": 97.5,
+      "ci95": [
+        91.2,
+        99.3
+      ]
+    },
+    "recall": {
+      "hits": 77,
+      "total": 81,
+      "percent": 95.1,
+      "ci95": [
+        88.0,
+        98.1
+      ]
+    },
+    "country_beside_correct_maker": {
+      "hits": 75,
+      "total": 77,
+      "percent": 97.4,
+      "ci95": [
+        91.0,
+        99.3
+      ]
+    },
+    "counting_note": "A wrong role or maker counts as both FP and FN, as in accuracy_audit.py. So 77 TP + 4 FN + 14 TN = 95 labels.",
+    "with_5_labels_already_reviewed": {
+      "labels": 100,
+      "tp": 82,
+      "fp": 2,
+      "fn": 4,
+      "tn": 14,
+      "precision": "82/84",
+      "recall": "82/86"
+    },
+    "stage_check_v8_sample": "100/100 labels agree on API, finished dose and repack (machine check 4, which main() never reached)",
+    "why_unread": "sample() draws from the index's strata with a fixed seed. v8 changed the strata sizes, so the seed picked other products: only 5 of the 100 (60505-6149, 82804-066, 63323-507, 50090-5691, 50268-568) are in accuracy_review.csv, which still holds the v6 sample. main() then prints the 95 missing codes and returns 1 before checks 3 and 4.",
+    "strata_in_v8": {
+      "bsi_certified": 79,
+      "epa_or_indian_order": 423,
+      "repackaged": 1496,
+      "multi_site": 187,
+      "unlinked": 636,
+      "other_linked": 1650
+    },
+    "raw_xml": "All 95 labels were present in pipeline/.cache/spl.",
+    "method_limits": "One AI reviewer (Claude), not a person. The readings were written down before the 95 parser answers were compared, but parser output for a few of these products had already been seen in check 1. After comparison, 3 readings were corrected against the raw XML: 68071-3359 (USA is printed), 50419-773 (product-specific panel) and 70594-023 (its two label sets name Denmark and India, so blank is the right country). Do not present this as the human review the docs describe.",
+    "readings": [
+      {
+        "ndc": "63323-385",
+        "stratum": "bsi_certified",
+        "role": null,
+        "maker": "[logo only]",
+        "country": "Italy",
+        "outcome": "TN"
+      },
+      {
+        "ndc": "0143-9430",
+        "stratum": "bsi_certified",
+        "role": "manufactured_by",
+        "maker": "QILU Antibiotics",
+        "country": "China",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "44567-820",
+        "stratum": "bsi_certified",
+        "role": "manufactured_for",
+        "maker": "WG Critical Care",
+        "country": "Italy",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "60505-6244",
+        "stratum": "bsi_certified",
+        "role": "manufactured_by",
+        "maker": "Qilu Pharmaceutical",
+        "country": "China",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "0143-9429",
+        "stratum": "bsi_certified",
+        "role": "manufactured_by",
+        "maker": "Qilu Antibiotics",
+        "country": "China",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "63323-236",
+        "stratum": "bsi_certified",
+        "role": null,
+        "maker": "[logo only]",
+        "country": "Italy",
+        "outcome": "TN"
+      },
+      {
+        "ndc": "60505-6148",
+        "stratum": "bsi_certified",
+        "role": "manufactured_by",
+        "maker": "Qilu Pharmaceutical",
+        "country": "China",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "0008-4990",
+        "stratum": "bsi_certified",
+        "role": null,
+        "maker": null,
+        "country": null,
+        "outcome": "TN"
+      },
+      {
+        "ndc": "63323-508",
+        "stratum": "bsi_certified",
+        "role": "manufactured_for",
+        "maker": "Fresenius Kabi",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "67184-1007",
+        "stratum": "bsi_certified",
+        "role": "manufactured_by",
+        "maker": "Qilu Pharmaceutical",
+        "country": "China",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "85766-069",
+        "stratum": "bsi_certified",
+        "role": "distributed_by",
+        "maker": "Sportpharm",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "60505-6147",
+        "stratum": "bsi_certified",
+        "role": "manufactured_by",
+        "maker": "Qilu Pharmaceutical",
+        "country": "China",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "68071-4335",
+        "stratum": "epa_or_indian_order",
+        "role": "manufactured_for",
+        "maker": "Ranbaxy Pharmaceuticals",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "72789-277",
+        "stratum": "epa_or_indian_order",
+        "role": null,
+        "maker": null,
+        "country": null,
+        "outcome": "TN"
+      },
+      {
+        "ndc": "72789-309",
+        "stratum": "epa_or_indian_order",
+        "role": "distributed_by",
+        "maker": "Sun Pharmaceutical",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "71335-1988",
+        "stratum": "epa_or_indian_order",
+        "role": "manufactured_by",
+        "maker": "Ohm Laboratories",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "42806-757",
+        "stratum": "epa_or_indian_order",
+        "role": "distributed_by",
+        "maker": "Epic Pharma",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "68071-5082",
+        "stratum": "epa_or_indian_order",
+        "role": "manufactured_by",
+        "maker": "Aurobindo Pharma Limited",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "43063-457",
+        "stratum": "epa_or_indian_order",
+        "role": "manufactured_by",
+        "maker": "Aurobindo Pharma Limited",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "55150-474",
+        "stratum": "epa_or_indian_order",
+        "role": "manufactured_by",
+        "maker": "Eugia Pharma Specialities",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "71335-1922",
+        "stratum": "epa_or_indian_order",
+        "role": "distributed_by",
+        "maker": "Rising Pharma",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "51662-1560",
+        "stratum": "epa_or_indian_order",
+        "role": null,
+        "maker": null,
+        "country": null,
+        "outcome": "TN"
+      },
+      {
+        "ndc": "59762-5009",
+        "stratum": "epa_or_indian_order",
+        "role": "distributed_by",
+        "maker": "Mylan Pharmaceuticals",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "42806-362",
+        "stratum": "epa_or_indian_order",
+        "role": "distributed_by",
+        "maker": "Epic Pharma",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "61919-645",
+        "stratum": "epa_or_indian_order",
+        "role": "distributed_by",
+        "maker": "Rising Health",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "72789-319",
+        "stratum": "epa_or_indian_order",
+        "role": "distributed_by",
+        "maker": "Sun Pharmaceutical",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "43063-595",
+        "stratum": "repackaged",
+        "role": null,
+        "maker": null,
+        "country": null,
+        "outcome": "TN"
+      },
+      {
+        "ndc": "72189-321",
+        "stratum": "repackaged",
+        "role": "manufactured_by",
+        "maker": "Lupin Limited",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "61919-021",
+        "stratum": "repackaged",
+        "role": "distributed_by",
+        "maker": "Alvogen",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "68788-8480",
+        "stratum": "repackaged",
+        "role": "manufactured_by",
+        "maker": "Aurobindo Pharma Limited",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "63629-8184",
+        "stratum": "repackaged",
+        "role": "manufactured_by",
+        "maker": "Alkem Laboratories",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "72162-2435",
+        "stratum": "repackaged",
+        "role": "manufactured_by",
+        "maker": "Micro Labs Limited",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "67296-0078",
+        "stratum": "repackaged",
+        "role": "manufactured_by",
+        "maker": "Teva Czech Industries",
+        "country": "Czech Republic",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "82804-260",
+        "stratum": "repackaged",
+        "role": "manufactured_by",
+        "maker": "Zhejiang Jingxin",
+        "country": "China",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "71205-420",
+        "stratum": "repackaged",
+        "role": "manufactured_by",
+        "maker": "Apotex Inc.",
+        "country": "Canada",
+        "outcome": "FN"
+      },
+      {
+        "ndc": "71335-2877",
+        "stratum": "repackaged",
+        "role": "manufactured_by",
+        "maker": "Alkem Laboratories",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "71335-1069",
+        "stratum": "repackaged",
+        "role": null,
+        "maker": null,
+        "country": null,
+        "outcome": "TN"
+      },
+      {
+        "ndc": "67296-1925",
+        "stratum": "repackaged",
+        "role": "manufactured_by",
+        "maker": "Bausch & Lomb Incorporated",
+        "country": "United States",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "60687-969",
+        "stratum": "repackaged",
+        "role": "distributed_by",
+        "maker": "American Health Packaging",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "0615-8630",
+        "stratum": "repackaged",
+        "role": "manufactured_by",
+        "maker": "Aurobindo Pharma Limited",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "70518-4594",
+        "stratum": "repackaged",
+        "role": null,
+        "maker": null,
+        "country": null,
+        "outcome": "TN"
+      },
+      {
+        "ndc": "50090-2251",
+        "stratum": "repackaged",
+        "role": "manufactured_by",
+        "maker": "Hikma Pharmaceuticals",
+        "country": "Jordan",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "50090-1514",
+        "stratum": "repackaged",
+        "role": "manufactured_by",
+        "maker": "Aurobindo Pharma Limited",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "85534-0077",
+        "stratum": "repackaged",
+        "role": "distributed_by",
+        "maker": "Hawaii Repack",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "68071-2249",
+        "stratum": "repackaged",
+        "role": null,
+        "maker": null,
+        "country": null,
+        "outcome": "TN"
+      },
+      {
+        "ndc": "72162-2270",
+        "stratum": "repackaged",
+        "role": "manufactured_by",
+        "maker": "Padagis",
+        "country": "Israel",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "50419-773",
+        "stratum": "multi_site",
+        "role": "manufactured_for",
+        "maker": "Bayer HealthCare Pharmaceuticals",
+        "country": "Italy",
+        "outcome": "FP+FN"
+      },
+      {
+        "ndc": "43598-326",
+        "stratum": "multi_site",
+        "role": "distributed_by",
+        "maker": "Dr. Reddy",
+        "country": "India",
+        "outcome": "FN"
+      },
+      {
+        "ndc": "68462-957",
+        "stratum": "multi_site",
+        "role": "distributed_by",
+        "maker": "Glenmark Pharmaceuticals",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "16571-412",
+        "stratum": "multi_site",
+        "role": "manufactured_by",
+        "maker": "Unique Pharmaceutical",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "54348-740",
+        "stratum": "multi_site",
+        "role": "manufactured_by",
+        "maker": "Unichem Laboratories",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "71288-035",
+        "stratum": "multi_site",
+        "role": "manufactured_for",
+        "maker": "Meitheal",
+        "country": "Italy",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "16729-435",
+        "stratum": "multi_site",
+        "role": "manufactured_by",
+        "maker": "Intas Pharmaceuticals",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "54348-745",
+        "stratum": "multi_site",
+        "role": "manufactured_by",
+        "maker": "Unichem Laboratories",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "68180-281",
+        "stratum": "multi_site",
+        "role": "manufactured_for",
+        "maker": "Lupin Pharmaceuticals",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "44567-131",
+        "stratum": "multi_site",
+        "role": "manufactured_for",
+        "maker": "WG Critical Care",
+        "country": "Brazil",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "29300-227",
+        "stratum": "multi_site",
+        "role": "manufactured_by",
+        "maker": "Unichem Laboratories",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "23155-859",
+        "stratum": "multi_site",
+        "role": "manufactured_by",
+        "maker": "Strides Pharma Science",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "0703-9503",
+        "stratum": "multi_site",
+        "role": "manufactured_by",
+        "maker": "Teva Pharmaceutical Ind",
+        "country": "Israel",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "71558-590",
+        "stratum": "multi_site",
+        "role": "manufactured_for",
+        "maker": "Insmed",
+        "country": null,
+        "outcome": "FP+FN"
+      },
+      {
+        "ndc": "83720-546",
+        "stratum": "unlinked",
+        "role": "manufactured_for",
+        "maker": "Oncor",
+        "country": "United States",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "61919-237",
+        "stratum": "unlinked",
+        "role": "manufactured_by",
+        "maker": "Dr. Reddy's Laboratories Louisiana",
+        "country": "United States",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "71335-2953",
+        "stratum": "unlinked",
+        "role": null,
+        "maker": null,
+        "country": null,
+        "outcome": "TN"
+      },
+      {
+        "ndc": "0143-9445",
+        "stratum": "unlinked",
+        "role": "manufactured_for",
+        "maker": "Hikma Pharmaceuticals USA",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "52536-183",
+        "stratum": "unlinked",
+        "role": null,
+        "maker": null,
+        "country": null,
+        "outcome": "TN"
+      },
+      {
+        "ndc": "69367-244",
+        "stratum": "unlinked",
+        "role": "manufactured_for",
+        "maker": "Westminster",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "75907-076",
+        "stratum": "unlinked",
+        "role": "distributed_by",
+        "maker": "Dr. Reddy",
+        "country": "Australia",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "72572-621",
+        "stratum": "unlinked",
+        "role": "manufactured_by",
+        "maker": "Gland Pharma",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "73352-750",
+        "stratum": "unlinked",
+        "role": "distributed_by",
+        "maker": "Trifluent",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "62135-975",
+        "stratum": "unlinked",
+        "role": "manufactured_for",
+        "maker": "Chartwell RX",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "44567-402",
+        "stratum": "unlinked",
+        "role": "manufactured_for",
+        "maker": "WG Critical Care",
+        "country": "Italy",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "68071-3359",
+        "stratum": "unlinked",
+        "role": "manufactured_by",
+        "maker": "ALCON LABORATORIES",
+        "country": "United States",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "50405-851",
+        "stratum": "unlinked",
+        "role": "manufactured_for",
+        "maker": "SOHM",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "71773-100",
+        "stratum": "unlinked",
+        "role": "distributed_by",
+        "maker": "Tetraphase",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "42291-006",
+        "stratum": "unlinked",
+        "role": "manufactured_for",
+        "maker": "AvKARE",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "76420-208",
+        "stratum": "unlinked",
+        "role": null,
+        "maker": null,
+        "country": null,
+        "outcome": "TN"
+      },
+      {
+        "ndc": "81665-107",
+        "stratum": "unlinked",
+        "role": "distributed_by",
+        "maker": "Omnivium",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "0093-2263",
+        "stratum": "unlinked",
+        "role": "manufactured_by",
+        "maker": "Teva Canada",
+        "country": "Canada",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "68382-531",
+        "stratum": "unlinked",
+        "role": "manufactured_by",
+        "maker": "Zydus Lifesciences",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "52187-547",
+        "stratum": "unlinked",
+        "role": "manufactured_for",
+        "maker": "KMM",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "70518-3676",
+        "stratum": "other_linked",
+        "role": null,
+        "maker": null,
+        "country": null,
+        "outcome": "TN"
+      },
+      {
+        "ndc": "0781-6186",
+        "stratum": "other_linked",
+        "role": "manufactured_by",
+        "maker": "Novartis Manufacturing",
+        "country": "Belgium",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "70594-023",
+        "stratum": "other_linked",
+        "role": "manufactured_for",
+        "maker": "Xellia",
+        "country": null,
+        "outcome": "TP"
+      },
+      {
+        "ndc": "21922-073",
+        "stratum": "other_linked",
+        "role": "manufactured_by",
+        "maker": "Encube Ethicals",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "68083-596",
+        "stratum": "other_linked",
+        "role": "manufactured_by",
+        "maker": "Gland Pharma",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "72603-192",
+        "stratum": "other_linked",
+        "role": "manufactured_by",
+        "maker": "Mankind Pharma",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "62135-615",
+        "stratum": "other_linked",
+        "role": "manufactured_by",
+        "maker": "Chartwell Pharmaceuticals",
+        "country": "United States",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "55154-5898",
+        "stratum": "other_linked",
+        "role": "manufactured_by",
+        "maker": "Dr. Reddy",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "55150-205",
+        "stratum": "other_linked",
+        "role": "manufactured_by",
+        "maker": "Eugia Pharma Specialities",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "70518-2877",
+        "stratum": "other_linked",
+        "role": null,
+        "maker": null,
+        "country": null,
+        "outcome": "TN"
+      },
+      {
+        "ndc": "67877-254",
+        "stratum": "other_linked",
+        "role": "manufactured_by",
+        "maker": "Alkem Laboratories",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "72603-630",
+        "stratum": "other_linked",
+        "role": "manufactured_by",
+        "maker": "Mankind Pharma",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "0781-3209",
+        "stratum": "other_linked",
+        "role": "manufactured_by",
+        "maker": "Sandoz GmbH",
+        "country": "Austria",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "62332-481",
+        "stratum": "other_linked",
+        "role": "manufactured_by",
+        "maker": "Alembic Pharmaceuticals Limited",
+        "country": "India",
+        "outcome": "TP"
+      },
+      {
+        "ndc": "23155-017",
+        "stratum": "other_linked",
+        "role": "distributed_by",
+        "maker": "Avet",
+        "country": null,
+        "outcome": "TP"
+      }
+    ]
+  },
+  "label_defects": [
+    {
+      "ndc": "71558-590",
+      "type": "FP+FN",
+      "labeler": "Insmed Incorporated",
+      "expected": "manufactured_for: Insmed Incorporated",
+      "defect": "Reports the nebulizer maker as the drug maker. The statement comes from the device's Instructions for Use.",
+      "cause": "A by-line for a device outranks the drug statement because manufactured_by beats manufactured_for in any section.",
+      "extracted": {
+        "text": "Manufactured by: PARI Respiratory Equipment, Inc., 2412 PARI Way, Midlothian, Virginia 23112 USA, For",
+        "role": "manufactured_by",
+        "country_mentioned": "United States",
+        "section": "Instructions for use"
+      }
+    },
+    {
+      "ndc": "50419-773",
+      "type": "FP+FN",
+      "labeler": "Bayer HealthCare Pharmaceuticals Inc.",
+      "expected": "manufactured_for: Bayer HealthCare Pharmaceuticals Inc. (Manufactured in Italy)",
+      "defect": "Takes role and country (Germany) from the 250 mg and 500 mg tablet panels of a shared label. This product's own panel, 10% oral suspension, says 'Manufactured for' and 'Manufactured in Italy'.",
+      "cause": "One statement per label set; panels are not tied to their product code.",
+      "judgement_call": "Read at label level instead of product level, the role counts as right and the country does not.",
+      "extracted": {
+        "text": "Manufactured by: Bayer HealthCare Pharmaceuticals Inc., Whippany, NJ 07981, Manufactured in Germany (made in Germany)",
+        "role": "manufactured_by",
+        "country_mentioned": "Germany",
+        "section": "Package label.principal display panel"
+      }
+    },
+    {
+      "ndc": "71205-420",
+      "type": "FN",
+      "labeler": "Proficient Rx LP",
+      "expected": "manufactured_by: Apotex Inc., Toronto, Ontario, Canada M9L 1T9",
+      "defect": "Silent.",
+      "cause": "'Manufactured by | Manufactured for | Relabeled by' are table columns, so the by-heading has no name after it and is dropped.",
+      "extracted": null
+    },
+    {
+      "ndc": "43598-326",
+      "type": "FN",
+      "labeler": "Dr. Reddy's Laboratories, Inc.",
+      "expected": "distributed_by: Dr. Reddy's Laboratories Inc. (Made in India)",
+      "defect": "Silent.",
+      "cause": "'Distributor:' is not an anchor in label_prose.py.",
+      "judgement_call": "The v6 reader left a similar label, 43598-413, blank. On that convention this row is a true negative and recall is 77/80.",
+      "extracted": null
+    },
+    {
+      "ndc": "0143-9430",
+      "type": "country_gap",
+      "labeler": "Hikma Pharmaceuticals USA Inc.",
+      "expected": "China",
+      "defect": "Country is blank although the label says 'Made in China'.",
+      "cause": "The country is printed after the next company.",
+      "extracted": {
+        "text": "Manufactured by: QILU Antibiotics Pharmaceutical Co., Ltd.",
+        "role": "manufactured_by",
+        "country_mentioned": null,
+        "section": "Spl unclassified"
+      }
+    },
+    {
+      "ndc": "62135-615",
+      "type": "country_gap",
+      "labeler": "Chartwell RX, LLC.",
+      "expected": "United States",
+      "defect": "Country is blank although the label says 'Made in USA'.",
+      "cause": "The country is printed after the next company.",
+      "extracted": {
+        "text": "Manufactured by: Chartwell Pharmaceuticals, LLC., Congers, NY 10920",
+        "role": "manufactured_by",
+        "country_mentioned": null,
+        "section": "Information for patients"
+      }
+    }
+  ],
+  "label_defects_beyond_sample": {
+    "note": "The same causes found by searching the whole index. Not part of the 95-label counts.",
+    "column_layout_wrong_role": {
+      "ndcs": [
+        "50090-1090",
+        "51407-321",
+        "60505-0363",
+        "60505-0560",
+        "60505-0582",
+        "60505-4775",
+        "60505-6098",
+        "63629-8716",
+        "68071-1588",
+        "68788-8761",
+        "71335-2822",
+        "72162-1709",
+        "72162-2107",
+        "72189-108",
+        "80425-0239"
+      ],
+      "note": "'Manufactured by' and 'Manufactured for' are columns, so the maker is reported as manufactured_for. 14 are Apotex Inc.; 60505-6098 reports Gland Pharma Limited, India."
+    },
+    "column_layout_dropped_first_maker": [
+      "60505-4946",
+      "60505-4947",
+      "60505-6124",
+      "60505-6125"
+    ],
+    "column_layout_silent": [
+      "63187-184",
+      "71205-420"
+    ],
+    "distributor_colon_silent": [
+      "43598-086",
+      "43598-326",
+      "43598-413",
+      "43598-457",
+      "43598-476",
+      "43598-901",
+      "68071-3804"
+    ],
+    "distributor_colon_swallowed_wrong_country": [
+      "51655-490",
+      "58657-675",
+      "58657-676",
+      "67296-1848",
+      "68071-2383",
+      "68071-2384",
+      "68071-2404",
+      "68788-8200",
+      "69117-0008",
+      "69117-0009",
+      "71205-749",
+      "71335-1152",
+      "71335-1229",
+      "71335-2054",
+      "71335-2097",
+      "72189-323"
+    ]
+  },
+  "eea_live_status": {
+    "live_v16_available": false,
+    "status": "DOWN",
+    "checked_at_utc": "2026-12-26T18:12:24Z",
+    "probes": [
+      {
+        "name": "discodata_sql",
+        "url": "https://discodata.eea.europa.eu/sql",
+        "checked_at_utc": "2026-12-26T18:12:24Z",
+        "http_status": 503,
+        "page_title": "Temporary disruption to European Environment Agency online services",
+        "curl_error": null
+      },
+      {
+        "name": "discodata_query",
+        "url": "https://discodata.eea.europa.eu/sql?query=SELECT%201%20AS%20a&p=1&nrOfHits=1",
+        "checked_at_utc": "2026-12-26T18:12:25Z",
+        "http_status": 503,
+        "page_title": "Temporary disruption to European Environment Agency online services",
+        "curl_error": null
+      },
+      {
+        "name": "industry_portal",
+        "url": "https://industry.eea.europa.eu/",
+        "checked_at_utc": "2026-12-26T18:12:26Z",
+        "http_status": 503,
+        "page_title": "Temporary disruption to European Environment Agency online services",
+        "curl_error": null
+      },
+      {
+        "name": "sdi_catalogue",
+        "url": "https://sdi.eea.europa.eu/",
+        "checked_at_utc": "2026-12-26T18:12:27Z",
+        "http_status": 503,
+        "page_title": "Temporary disruption to European Environment Agency online services",
+        "curl_error": null
+      },
+      {
+        "name": "sdi_dataset_download_9f373400",
+        "url": "https://sdi.eea.europa.eu/data/9f373400-35b7-4978-9a34-a3cf839e053f",
+        "checked_at_utc": "2026-12-26T18:12:28Z",
+        "http_status": 503,
+        "page_title": "Temporary disruption to European Environment Agency online services",
+        "curl_error": null
+      },
+      {
+        "name": "sdi_dataset_download_3bbf28cb",
+        "url": "https://sdi.eea.europa.eu/data/3bbf28cb-70e8-4073-8fe9-8c1d9c513f52",
+        "checked_at_utc": "2026-12-26T18:12:29Z",
+        "http_status": 503,
+        "page_title": "Temporary disruption to European Environment Agency online services",
+        "curl_error": null
+      },
+      {
+        "name": "sdi_dataset_download_657ac3cb",
+        "url": "https://sdi.eea.europa.eu/data/657ac3cb-affa-4295-a4a9-27b4f539adab",
+        "checked_at_utc": "2026-12-26T18:12:34Z",
+        "http_status": 503,
+        "page_title": "Temporary disruption to European Environment Agency online services",
+        "curl_error": null
+      },
+      {
+        "name": "sdi_dataset_download_3461f4ab",
+        "url": "https://sdi.eea.europa.eu/data/3461f4ab-a3ee-4af2-bc11-95e651a8d0ba",
+        "checked_at_utc": "2026-12-26T18:12:35Z",
+        "http_status": 503,
+        "page_title": "Temporary disruption to European Environment Agency online services",
+        "curl_error": null
+      },
+      {
+        "name": "datahub_landing_page",
+        "url": "https://www.eea.europa.eu/en/datahub/datahubitem-view/9405f714-8015-4b5b-a63c-280b82861b3d",
+        "checked_at_utc": "2026-12-26T18:12:36Z",
+        "http_status": 200,
+        "page_title": "Industrial Reporting under the Industrial Emissions Directive 2010/75/EU and European Pollutant Release and Transfer Register Regulation (EC) No 166/2006",
+        "curl_error": null
+      }
+    ],
+    "outage_message": "Temporary disruption to European Environment Agency online services. We are working to restore services as soon as possible.",
+    "v16_exists": "The EEA datahub page lists ver. 16.0 Feb. 2026, coverage 2007-2024, published 20 Feb 2026. Its download links point to sdi.eea.europa.eu, which returns 503.",
+    "other_hosts": {
+      "https://discomap.eea.europa.eu/arcgis/rest/services?f=json": "403 at 2026-12-26T18:10:18Z"
+    }
+  },
+  "eea_v16_updates": [],
+  "eea_v16_updates_note": "No 2020-2024 data was retrieved, so nothing is proposed for the 14 facilities in pipeline/eprtr_archive.json. Their latest reporting years stay 2018 or 2019. An empty list means not checked, not zero releases. antibiotic_apis_reported must stay false.",
+  "eea_facility_ids_pending": [
+    {
+      "fei": "3002806294",
+      "facility_id": "HU.OKIR/100286545.FACILITY",
+      "latest_reporting_year": 2019
+    },
+    {
+      "fei": "3002806860",
+      "facility_id": "DK.CAED/000110610.FACILITY",
+      "latest_reporting_year": 2019
+    },
+    {
+      "fei": "3002806695",
+      "facility_id": "CH.CAED/000000067.Facility",
+      "latest_reporting_year": 2019
+    },
+    {
+      "fei": "3002806523",
+      "facility_id": "AT.CAED/9008390976579.FACILITY",
+      "latest_reporting_year": 2019
+    },
+    {
+      "fei": "1000282452",
+      "facility_id": "CZ.MZP.T805/CZ15242054.FACILITY",
+      "latest_reporting_year": 2019
+    },
+    {
+      "fei": "3002807242",
+      "facility_id": "IT.CAED/040112008.FACILITY",
+      "latest_reporting_year": 2018
+    },
+    {
+      "fei": "3002807014",
+      "facility_id": "AT.CAED/9008390715796.FACILITY",
+      "latest_reporting_year": 2019
+    },
+    {
+      "fei": "3003489017",
+      "facility_id": "RO.CAED/104IS0001.FACILITY",
+      "latest_reporting_year": 2019
+    },
+    {
+      "fei": "3003562118",
+      "facility_id": "ES.CAED/003079000.FACILITY",
+      "latest_reporting_year": 2019
+    },
+    {
+      "fei": "3002807337",
+      "facility_id": "https://data.ied_registry.omgeving.vlaanderen.be/id/productionfacility/BE.VL.000000025.FACILITY",
+      "latest_reporting_year": 2019
+    },
+    {
+      "fei": "3000998501",
+      "facility_id": "CH.CAED/000000158.Facility",
+      "latest_reporting_year": 2019
+    },
+    {
+      "fei": "3002806293",
+      "facility_id": "IT.CAED/240612001.FACILITY",
+      "latest_reporting_year": 2018
+    },
+    {
+      "fei": "3002806853",
+      "facility_id": "AT.CAED/9008390975725.FACILITY",
+      "latest_reporting_year": 2019
+    },
+    {
+      "fei": "3003229486",
+      "facility_id": "https://registry.gdi-de.org/id/de.nw.inspire.pf.bube-eureg/arb-2017-124000-100-0054662",
+      "latest_reporting_year": 2019
+    }
+  ]
+}

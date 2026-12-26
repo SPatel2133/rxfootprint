@@ -114,7 +114,24 @@ This says nothing new about AP-rated strength matching in general. No person has
 
 ## Second pass by an AI reviewer (v8.0.1)
 
-**The reviewer was an independent AI model (Claude), not a human second reader.** It was a separate, read-only session that checked the v8.0.0 dataset on 26 December 2026 and changed no code. Do not cite this as a second person's reading. Its readings are not in this repository.
+**The reviewer was an independent AI model (Claude), not a human second reader.** It was a separate, read-only session that checked the v8.0.0 dataset on 26 December 2026 and changed no code. Do not cite this as a second person's reading. The [AI-assisted readings and findings](v801-ai-label-audit.json) cover v8.0.0 (`c0a25c6`), before both parser fixes. No practitioner review is included.
+
+To reproduce the maker and country counts from the repository root with that commit available locally, score the original labels against the saved readings. The current parser has already been tuned on these examples.
+
+```sh
+python3 - <<'PYTHON'
+import json
+import subprocess
+from pathlib import Path
+from pipeline.accuracy_audit import score_prose
+
+audit = json.loads(Path("docs/v801-ai-label-audit.json").read_bytes())
+labels = json.loads(subprocess.check_output(["git", "show", "c0a25c6:web/public/data/spl_evidence.json"]))
+rows = audit["label_audit_summary"]["readings"]
+review = {r["ndc"]: dict(r, country=r["country"] or "") for r in rows}
+print(score_prose([(r["stratum"], r) for r in rows], labels, review))
+PYTHON
+```
 
 | Check on v8.0.0 | Result | 95% interval |
 | --- | ---: | ---: |
@@ -145,9 +162,27 @@ The earlier check of these rules against labels that declare an ID could not hav
 | A nebulizer's maker was reported as the drug's | `71558-590` | 1 |
 | Another product's package panel supplied the role and country | `50419-773` | 1 |
 
-After the fixes, the parser agrees with all 95 AI readings, and with the person's v6 readings on 81 of 82 statements, with none missed. The one difference is `43598-413`, which prints "Distributor: Dr. Reddy's Laboratories Inc." and which the person left blank. **These are not new accuracy rates.** The rules were written with these labels in view, so only a fresh sample can measure v8.0.1. In 3 of the 15 column cases (`68071-1588`, `72189-108`, `80425-0239`) a repackager had flattened the table into one line. We report the maker's name there and leave the country blank.
+On the same 95 readings after both patches, the parser agrees on 81 maker statements and 14 silences, including all 81 countries or blanks. Against the person's v6 readings it agrees on 81 of 82 reported statements and misses none. The extra statement is `43598-413`, which prints "Distributor: Dr. Reddy's Laboratories Inc." and which the person left blank. Three country fields also differ from that reader's answers. **These are regression checks.** Only a fresh sample can measure accuracy on new labels.
 
-No tier and no more-documented option changed in v8.0.1. The registration shown for Apotex's Toronto campus (`3002906944`) was also corrected, from a laboratory at 3701 Weston Road to the plant at 150 Signet Drive. Eleven other sites with several registered addresses also show one that is not registered for manufacture, while another is. Product links use the FEI, not the address shown.
+### What changed in v8.0.2
+
+- Three flattened labels (`68071-1588`, `72189-108`, `80425-0239`) now retain “Canada” beside Apotex Inc. The first column prints a Canadian province and the other ends in a US ZIP code. No other maker statement changed across the 4,468 published label records.
+- Eight FEIs now show a manufacturing address. Apotex (`3002906944`) still shows 150 Signet Drive under the general rule. Operations changed for 32 FEIs because they now cover all active rows. ONY and Amneal retain the addresses that match their EPA records.
+- All 120 earlier EPA matches, 16 BSI sites, 14 E-PRTR sites and 188 label-text matches retain their addresses and links. Carlsbad Technology's manufacturing address at 5923 Balfour Court also matches [EPA registry 110028198439](https://echo.epa.gov/detailed-facility-report?fid=110028198439). This adds regulatory evidence for 17 products. No tier, flag or option changed.
+- ProPublica's raw coverage now counts the CSV before removing two reassigned rows or adding any label evidence.
+
+The following addresses and FEI-wide operation lists changed from v8.0.1 (`881f6d4`). An FEI can cover several buildings, so a listed operation may take place at a different address.
+
+| FEI | Registered address before → after | Registered operations before → after |
+|---|---|---|
+| `1220423` | 68 New York Avenue, Framingham, Massachusetts (MA) 01701, United States (USA) → 45 New York Avenue, Framingham, Massachusetts (MA) 01701, United States (USA) | ANALYSIS → ANALYSIS, API MANUFACTURE, MANUFACTURE |
+| `1000135190` | 5922 FARNSWORTH CT, Carlsbad, California (CA) 92008, United States (USA) → 5923 BALFOUR CT, Carlsbad, California (CA) 92008, United States (USA) | LABEL, PACK → ANALYSIS, LABEL, MANUFACTURE, PACK |
+| `3001237796` | 1135 Performance Parkway, Columbia, South Carolina (SC) 29203, United States (USA) → 1 Technology Circle, Columbia, South Carolina (SC) 29203, United States (USA) | LABEL, PACK, REPACK → ANALYSIS, LABEL, MANUFACTURE, PACK, REPACK |
+| `3002807586` | B28 Charnwood Campus 10 Bakewell Road, Loughborough, Leicestershire LE11 5RB, United Kingdom (GBR) → Derby Road, Loughborough, Leicestershire LE11 5SF, United Kingdom (GBR) | ANALYSIS → ANALYSIS, API MANUFACTURE, LABEL, MANUFACTURE, PACK, RELABEL, REPACK |
+| `3009057557` | Rm. A342, A334, A335, A356, A338 and A339, 3F, No. 16, Kehu 1st Rd., Huwei Township, Yunlin County,  632007, Taiwan (TWN) → No. 8, Kehu 1st Rd., Huwei Township, Yunlin County,  632007, Taiwan (TWN) | ANALYSIS → ANALYSIS, LABEL, MANUFACTURE, PACK |
+| `3015009021` | 257, Lishizhen Road, Pilot Free Trade Zone, Shanghai, -Select State- 201203, China (CHN) → 1090, Halei Road, Pilot Free Trade Zone, Shanghai, -Select State- 201203, China (CHN) | ANALYSIS, LABEL, PACK → ANALYSIS, API MANUFACTURE, LABEL, MANUFACTURE, PACK |
+| `3015156709` | 12395 S Belcher Rd, STE 360, LARGO, Florida (FL) 33773, United States (USA) → 12393 S Belcher Rd, Ste 450, Largo, Florida (FL) 33773, United States (USA) | PACK → ANALYSIS, LABEL, MANUFACTURE, PACK |
+| `3036012598` | 1880 McFarland Parkway Suite 115-A, Alpharetta, Georgia (GA) 30005, United States (USA) → 1880 McFarland Pkwy Ste 110, Alpharetta, Georgia (GA) 30005, United States (USA) | LABEL, PACK, RELABEL, REPACK → LABEL, MANUFACTURE, PACK, RELABEL, REPACK |
 
 ## New in v8, not audited by a person
 
@@ -158,7 +193,7 @@ Version 8 adds evidence that this audit does not cover. Treat each figure as unt
 | Links from a maker and place printed on a label | 188 products | Each rule in `prose_sites.py` was reviewed by hand against FDA's registrations. An AI reviewer approved these 188 and rejected 6 others, now withdrawn. No second person has checked them. Every link is marked unconfirmed and passes on no site record |
 | Same-application leads | 88 products | Tested by machine on labels that name their own maker: 9 of 589 single-site leads were wrong (1.5%). Those labels may be easier than the 88, so that is a guide and not their error rate. 8 leads name more than one site |
 | Links two steps from the label | 14 products | Every step must have the same application, ingredients, strength, route and form. Not read by a person |
-| EPA matches made by hand | 41 sites | Each rests on a permit record that names the FDA firm at the FDA address. 24 of the 120 matched sites carry a note about what the counts mean |
+| EPA matches made by hand | 41 sites | Each rests on a permit record that names the FDA firm at the FDA address. 24 of the 121 matched sites carry a note about what the counts mean |
 | E-PRTR archive | 14 sites | Matched by hand on name, street, city and postal code. Figures end in 2019 |
 | Company reports | 30 companies | Read once, some only in part, as each entry says. No antibiotic result was found in any. That does not prove none exists |
 
@@ -192,8 +227,11 @@ Version 8 adds evidence that this audit does not cover. Treat each figure as unt
 | v8.0.1 | Six label-text links claimed one factory where the label named two plants or only a company address | 194 → 188 links. 636 → 642 antibiotics with no factory on record |
 | v8.0.1 | Label text gave the wrong country, role or company, as [listed above](#second-pass-by-an-ai-reviewer-v801) | 82 products carry a corrected or fuller statement. 0 tiers and 0 options changed |
 | v8.0.1 | The pipeline ranked `hotspot_undisclosed` below `epa_flagged`, and the app did the reverse | One order in both, with `epa_flagged` last. No published tier changed |
+| v8.0.2 | The displayed registration could omit manufacturing operations or show a packing or laboratory address | 8 address changes, 32 operation lists expanded, 120 → 121 EPA matches |
+| v8.0.2 | Flattened columns lost the maker's country | 3 Apotex statements regained Canada |
+| v8.0.2 | ProPublica coverage included label-derived records | 47,891 → 47,705 raw rows and 39,817 → 39,008 distinct NDCs |
 
-The v7 counts compare the committed v6.1.0 dataset with the v7.0.0 dataset, product by product. Each "→ 0" row counts products that had at least one such case, so one product can appear in several rows. The v8 counts compare v7.0.0 with v8.0.0 in the same way, and the v8.0.1 counts compare v8.0.0 with v8.0.1.
+The v7 counts compare the committed v6.1.0 dataset with the v7.0.0 dataset, product by product. Each "→ 0" row counts products that had at least one such case, so one product can appear in several rows. The v8 counts compare v7.0.0 with v8.0.0 in the same way, and each patch compares with the preceding release.
 
 ## Indian orders: what the filing supports
 

@@ -4,9 +4,9 @@
 
 Manufacturers are held accountable for drug quality, not the pollution generated from it. RxFootprint shows where the public record on that pollution stops. It holds no antibiotic discharge measurements for any factory and gives no pollution score.
 
-![RxFootprint v8.0.0 home screen showing the active-ingredient finding (96.9%), how many products have no factory on record, task shortcuts, search, and the worked ceftriaxone 67184-1007 chain.](docs/images/drug-lookup.png)
+![RxFootprint v8.0.2 home screen showing the active-ingredient finding (96.9%), how many products have no factory on record, task shortcuts, search, and the worked ceftriaxone 67184-1007 chain.](docs/images/drug-lookup.png)
 
-*Screenshot from version 8.0.0. Version 8.0.1 withdrew six label-text links, so the page now reads 3,710 of 3,829 linked, 188 by label text only, and 642 with no factory on record (554 with no lead). The 96.9% is unchanged.*
+*Live screenshot from version 8.0.2.*
 
 Every record follows one chain: **product label → declared operation → establishment → certificate or regulatory record → what is still left to ask.**
 
@@ -63,7 +63,7 @@ Rebuild with `python3 -m pipeline.canada`. Add `--refresh` to download the sourc
 
 ## What the US data covers
 
-Version 8.0.1, built 26 December 2026 (UTC). Counts come from [`meta.json`](web/public/data/meta.json) and the files beside it.
+Version 8.0.2, built 26 December 2026 (UTC). Counts come from [`meta.json`](web/public/data/meta.json) and the files beside it.
 
 **No public record names the maker of the active ingredient for 96.9% of US-linked antibiotics** (3,710 of 3,829). The share rose from 96.6% in version 7 because 304 more products now have a site, and none of the new links says who made the ingredient. One application can sit behind many product codes, so the gap is also given by application:
 
@@ -87,14 +87,16 @@ Version 8.0.1, built 26 December 2026 (UTC). Counts come from [`meta.json`](web/
 | Products that earn certificate credit | 79 (36 at Qilu Antibiotics, 18 at Sandoz, 14 at ACS Dobfar, 9 at Pfizer Ireland, 2 at Wyeth Lederle, Catania) |
 | Products with a more-documented AB- or AP-rated option | 876 (648 antibiotics) |
 | Factories with a matched Indian pollution board order | 5 |
-| US factories matched to EPA records | 120, of which 36 are flagged. 41 were matched by hand |
-| US sites linked to an antibiotic, with an EPA record | 63 of 76 |
+| US factories matched to EPA records | 121, of which 36 are flagged. 41 were matched by hand |
+| US sites linked to an antibiotic, with an EPA record | 64 of 76 |
 | EPA discharge report rows reviewed | 11,841, from 9 of the 36 flagged sites |
 | European sites with an E-PRTR archive record (2007–2019, no antibiotics) | 14 |
 | Sites with a known wastewater destination | 9 |
 | Companies reviewed | 44 (14 against the AMR Benchmark, 30 on their own reports) |
 | Discharge targets (PNECs) | 134 (125 WHO, 126 AMRIA) |
 | Factories in a published study region | 26, in 3 regions |
+
+The raw ProPublica file contains 47,705 rows across 39,008 NDCs. Two rows refer to reassigned codes, leaving 47,703 links before DailyMed and label-text additions.
 
 ### Hospital injectables
 
@@ -108,7 +110,7 @@ FDA rates most generic injectables `AP`, not `AB`. Both are compared.
 | Addition | Before | Now |
 |---|---:|---:|
 | Antibiotics with no factory on record | 946 | 642 |
-| US sites linked to an antibiotic, with an EPA record | 21 of 74 | 63 of 76 |
+| US sites linked to an antibiotic, with an EPA record | 21 of 74 | 64 of 76 |
 | Companies whose public reporting we have read | 14 | 44 |
 
 The 304 products that gained a site did so in two very different ways. **116** come from a label that names the site by ID: the product's own, its source's, or its source's source. The other **188** rest on a maker and place printed as text that match one FDA registration. Those are marked unconfirmed, sit in the tier `undisclosed`, and pass on no EPA flag, order, certificate, company report or option. Version 8.0.0 had 194. [Six were withdrawn](docs/accuracy-audit.md#second-pass-by-an-ai-reviewer-v801) after a second pass.
@@ -133,7 +135,7 @@ Products with no linked site are included. A labeler's reporting does not show w
 
 ### How accurate it is
 
-**[Read the accuracy audit](docs/accuracy-audit.md).** It checks 100 antibiotics from version 6, drawn by group, against raw FDA inputs, with 95% Wilson intervals. The checks that run on the whole index were repeated for version 8. One person read the 100 labels, for version 6 only. An independent **AI** reviewer, not a person, made a second pass over version 8.0.0.
+**[Read the accuracy audit](docs/accuracy-audit.md).** It checks 100 antibiotics from version 6, drawn by group, against raw FDA inputs, with 95% Wilson intervals. The checks that run on the whole index were repeated for version 8. One person read the 100 labels, for version 6 only. An independent **AI** reviewer made a [second pass over version 8.0.0](docs/v801-ai-label-audit.json). No external practitioner has completed the validation protocol.
 
 | Check | Result | 95% interval |
 |---|---:|---:|
@@ -168,7 +170,7 @@ Set `NEXT_PUBLIC_SITE_URL` when you build for a public address. Canonical links,
 
 | Step | What it does |
 |---|---|
-| Unit tests | 164 Python tests and 655 web tests (Vitest) |
+| Unit tests | 167 Python tests and 655 web tests (Vitest) |
 | Property fuzzers | `tests/fuzz_rxfootprint.py` and `web/tests/fuzz_web.mjs`, each with seeds 42, 1337 and 99999: 28,638 trials, 0 failures |
 | Type check and production build | Next.js |
 | Browser journey | `npm run test:journey` checks the prerendered HTML and headers, then drives headless Chrome through the production build: 39 steps, one for the HTML and 19 each at 1280×900 and 390×844 |
@@ -186,7 +188,7 @@ What the fuzzers first broke, and what changed, is in the [break report](docs/br
 python3 pipeline/build_data.py --fda-only --out <DIR>
 ```
 
-This writes a separate dataset from FDA, DailyMed, EPA and CMS Medicaid inputs, with no ProPublica rows, no WHO, AMRIA or BSI data and no Indian orders. A version 8.0.1 run on 26 December 2026, with 3,039 of the 3,040 label sets it asks for already in the cache, gave 3,707 searchable antibiotics. Of those, 2,989 link to a site, 133 of them only by unconfirmed label text, through 4,421 links to 268 sites. It is meant for commercial reuse but is not legal clearance.
+This writes a separate dataset from FDA, DailyMed, EPA and CMS Medicaid inputs, with no ProPublica rows, no WHO, AMRIA or BSI data and no Indian orders. A version 8.0.2 run on 26 December 2026, with 3,039 of the 3,040 label sets it asks for already in the cache, gave 3,707 searchable antibiotics. Of those, 2,989 link to a site, 133 of them only by unconfirmed label text, through 4,421 links to 268 sites. It is meant for commercial reuse but is not legal clearance.
 
 The web app recognizes this build. A banner on every page says which sources are missing, and the lookup, audit, brief, CSV and supplier letters say "not checked" where a full build would report a search result. The letters ask the supplier for its certificates and discharge targets directly. See the [methodology](docs/methodology-and-citations.md#licensing).
 
@@ -233,7 +235,7 @@ The web app recognizes this build. A banner on every page says which sources are
 - [web/](web/): Next.js app, with unit tests in `src/lib/__tests__/` and the fuzzer and browser journey in `tests/`
 - `web/public/data/`: the prebuilt dataset
 - [docs/](docs/): [methodology and sources](docs/methodology-and-citations.md), [practitioner test protocol](docs/practitioner-validation-protocol.md), [outreach playbook](docs/outreach-playbook.md), [accuracy audit](docs/accuracy-audit.md) and [break report](docs/break-report.md)
-- [SPEC.md](SPEC.md): version 8.0.1 design and data contracts
+- [SPEC.md](SPEC.md): version 8.0.2 design and data contracts
 - [LICENSE](LICENSE): MIT for the code, and the third-party data notice
 - [CITATION.cff](CITATION.cff) and [`datapackage.json`](web/public/data/datapackage.json): how to cite the data, and each file's fields, sources and licenses
 - [.github/workflows/](.github/workflows/): CI, and a quarterly data refresh that opens a pull request

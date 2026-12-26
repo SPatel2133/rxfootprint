@@ -4,7 +4,7 @@
  "name": "rxfootprint",
  "title": "RxFootprint: antibiotic products, factories and environmental evidence",
  "description": "Links US drug products to manufacturing sites and to public evidence on antibiotic discharge. The canada/ files list Canadian DINs, for which no factory is public. Each resource lists the licenses of its inputs. Where several apply, meet all of them.",
- "version": "8.0.1",
+ "version": "8.0.2",
  "created": "2026-12-26T00:00:00Z",
  "keywords": [
   "antimicrobial resistance",
@@ -186,7 +186,7 @@
    "mediatype": "application/json",
    "encoding": "utf-8",
    "bytes": 32419,
-   "hash": "sha256:83f5464a5f738e7dcb30980d9136e7602a3bb99d936479755591c76e0971f0d8",
+   "hash": "sha256:dab0e9db71e62104fed467594e591a769f5050e03a0d5d2acf05795f34591577",
    "layout": "object",
    "record_count": 1,
    "schema": {
@@ -429,8 +429,8 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 6925251,
-   "hash": "sha256:d71fd34a5857d1ff1a2d3dbed83c4cab884b8eca4957f9e4df9fd82176b569d7",
+   "bytes": 6925146,
+   "hash": "sha256:d679048f0d60b915fd02db0e3740e62a6c989f4de75f1580f951df401d95afec",
    "layout": "rows",
    "record_count": 5235,
    "schema": {
@@ -687,8 +687,8 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 1178763,
-   "hash": "sha256:3eb6084b0351ed7d86f52ba8d953b0dbb2aa662adf5faa25da54d50a5ba27af1",
+   "bytes": 1180108,
+   "hash": "sha256:79b19bbed456e125244371e39517de2cee644e23bd0fb87166a59fd4e8e0e2d7",
    "layout": "keyed by fei",
    "record_count": 995,
    "schema": {
@@ -925,8 +925,8 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 4588079,
-   "hash": "sha256:8dfa26c923141fb7d54826490d0ed0f976c3a262bcb927b5f0ee9bc5a36bc2a5",
+   "bytes": 4588115,
+   "hash": "sha256:4ecd637967eda2a453ec872289b26f4942ae75e31268262a23c72f3298d78d2e",
    "layout": "keyed by ndc",
    "record_count": 4468,
    "schema": {
@@ -1844,7 +1844,7 @@
    "mediatype": "application/json",
    "encoding": "utf-8",
    "bytes": 4188,
-   "hash": "sha256:e868fc5d9b0776e6c8fd2a620625ee64e59996b8e7e7a52dcf6bd979b33ca8e1",
+   "hash": "sha256:e1341a498a29bfafaa555760db6597dee7a164a8a8b7ab07d8510b18f014ab7c",
    "layout": "object",
    "record_count": 1,
    "schema": {

@@ -32,6 +32,15 @@ BARE_BY = re.compile(r"^by\s*:?\s+(?=[A-Z])|^by\s*:\s*|^by\s*:?\s*$", re.IGNOREC
 # "Apotex Inc. Apotex Corp." under two headings whose columns were flattened into one line.
 COMPANY = r"[A-Z][\w.&'’-]*(?: [\w.&'’-]+){0,5}?,? (?:Inc|Corp|LLC|Ltd|Limited|GmbH)\b\.?"
 TWO_COMPANIES = re.compile(rf"({COMPANY})[,\s]+({COMPANY})")
+# Flattened rows: "Toronto, Ontario Weston, FL / Canada 33326". A printed province in
+# the first column and a ZIP in the second disambiguate the single country. Bound each
+# field because labels can omit every separator between successive headings.
+CANADA_FIRST = re.compile(
+    r"[, ]{1,3}[^,\d]{1,50}, (?:Alberta|British Columbia|Manitoba|New Brunswick|Newfoundland and Labrador|"
+    r"Nova Scotia|Ontario|Prince Edward Island|Qu[eé]bec|Saskatchewan|Northwest Territories|Nunavut|Yukon) "
+    r"[^,\d]{1,50}, [A-Z ]{2,24},? Canada \d{5}\b",
+    re.IGNORECASE,
+)
 MADE_IN = re.compile(r"\b(?:made|manufactured|product)\s+(?:in|of)\s+(?:the\s+)?([A-Z][A-Za-z.]*(?:\s+[A-Z][A-Za-z.]*)*)", re.IGNORECASE)
 # Anything from here on is no longer the name or address.
 STOP = re.compile(
@@ -241,12 +250,18 @@ def statements(rows):
             address = join(parts)
             pair, before, unnamed = unnamed and TWO_COMPANIES.match(address), unnamed, None
             if pair:
-                # Two headings, then two companies: flattened columns. The rest mixes both addresses, and
-                # only two countries in a row can be told apart.
-                places = countries(address[pair.end() :])
+                # The headings and names stay in column order. A lone country is ambiguous
+                # unless the other address fields establish which column it belongs to.
+                tail = address[pair.end() :]
+                places = countries(tail)
+                canada_first = places == ["Canada"] and CANADA_FIRST.match(tail)
                 for n, (r, h) in enumerate((before, (role, head))):
                     origin = places[n] if len(places) == 2 and r == "manufactured_by" else None
-                    result.append(statement(h, pair[n + 1], r, made_in, origin, pair[n + 1]))
+                    company = pair[n + 1]
+                    if canada_first and n == 0 and r == "manufactured_by":
+                        origin = "Canada"
+                        company += ", Canada"
+                    result.append(statement(h, company, r, made_in, origin, pair[n + 1]))
                 last = i
                 continue
             if not valid(parts[0]):

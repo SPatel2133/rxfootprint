@@ -279,12 +279,23 @@ class LabelProseTests(unittest.TestCase):
         # Columns flattened into lines: the names still follow the order of the headings.
         for text in (["Manufactured by: Manufactured for:<br/>Apotex Inc. Apotex Corp.<br/>Toronto, Ontario Weston, FL<br/>Canada 33326"],
                      ["Manufactured by:<br/>Manufactured for: Apotex Inc. Apotex Corp. Toronto, Ontario Weston, FL Canada 33326 M9L 1T9"]):
-            self.check(label_prose.maker(label(*text)), "manufactured_by", "Manufactured by: Apotex Inc.", None)
+            self.check(label_prose.maker(label(*text)), "manufactured_by", "Manufactured by: Apotex Inc., Canada", "Canada")
         lupin = label("Manufactured for: Manufactured by", "Lupin Pharmaceuticals, Inc. Lupin Limited", "Naples, FL 34108, Mandideep 462046", "United States INDIA")
         self.check(label_prose.maker(lupin), "manufactured_by", "Manufactured by: Lupin Limited", "India")
         # An unread heading, such as a logo, followed by one company is not a pair.
         self.check(label_prose.maker(label("Manufactured by:", "Distributed by:", "Rising Health, LLC, Saddle Brook, NJ 07663")),
                    "distributed_by", "Distributed by: Rising Health, LLC, Saddle Brook, NJ 07663", None)
+
+    def test_one_country_in_flattened_columns(self):
+        def read_pair(tail, headings="Manufactured by: Manufactured for:"):
+            return label_prose.maker(label(headings, "Acme Inc. Example Corp.", tail))
+
+        self.check(read_pair("Montreal, Quebec Austin, Texas Canada 78701"),
+                   "manufactured_by", "Manufactured by: Acme Inc., Canada", "Canada")
+        for ambiguous in ("Canada", "Austin, TX Toronto, Ontario Canada", "Montreal, Quebec Austin, TX Canada"):
+            self.check(read_pair(ambiguous), "manufactured_by", "Manufactured by: Acme Inc.", None)
+        self.check(read_pair("Montreal, Quebec Austin, TX Canada 78701", "Manufactured for: Manufactured by:"),
+                   "manufactured_by", "Manufactured by: Example Corp.", None)
 
     def test_second_plant_in_a_column_blocks_the_match(self):
         """60505-4946 names two Qilu plants. The first used to be lost beside "Manufactured for:"."""
@@ -338,6 +349,9 @@ class LabelProseTests(unittest.TestCase):
             ("43598-326", "distributed_by", "Reddy", "India"),
             ("71558-590", "manufactured_for", "Insmed", None),
             ("71205-420", "manufactured_by", "Apotex Inc.", "Canada"),
+            ("68071-1588", "manufactured_by", "Apotex Inc., Canada", "Canada"),
+            ("72189-108", "manufactured_by", "Apotex Inc., Canada", "Canada"),
+            ("80425-0239", "manufactured_by", "Apotex Inc., Canada", "Canada"),
             ("60505-6098", "manufactured_by", "Gland Pharma", "India"),
             ("50419-773", "manufactured_for", "Bayer", "Italy"),
         ):
