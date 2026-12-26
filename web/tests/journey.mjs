@@ -354,6 +354,105 @@ async function lookUpDrug(page) {
   await page.waitFor("the drawer to reopen", () => document.querySelector("dialog[open]")?.textContent.includes("Declared on FDA label"));
   check(!(await page.evaluate(() => window.__flashed)), "The drawer showed a loading state for label data it already had");
   await page.clean("Reopened drawer");
+
+  // Back closes the drawer and stays on the page, Forward opens it again, and the close button leaves nothing behind for Back.
+  const open = () => Boolean(document.querySelector("dialog[open]")) && location.search.includes("ndc=50090-1648");
+  const closed = () => !document.querySelector("dialog[open]") && location.pathname === "/" && !location.search.includes("ndc=");
+  await page.waitFor("the product in the address", open);
+  await page.evaluate(() => history.back());
+  await page.waitFor("Back to close the drawer", closed);
+  check((await page.evaluate(() => document.querySelector("#q").value)) === "50090-1648", "Back lost the search");
+  await page.evaluate(() => history.forward());
+  await page.waitFor("Forward to reopen the drawer", open);
+  const before = await page.evaluate(() => history.length);
+  await page.click("dialog[open] button", { text: "Close" });
+  await page.waitFor("the close button to close the drawer", closed);
+  check((await page.evaluate(() => history.length)) === before, "Closing the drawer added a history entry");
+
+  await page.goto("/?ndc=50090-1648");
+  await page.waitFor("a linked drawer", open);
+  await page.press("Escape");
+  await page.waitFor("Escape to close a linked drawer", closed);
+  await page.clean("Drawer history");
+}
+
+async function searchMisses(page) {
+  await page.goto("/?ndc=9999-9999");
+  const notice = () => [...document.querySelectorAll("section[aria-label='Results'] [role=status]")].some((el) => el.textContent.includes("NDC not in this index") && el.textContent.includes("9999-9999"));
+  await page.waitFor("the missing NDC notice", notice);
+  check(!(await page.evaluate(() => document.querySelector("dialog[open]"))), "A missing NDC opened a drawer");
+  await page.clean("Missing NDC");
+  await page.shot("missing-ndc");
+  await page.click("button", { text: "Dismiss" });
+  await page.waitFor("the notice to go", () => !document.body.textContent.includes("NDC not in this index") && location.search === "");
+
+  await page.type("#q", "zzzzqqq");
+  await page.waitFor("the live region to say there are no results", () => document.querySelector("section[aria-label='Results'] [aria-live=polite]")?.textContent === "No results for zzzzqqq");
+  await page.click("button", { text: "Clear search" });
+  await page.waitFor("the live region to count results", () => /^[\d,]+ results$/.test(document.querySelector("section[aria-label='Results'] [aria-live=polite]")?.textContent ?? ""));
+  await page.clean("No results");
+}
+
+async function readExplainers(page) {
+  await page.goto("/");
+  await page.click("a.term", { text: "PNEC targets" });
+  await page.waitFor("the PNEC entry on screen", () => {
+    const top = document.getElementById("glossary-pnec")?.getBoundingClientRect().top;
+    return location.pathname === "/hotspots" && top !== undefined && top >= 0 && top < innerHeight;
+  });
+  await page.settled();
+  await page.waitFor("the PNEC entry to stay on screen once the regions load", () => {
+    const top = document.getElementById("glossary-pnec").getBoundingClientRect().top;
+    return document.querySelector("#regions article") && top >= 0 && top < innerHeight;
+  });
+  await page.shot("glossary");
+  await page.type("input[aria-label='Find a term']", "quantification");
+  await page.waitFor("the glossary filter", () => {
+    const shown = [...document.querySelectorAll("[id^='glossary-']")].map((el) => el.id);
+    return shown.includes("glossary-loq") && !shown.includes("glossary-anda");
+  });
+  const missing = await page.evaluate(() => [...document.querySelectorAll("nav[aria-label='On this page'] a")].map((a) => a.hash.slice(1)).filter((id) => !document.getElementById(id)));
+  check(missing.length === 0, `The page menu points to nothing: ${missing.join(", ")}`);
+  // Every region has a button, and choosing one shows its own map and studies.
+  const regions = await page.evaluate(() => [...document.querySelectorAll("[aria-label='Choose a hotspot'] button")].map((b) => b.firstElementChild.textContent));
+  for (const name of regions) {
+    await page.click("[aria-label='Choose a hotspot'] button", { text: name });
+    await page.waitFor(`the ${name} studies`, (n) => document.querySelector("#regions article h2")?.textContent.startsWith(n), name);
+    await page.shot(`region-${regions.indexOf(name)}`);
+  }
+  await page.click("button", { text: "Copy BibTeX" });
+  await page.waitFor("the citation to be copied", () => window.__copied?.startsWith("@misc{rxfootprint"));
+  const broken = await page.evaluate(async () => {
+    const links = [...document.querySelectorAll("#open-data a[download]")].map((a) => a.href);
+    const status = await Promise.all(links.map((u) => fetch(u).then((r) => r.status)));
+    return links.filter((_, i) => status[i] !== 200);
+  });
+  check(broken.length === 0, `Download links are broken: ${broken.join(", ")}`);
+  await page.clean("Explainers");
+  for (const id of ["pathway", "who-levels", "policy", "global-rivers", "open-data"]) {
+    await page.evaluate((i) => document.getElementById(i).scrollIntoView(), id);
+    await page.shot(`section-${id}`);
+  }
+}
+
+/** What a crawler, or a reader without JavaScript, gets. */
+async function checkStaticHtml(origin) {
+  for (const route of ROUTES) {
+    const res = await fetch(origin + route);
+    const html = await res.text();
+    check(/<h1[^>]*>[^<]{20,}/.test(html), `${route} has no headline in its HTML`);
+    check(new RegExp(`<link rel="canonical" href="https?://[^"/]+${route === "/" ? "/?" : route}"`).test(html), `${route} has no canonical address`);
+    check(html.includes('property="og:title"'), `${route} has no link preview`);
+    check(res.headers.get("permissions-policy") === "camera=(), microphone=(), geolocation=()", `${route} sends no Permissions-Policy`);
+  }
+  const home = await (await fetch(origin)).text();
+  check(home.includes("Look up a US drug to see which factories"), "The home page introduction is missing from its HTML");
+  const hotspots = await (await fetch(`${origin}/hotspots`)).text();
+  const data = JSON.parse(hotspots.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? "{}");
+  check(data["@type"] === "Dataset" && data.distribution.length > 0, "/hotspots has no Dataset structured data");
+  check((await (await fetch(`${origin}/robots.txt`)).text()).includes("Sitemap:"), "robots.txt does not name the sitemap");
+  const sitemap = await (await fetch(`${origin}/sitemap.xml`)).text();
+  check(sitemap.match(/<loc>/g)?.length === ROUTES.length, "The sitemap does not list the four pages");
 }
 
 async function auditFormulary(page) {
@@ -368,6 +467,15 @@ async function auditFormulary(page) {
   await page.waitFor("the brief to be copied", () => window.__copied?.includes("Matched 25 of 25 formulary lines"));
   await page.clean("Audit results");
   await page.shot("audit");
+
+  // Back must close the drawer here too: leaving the page would drop the reader's list.
+  await page.click("button[aria-controls]");
+  await page.click("button", { text: "Factory and evidence" });
+  await page.waitFor("the drawer over the audit", () => Boolean(document.querySelector("dialog[open]")));
+  check(await page.evaluate(() => location.search === ""), "The audit put a product from the reader's list in the address");
+  await page.evaluate(() => history.back());
+  await page.waitFor("Back to return to the audit", () => !document.querySelector("dialog[open]") && location.pathname === "/audit" && document.body.textContent.includes("Matched 25 of 25 lines"));
+  await page.click("button[aria-controls]");
 
   // Follow-up register
   const followUp = "pre[aria-label^='Follow-up to']";
@@ -501,10 +609,20 @@ async function main() {
       }
     };
 
+    try {
+      await checkStaticHtml(origin);
+      console.log("  ok    prerendered HTML, metadata and headers");
+    } catch (e) {
+      failures.push("prerendered HTML");
+      console.log(`  FAIL  prerendered HTML, metadata and headers\n    ${e.message}`);
+    }
+
     const expiring = expiringExample();
     for (const size of SIZES) {
       for (const route of ROUTES) await step(`visit ${route}`, size, (p) => visitRoute(p, route));
       await step("look up 50090-1648 and read its label", size, lookUpDrug);
+      await step("search for what is not there", size, searchMisses);
+      await step("follow a term to the explainers", size, readExplainers);
       await step("audit the sample formulary and follow up", size, auditFormulary);
       if (expiring) await step(`warn that ${expiring.number} needs renewal`, size, (p) => checkExpiry(p, expiring));
     }

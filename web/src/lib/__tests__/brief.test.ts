@@ -56,7 +56,7 @@ describe("buildExecutiveBrief", () => {
     expect(s).toContain("Matched 5 of 6 formulary lines.");
     expect(s).toContain("| BSI AMR certified site linked | 1 | 20% |");
     expect(s).toContain("| Company disclosed | 1 | 20% |");
-    expect(s).toContain("| Undisclosed: nothing public found | 3 | 60% |");
+    expect(s).toContain("| Undisclosed: no public disclosure found, not in our reviewed BSI set | 3 | 60% |");
     expect(s).toContain("| Site in a studied hotspot region (regional context only) | 1 | 20% |");
     expect(s).toContain("| Mixed or conflicting site evidence | 1 | 20% |");
   });
@@ -143,6 +143,36 @@ describe("buildExecutiveBrief", () => {
     const md = brief("9999-9999");
     expect(md).toContain("Matched 0 of 1 formulary line.");
     expect(md).not.toMatch(/undefined|NaN|\n{3}/);
+  });
+
+  it("never reports a source an FDA-only build leaves out as searched and empty", () => {
+    const bare = [cipro, azithro, metro].map((d) => ({ ...d, best_tier: "undisclosed" as const, ingredient_pnecs: [], pnec_ng_l: null, factories: [site({ fei: `u-${d.ndc}`, tier: "undisclosed" })] }));
+    const epa = { ...bare[0]!, ndc: "0409-1207", best_tier: "epa_flagged" as const, factories: [site({ fei: "h1", tier: "epa_flagged", name: "Hospira" })] };
+    const drugs = [...bare, epa];
+    const lines = [...drugs.map((d) => d.ndc), "9999-9999"].join("\n");
+    const md = brief(lines, drugs, factories, { buildMode: "fda_only" });
+    expect(md).toContain("**Not checked in this build.**");
+    expect(section(md, 1)).toContain("| US EPA compliance flag at a linked site | 1 | 25% |");
+    expect(section(md, 1)).toContain("| Certification, company disclosure and study regions | Not checked | Not checked |");
+    expect(section(md, 2)).toContain("| Disclosure not checked |");
+    expect(section(md, 3)).toMatch(/^3\. Manufacturers to ask for evidence/);
+    expect(section(md, 4)).toContain("does not load WHO or AMRIA discharge targets");
+    expect(section(md, 5)).toContain("Their absence here is not a finding");
+    const claims = /nothing public|no public disclosure|undisclosed|reviewed BSI set|BSI AMR certified|Company disclosed|No WHO or AMRIA target|more-documented (option|equivalent)|Hotspot studies/i;
+    expect(md).not.toMatch(claims);
+    expect(md).not.toMatch(/undefined|null|NaN|\n{3}/);
+    // The same audit in a full build, and in one too old to say, makes those statements.
+    for (const buildMode of ["full", undefined] as const) {
+      const full = brief(lines, drugs, factories, { buildMode });
+      expect(full).toMatch(claims);
+      expect(full).not.toMatch(/not checked in this build/i);
+    }
+  });
+
+  it("does not call a maker outside our BSI set uncertified", () => {
+    const md = brief(everything);
+    expect(md).toContain("is not a complete list");
+    expect(md).not.toMatch(/no (site-level |verified )?certifi|uncertified/i);
   });
 
   it("names lines whose options all share one source, and never shows monitoring counts without the antibiotic note", () => {

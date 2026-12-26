@@ -6,16 +6,16 @@
 
 **First gate: licensing.** ProPublica releases its data under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): noncommercial use, with attribution and a link back to Rx Inspector. RxFootprint's product list and factory links come from it, so adding FDA label data does not remove the limit. WHO's 2024 guidance, the source of the WHO PNECs, is also noncommercial (CC BY-NC-SA 3.0 IGO). **Ask ProPublica first. Do not contact Vizient, Premier or any other purchasing group until ProPublica has answered in writing**, and do not offer a commercial pilot before the rights are settled.
 
-**The `--fda-only` build does not lift this gate yet.** It leaves out ProPublica, WHO, AMRIA and BSI data and holds 847 antibiotic NDCs. But it has no certificates or PNECs, and supplier letters generated from it would wrongly say none exist. It also is not legal clearance. Mention it to ProPublica as a possible answer, not to a purchasing group as a product. Details are in the [methodology](methodology-and-citations.md#licensing).
+**The `--fda-only` build does not lift this gate yet.** It leaves out ProPublica, WHO, AMRIA and BSI data and holds 847 antibiotic NDCs. It has no certificates or PNECs, and the app says so wherever it would otherwise show them. But it is not legal clearance. Mention it to ProPublica as a possible answer, not to a purchasing group as a product. Details are in the [methodology](methodology-and-citations.md#licensing).
 
-## What version 4 does
+## What version 5 does
 
 Use these descriptions. Do not go beyond them.
 
 | Feature | Say | Do not say |
 |---|---|---|
-| DailyMed label declarations | "Shows the establishments and operations declared on the FDA label, where the label lists them and we have read it. So far that is 1,338 of 3,018 antibiotics, or 44.3%" | "Shows which factory made your bottle," or that FDA approved the site |
-| BSI certificates | "Matches eleven public certificates at four sites. 56 product links earn credit: 32 at Qilu Antibiotics and 24 at Sandoz" | "56 certified drugs," "certified to WHO standards," or that Mylan's certificates cover a listed product |
+| DailyMed label declarations | "Shows the establishments and operations declared on the FDA label, where the label lists them and we have read it. So far that is 3,002 of 3,018 antibiotics, or 99.5%" | "Shows which factory made your bottle," or that FDA approved the site |
+| BSI certificates | "Matches 56 of the 157 certificates in BSI's directory, at 15 US-linked sites. 70 product links earn credit: 34 at Qilu Antibiotics, 24 at Sandoz and 12 at ACS Dobfar" | "70 certified drugs," that a company outside our reviewed set is not certified, "certified to WHO standards," or that Mylan's certificates cover a listed product |
 | Certificate expiry warnings | "Flags a certificate with 30 days or fewer left, or past its date, and asks the supplier about renewal. KM 788566 is flagged now: it expires on 9 January 2027" | "Tracks renewals," or that a lapsed date means the site failed |
 | EPA discharge breakdown | "Separates numeric exceedances, overdue reports and action levels. The permits reviewed do not cover antibiotics, and only 6 of 25 flagged sites had reports to review" | "Shows antibiotic pollution," or "clean record" |
 | Letters | "Drafts a request for each supplier with an evidence gap, including one that asks a repackager to forward it" | "Tells you who holds your contract" |

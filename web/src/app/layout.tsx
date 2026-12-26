@@ -1,13 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import { FixtureBanner } from "@/components/FixtureBanner";
+import { BuildModeBanner, FixtureBanner } from "@/components/FixtureBanner";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { HOME_DESCRIPTION, HOME_TITLE } from "@/lib/metadata";
+import { baseUrl } from "@/lib/site";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "RxFootprint: who made this drug, and what they disclose", template: "%s · RxFootprint" },
-  description:
-    "Look up a US generic to see which factories FDA data links to it and what they have disclosed about antibiotic wastewater.",
+  metadataBase: new URL(baseUrl()),
+  applicationName: "RxFootprint",
+  description: HOME_DESCRIPTION,
+  title: { default: HOME_TITLE, template: "%s · RxFootprint" },
 };
 
 export const viewport: Viewport = { themeColor: "#FAFAFA" };
@@ -21,6 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </a>
         <SiteHeader />
         <FixtureBanner />
+        <BuildModeBanner />
         <main id="main" className="flex-1">
           {children}
         </main>

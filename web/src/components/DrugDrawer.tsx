@@ -3,22 +3,27 @@
 import { ArrowRight, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DOCUMENTATION_NOTE, findAlternatives, OPTIONS_LABEL, supplyStatus, type Alternative } from "@/lib/alternatives";
+import { DOCUMENTATION_NOTE, findAlternatives, OPTIONS_LABEL, OPTIONS_NOT_COMPARED, supplyStatus, type Alternative } from "@/lib/alternatives";
+import { isFdaOnly, type Mode } from "@/lib/buildMode";
 import { dataOf, useDataset } from "@/lib/data";
-import { declaresApi, expiryAsOf, isFlagged, operationsOf } from "@/lib/evidence";
+import { certificatesOf, declaresApi, expiryAsOf, isFlagged, operationsOf } from "@/lib/evidence";
 import { date, number, place, plural, siteName, titleCase } from "@/lib/format";
 import { indexesFor } from "@/lib/indexes";
+import { companyCertificates } from "@/lib/leaderboard";
 import { splFor } from "@/lib/spl";
-import { outsideBsiScope, TIER_INFO } from "@/lib/tiers";
-import type { Drug, Factory, FactoryLink, FactoryMap, Source as DataSource } from "@/lib/types";
+import { outsideBsiScope, tierInfo } from "@/lib/tiers";
+import type { Company, Drug, Factory, FactoryLink, FactoryMap, Source as DataSource } from "@/lib/types";
 import { CertificateScope, EvidenceMatrix, ExpiryNotice, MixedNotice, OverlapNote, PnecTargets, SupplySafeguard } from "./Evidence";
 import { EpaRecord } from "./EpaRecord";
 import { LabelDeclarations, LotNote } from "./LabelDeclarations";
+import { Term } from "./Term";
 import { CLINICAL_NOTE, Fact, LevelTag, LoadError, ScopeNote, Skeleton, Source, TierBadge } from "./ui";
 
 const LINKAGE: Record<string, string> = {
   SPL_DUNS_FEI:
     "The drug's FDA label lists the establishment by its DUNS number, and that number maps to this FDA facility ID.",
+  DAILYMED_SPL:
+    "The drug's current DailyMed SPL label declares this establishment by DUNS number for this NDC, mapped to its FDA facility ID.",
   ADDRESS_MATCH:
     "The maker's name and address on the FDA label were matched to a registered facility. This is less certain than an ID match.",
   WHO_PQP: "Matched through the WHO Prequalification listing.",
@@ -33,7 +38,12 @@ function SitePanel({
   outsideScope,
   apiDeclared,
   asOf,
+  company,
+  buildMode,
 }: {
+  /** The company behind the site, where we reviewed one. */
+  company: Company | null;
+  buildMode: Mode;
   /** ISO date that certificate expiry is judged on. */
   asOf: string;
   /** Some linked site, not necessarily this one, is declared as the API maker. */
@@ -49,6 +59,8 @@ function SitePanel({
   const epaEvidence = echo && factory.evidence.find((e) => e.source_url === echo.source_url);
   const evidence = factory?.evidence.filter((e) => e !== epaEvidence) ?? [];
   const operations = operationsOf(link, factory);
+  const fdaOnly = isFdaOnly(buildMode);
+  const held = certificatesOf(factory).length > 0 ? null : companyCertificates(company);
   return (
     <li className="card">
       <div className="p-4">
@@ -59,20 +71,20 @@ function SitePanel({
           </div>
           <TierBadge tier={link.tier} />
         </div>
-        <p className="mt-3 text-sm text-ink-2">{TIER_INFO[link.tier].meaning}</p>
+        <p className="mt-3 text-sm text-ink-2">{tierInfo(link.tier, buildMode).meaning}</p>
         {outsideScope && link.tier === "bsi_certified" && (
           <p className="mt-2 text-sm font-medium">The certificates we found for this site do not name this drug.</p>
         )}
 
         <dl className="mt-3 border-t border-line pt-2">
           {factory?.address && <Fact term="Address">{[factory.address, factory.city, factory.region].filter((x) => x !== null).map(titleCase).join(", ")}</Fact>}
-          <Fact term="FDA facility ID">
+          <Fact term={<Term id="fei">FDA facility ID</Term>}>
             <span className="font-mono text-[13px]">{link.fei}</span>
           </Fact>
           <Fact term="Role for this NDC">
             {declaresApi(link) ? (
               <>
-                <span className="font-medium">Active ingredient (API) maker,</span> as declared in historical FDA label data.
+                <span className="font-medium">Active ingredient (API) maker,</span> as declared in {fdaOnly ? "DailyMed label data" : "historical FDA label data"}.
               </>
             ) : (
               <>
@@ -93,6 +105,12 @@ function SitePanel({
           {factory && (
             <Fact term="Also linked to">
               {plural(factory.ndc_count, "product")} in the dataset, {number(factory.antibiotic_ndc_count)} of them antibiotics
+            </Fact>
+          )}
+          {company && held && held.count !== 0 && (
+            <Fact term={<Term id="bsi-set">Company certificates</Term>}>
+              BSI’s directory lists {held.count === null ? "certificates" : plural(held.count, "certificate")} for {company.name}. We have not matched{" "}
+              {held.count === 1 ? "it" : "any of them"} to this site.
             </Fact>
           )}
           <Fact term="How we linked it">
@@ -133,7 +151,9 @@ function SitePanel({
           </ul>
         ) : (
           <p className="mt-2 text-sm text-ink-2">
-            We found no public certification{echo ? " or disclosure" : ", disclosure or enforcement record"} for this site.
+            {fdaOnly
+              ? `${echo ? "" : "No US EPA record is matched to this site. "}This build does not load certification or company disclosure, so neither was checked.`
+              : `This site is not in our reviewed BSI set, and we found no public disclosure${echo ? "" : " or enforcement record"} for it.`}{" "}
             That is a gap in the record, not proof of pollution.
           </p>
         )}
@@ -210,7 +230,14 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
   const spl = useDataset("spl_evidence", drug !== null);
   const label = drug && splFor(dataOf(spl.state), drug.ndc);
   const asOf = expiryAsOf(meta?.generated_at);
-  const linkSource = meta?.sources.find((s) => s.id === "propublica_rx_inspector");
+  const companyOf = (fei: string) => {
+    const slug = dataOf(factories.state)?.[fei]?.company_slug;
+    return (slug && companies?.find((c) => c.slug === slug)) || null;
+  };
+  const buildMode = meta?.build_mode;
+  const fdaOnly = isFdaOnly(buildMode);
+  const companies = dataOf(useDataset("companies", drug !== null).state);
+  const linkSource = meta?.sources.find((s) => s.id === (fdaOnly ? "dailymed_spl" : "propublica_rx_inspector"));
   const { alternatives, supply } = useMemo(() => {
     const { equivalents } = indexesFor(drugs);
     return drug
@@ -231,7 +258,8 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
       ref={ref}
       className="drawer"
       aria-labelledby="drawer-title"
-      onClose={onClose}
+      // This event also follows a close that came from the page itself, and can arrive after the drawer has opened again.
+      onClose={() => drug && !ref.current?.open && onClose()}
       onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
     >
       {drug && (
@@ -275,8 +303,8 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                 </Fact>
                 {drug.route && <Fact term="Route">{titleCase(drug.route)}</Fact>}
                 {drug.brand_or_product_name && <Fact term="Product name">{drug.brand_or_product_name}</Fact>}
-                {drug.anda && <Fact term="FDA application">{drug.anda}</Fact>}
-                <Fact term="Orange Book code">{drug.te_code ?? (drug.orange_book_discontinued ? "None. Listed as discontinued" : "None found")}</Fact>
+                {drug.anda && <Fact term={<Term id="anda">FDA application</Term>}>{drug.anda}</Fact>}
+                <Fact term={<Term id="te-codes">Orange Book code</Term>}>{drug.te_code ?? (drug.orange_book_discontinued ? "None. Listed as discontinued" : "None found")}</Fact>
               </dl>
               <div className="mt-4 space-y-4 empty:hidden">
                 <ExpiryNotice drug={drug} factories={dataOf(factories.state)} asOf={asOf} />
@@ -286,7 +314,7 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
 
             <section>
               <h3 className="mb-3 text-lg font-semibold">Evidence audit matrix</h3>
-              <EvidenceMatrix drug={drug} factories={dataOf(factories.state)} spl={dataOf(spl.state)} />
+              <EvidenceMatrix drug={drug} factories={dataOf(factories.state)} spl={dataOf(spl.state)} buildMode={buildMode} />
             </section>
 
             <section>
@@ -309,8 +337,10 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
 
             {drug.is_antibiotic && (
               <section>
-                <h3 className="mb-3 text-lg font-semibold">Discharge targets (PNEC)</h3>
-                <PnecTargets drug={drug} table={pnec} />
+                <h3 className="mb-3 text-lg font-semibold">
+                  Discharge targets (<Term id="pnec">PNEC</Term>)
+                </h3>
+                <PnecTargets drug={drug} table={pnec} buildMode={buildMode} />
               </section>
             )}
 
@@ -319,8 +349,9 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                 {drug.factories.length === 1 ? "Linked factory" : `Linked factories (${drug.factories.length})`}
               </h3>
               <p className="mt-1 text-sm text-ink-2">
-                Historical links between this product and FDA-registered sites, compiled by ProPublica. Certificates, company
-                reporting and EPA records attach to these sites.
+                {fdaOnly
+                  ? "Sites that this product’s DailyMed label declares, matched to FDA registrations. Only EPA records attach to them in this build."
+                  : "Historical links between this product and FDA-registered sites, compiled by ProPublica. Certificates, company reporting and EPA records attach to these sites."}
               </p>
               {factories.state.status === "error" && (
                 <div className="mt-3">
@@ -339,6 +370,8 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                       loading={factories.state.status === "loading"}
                       source={linkSource}
                       asOf={asOf}
+                      buildMode={buildMode}
+                      company={companyOf(f.fei)}
                       apiDeclared={drug.factories.some(declaresApi)}
                       outsideScope={outsideBsiScope(drug, dataOf(factories.state))}
                     />
@@ -349,7 +382,7 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
 
             <section>
               <h3 className="text-lg font-semibold">{OPTIONS_LABEL}</h3>
-              <p className="mt-1 mb-3 text-sm text-ink-2">{DOCUMENTATION_NOTE}</p>
+              <p className="mt-1 mb-3 text-sm text-ink-2">{fdaOnly ? OPTIONS_NOT_COMPARED : DOCUMENTATION_NOTE}</p>
               {alternatives.length > 0 ? (
                 <>
                   <p className="mb-3 text-sm text-ink-2">

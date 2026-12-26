@@ -65,7 +65,7 @@ export function LetterPanel({ suppliers, asOf, buildMode }: { suppliers: Supplie
       <h2 className="text-2xl font-semibold">Ask suppliers for evidence</h2>
       <p className="mt-2 max-w-[70ch] text-ink-2">
         One request for each supplier with a question public records leave open. Each letter starts from what we found,
-        {buildMode === "fda_only" ? "such as a label declaration or an EPA record." : "whether that is a certificate, company reporting, an EPA record or nothing public."}{" "}
+        {buildMode === "fda_only" ? "such as a label declaration or an EPA record." : "whether that is a certificate, company reporting, an EPA record or a gap in our reviewed sources."}{" "}
         It asks only for what is missing and protects continuity of supply.
       </p>
       {buildMode === "fda_only" && (

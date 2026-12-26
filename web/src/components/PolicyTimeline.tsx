@@ -1,0 +1,105 @@
+import { Source } from "./ui";
+
+type Status = "In effect" | "Proposed" | "Scheduled";
+
+interface Milestone {
+  when: string;
+  dateTime: string;
+  where: string;
+  what: string;
+  /** What the milestone does not do. Each of these is easy to overstate. */
+  limit?: string;
+  status: Status;
+  source: { label: string; url: string };
+}
+
+const EU_DIRECTIVE = "https://eur-lex.europa.eu/eli/dir/2026/2649/oj/eng";
+
+/** Checked against the linked sources on 25 December 2026. */
+export const MILESTONES: Milestone[] = [
+  {
+    when: "Mar 2024", dateTime: "2024-03-11", where: "Nordic countries", status: "In effect",
+    what: "Denmark, Iceland and Norway award points in a joint antibiotic tender to suppliers that hold, or plan to hold, certification to the AMR Industry Alliance standard or an equivalent. The agreements started on 1 April 2025.",
+    source: { label: "Amgros, 11 March 2024", url: "https://amgros.dk/about-amgros/news/international-standard-against-resistance-to-antibiotics-included-in-nordic-tendering-procedures/" },
+  },
+  {
+    when: "Aug 2024", dateTime: "2024-08-12", where: "United Kingdom", status: "In effect",
+    what: "The NHS requires the BSI Kitemark for Minimized Risk of AMR from suppliers that bid for its antimicrobial subscription contracts.",
+    limit: "It covers that tender, not every antibiotic the NHS buys.",
+    source: { label: "AMR Industry Alliance, 12 August 2024", url: "https://www.amrindustryalliance.org/mediaroom/nhs-requires-compliance-with-bsi-kitemark-to-promote-responsible-antibiotic-manufacturing/" },
+  },
+  {
+    when: "Sep 2024", dateTime: "2024-09", where: "World Health Organization", status: "In effect",
+    what: "WHO publishes its guidance on wastewater and solid waste from antibiotic manufacturing, with the Good and Stringent levels.",
+    limit: "It is guidance. It binds a manufacturer only where a regulator or buyer adopts it.",
+    source: { label: "WHO 2024", url: "https://www.who.int/publications/i/item/9789240097254" },
+  },
+  {
+    when: "Nov 2026", dateTime: "2026-11-06", where: "India", status: "Proposed",
+    what: "Draft rule G.S.R. 983(E) would treat antimicrobials as “new drugs”. Makers would need central permission before they apply for a state manufacturing licence.",
+    limit: "It concerns product quality and licensing. It sets no wastewater limit, and the text was open for comment.",
+    source: { label: "Hindustan Times, 20 November 2026", url: "https://www.hindustantimes.com/india-news/antimicrobial-makers-may-need-centre-s-nod-before-seeking-licences-101795115953664.html" },
+  },
+  {
+    when: "23 Dec 2026", dateTime: "2026-12-23", where: "European Union", status: "In effect",
+    what: "Directive (EU) 2026/2649 enters into force. For an antimicrobial, the environmental risk assessment (ERA) must cover resistance selection from manufacturing, use and disposal.",
+    limit: "Member states do not have to apply it yet. See December 2028.",
+    source: { label: "Directive (EU) 2026/2649", url: EU_DIRECTIVE },
+  },
+  {
+    when: "Apr 2028", dateTime: "2028-04-01", where: "Nordic countries", status: "Scheduled",
+    what: "The next joint tender is due to start supply, scored on price, sustainability and security of supply. Region Skåne in Sweden and HUS in Finland join for some products.",
+    limit: "The dates come from an advance notice and may change.",
+    source: { label: "Joint Nordic Procurement 2028 notice", url: "https://app.mercell.com/tender/-534408613/Joint-Nordic-Procurement-2028" },
+  },
+  {
+    when: "24 Dec 2028", dateTime: "2028-12-24", where: "European Union", status: "Scheduled",
+    what: "Member states must apply the directive’s general rules through national law.",
+    source: { label: "Directive (EU) 2026/2649, Article 222", url: EU_DIRECTIVE },
+  },
+  {
+    when: "By 24 Jun 2029", dateTime: "2029-06-24", where: "European Union", status: "Scheduled",
+    what: "The European Medicines Agency must set up a programme of ERAs for medicines authorised before 30 October 2005 that never had one and may harm the environment.",
+    limit: "This is the date for the programme, not for the assessments themselves.",
+    source: { label: "Directive (EU) 2026/2649, Article 24", url: EU_DIRECTIVE },
+  },
+];
+
+const STATUS_STYLE: Record<Status, string> = {
+  "In effect": "border-ink text-ink",
+  Proposed: "border-dashed border-line-strong text-ink-2",
+  Scheduled: "border-line-strong text-ink-2",
+};
+
+export function PolicyTimeline() {
+  return (
+    <section id="policy" className="shell mt-16 scroll-mt-28">
+      <h2 className="text-[26px] font-semibold sm:text-3xl">Rules are moving from guidance to purchasing</h2>
+      <p className="mt-3 max-w-[70ch] text-ink-2 sm:text-base">
+        Few rules limit antibiotics in factory wastewater directly. Buyers and drug regulators are starting to ask for
+        evidence instead. Status is as of 25 December 2026.
+      </p>
+      <ol className="mt-6 border-l border-line-strong">
+        {MILESTONES.map((m) => (
+          <li key={`${m.dateTime}-${m.where}`} className="relative grid gap-x-8 gap-y-1 pb-6 pl-6 last:pb-0 md:grid-cols-[190px_minmax(0,1fr)]">
+            <span className={`absolute top-1.5 -left-[5px] size-[9px] rounded-full border border-ink ${m.status === "In effect" ? "bg-ink" : "bg-canvas"}`} aria-hidden="true" />
+            <div>
+              <p className="font-semibold">
+                <time dateTime={m.dateTime}>{m.when}</time>
+              </p>
+              <p className="text-sm text-ink-2">{m.where}</p>
+              <span className={`mt-1 inline-block rounded border px-1.5 text-xs leading-5 ${STATUS_STYLE[m.status]}`}>{m.status}</span>
+            </div>
+            <div className="max-w-[72ch]">
+              <p>{m.what}</p>
+              {m.limit && <p className="mt-1 text-ink-2">{m.limit}</p>}
+              <p className="mt-1 text-sm">
+                <Source href={m.source.url}>{m.source.label}</Source>
+              </p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}

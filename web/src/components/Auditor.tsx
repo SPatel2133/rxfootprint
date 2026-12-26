@@ -1,11 +1,12 @@
 "use client";
 
 import { Check, ChevronDown, Copy, Download, FileUp, Lock } from "lucide-react";
-import { memo, useMemo, useRef, useState } from "react";
-import { DOCUMENTATION_NOTE, OPTIONS_LABEL, PRESERVE_SUPPLY } from "@/lib/alternatives";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DOCUMENTATION_NOTE, OPTIONS_LABEL, OPTIONS_NOT_COMPARED, PRESERVE_SUPPLY } from "@/lib/alternatives";
 import { buildExecutiveBrief } from "@/lib/brief";
 import { CsvError } from "@/lib/csv";
-import { dataOf, useDataset } from "@/lib/data";
+import { isFdaOnly, type Mode } from "@/lib/buildMode";
+import { dataOf, useBuildMode, useDataset } from "@/lib/data";
 import { download } from "@/lib/download";
 import { expiryAsOf, isFlagged } from "@/lib/evidence";
 import { isoDay, number, percent, place, plural, siteName } from "@/lib/format";
@@ -15,12 +16,14 @@ import {
 } from "@/lib/formulary";
 import { indexesFor } from "@/lib/indexes";
 import { openQuestionSuppliers } from "@/lib/letter";
-import { outsideBsiScope } from "@/lib/tiers";
+import { leaveDrawerEntry, onDrawerEntry, pushDrawerEntry } from "@/lib/drawerHistory";
+import { hasEpaFlag, outsideBsiScope } from "@/lib/tiers";
 import type { Drug, FactoryMap, SplMap } from "@/lib/types";
 import { AlternativeList, DrugDrawer } from "./DrugDrawer";
 import { EpaRecord } from "./EpaRecord";
 import { EvidenceMatrix, ExpiryNotice, MixedNotice, MixedTag, OverlapNote, SupplySafeguard } from "./Evidence";
 import { LetterPanel } from "./LetterPanel";
+import { Term } from "./Term";
 import { CLINICAL_NOTE, LoadError, ScopeNote, TierBadge, TierBar } from "./ui";
 
 const MAX_BYTES = 5_000_000;
@@ -34,12 +37,20 @@ interface Input {
   from: string;
 }
 
-function Metrics({ s }: { s: AuditSummary }) {
+export function Metrics({ s, epaFlagged, buildMode }: { s: AuditSummary; epaFlagged: number; buildMode?: Mode }) {
   const undisclosed = s.counts.undisclosed + s.counts.hotspot_undisclosed;
-  const items: [string, number, string][] = [
+  const absent = "source not in this build";
+  /** Null where the build never loaded the source. A 0% there would read as a finding. */
+  const items: [string, number | null, string][] = isFdaOnly(buildMode) ? [
+    ["EPA compliance flag", epaFlagged, "a linked US site is flagged"],
+    ["BSI AMR certification", null, absent],
+    ["Company disclosure", null, absent],
+    ["Hotspot region", null, absent],
+    ["More-documented options", null, absent],
+  ] : [
     ["BSI AMR Certified", s.counts.bsi_certified, "linked to a certified site"],
     ["Company Disclosed", s.counts.company_disclosed, "parent company reports"],
-    ["Undisclosed", undisclosed, "nothing public found"],
+    ["Undisclosed", undisclosed, "no public disclosure found, and not in our reviewed BSI set"],
     ["Hotspot-linked", s.hotspot, `a linked site is in a hotspot region${s.hotspotPossible > 0 ? `. Possible for ${number(s.hotspotPossible)} more matched by name` : ""}`],
     ["More-documented AB-rated option", s.withAlternative, "same drug, form, strength, route and code"],
   ];
@@ -48,9 +59,10 @@ function Metrics({ s }: { s: AuditSummary }) {
       {items.map(([label, n, note], i) => (
         <div key={label} className={`flex flex-col bg-surface p-4 ${i === 4 ? "col-span-2 md:col-span-1" : ""}`}>
           <dt className="text-sm font-medium">{label}</dt>
-          <dd className="mt-1 text-3xl font-semibold tracking-tight">{percent(n, s.matched)}</dd>
+          <dd className={n === null ? "mt-1 text-xl font-semibold text-ink-2" : "mt-1 text-3xl font-semibold tracking-tight"}>{n === null ? "Not checked" : percent(n, s.matched)}</dd>
           <dd className="mt-1 text-[13px] text-ink-2">
-            {number(n)} of {plural(s.matched, "line")}, {note}
+            {n !== null && `${number(n)} of ${plural(s.matched, "line")}, `}
+            {note}
           </dd>
         </div>
       ))}
@@ -69,6 +81,7 @@ const AuditLine = memo(function AuditLine({ row, factories, spl, asOf, onOpen }:
   const [open, setOpen] = useState(false);
   const d = row.drug;
   const site = d?.factories[0];
+  const buildMode = useBuildMode();
   const id = `line-${row.line}`;
   const epaSites = (d?.factories ?? []).flatMap((f) => {
     const record = factories?.[f.fei];
@@ -136,7 +149,7 @@ const AuditLine = memo(function AuditLine({ row, factories, spl, asOf, onOpen }:
               <MixedNotice drug={d} />
               <div>
                 <h4 className="mb-2 text-sm font-semibold">Evidence audit matrix</h4>
-                <EvidenceMatrix drug={d} factories={factories} spl={spl} />
+                <EvidenceMatrix drug={d} factories={factories} spl={spl} buildMode={buildMode} />
               </div>
               {epaSites.map(({ site: s, record, echo }) => (
                 <div key={s.fei} className="card p-4">
@@ -243,6 +256,8 @@ export function Auditor() {
 
   const rows = useMemo(() => (input && drugs ? auditFormulary(input.lines, indexesFor(drugs)) : null), [input, drugs]);
   const summary = useMemo(() => (rows ? summarise(rows) : null), [rows]);
+  const epaFlagged = useMemo(() => (rows ?? []).filter((r) => r.tier !== null && r.candidates.every(hasEpaFlag)).length, [rows]);
+  const fdaOnly = isFdaOnly(meta?.build_mode);
   const labels = useDataset("spl_evidence", rows !== null);
   const spl = dataOf(labels.state);
   const companyData = useDataset("companies", rows !== null);
@@ -257,7 +272,7 @@ export function Auditor() {
   const brief = useMemo(
     () =>
       rows && summary
-        ? buildExecutiveBrief({ rows, summary, pnecTable, preparedOn: isoDay(), dataGeneratedAt: meta?.generated_at }, factoryMap)
+        ? buildExecutiveBrief({ rows, summary, pnecTable, preparedOn: isoDay(), dataGeneratedAt: meta?.generated_at, buildMode: meta?.build_mode }, factoryMap)
         : "",
     [rows, summary, pnecTable, meta, factoryMap],
   );
@@ -265,6 +280,18 @@ export function Auditor() {
     () => (rows ?? []).filter((r) => tier === "all" || (tier === "none" ? r.tier === null : r.tier === tier)),
     [rows, tier],
   );
+
+  // Leaving this page drops the list, so Back must close the drawer first. The drug never goes into the address.
+  const openDrug = useCallback((d: Drug) => {
+    if (!onDrawerEntry()) pushDrawerEntry();
+    setOpen(d);
+  }, []);
+  const closeDrug = useCallback(() => void (leaveDrawerEntry() || setOpen(null)), []);
+  useEffect(() => {
+    const onPop = () => !onDrawerEntry() && setOpen(null);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   function run(content: string, from: string) {
     let lines: FormularyLine[];
@@ -414,18 +441,18 @@ export function Auditor() {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={factories.state.status === "loading" || labels.state.status === "loading"}
+                  disabled={meta === null || factories.state.status === "loading" || labels.state.status === "loading"}
                   onClick={() =>
                     download(
                       `rxfootprint-audit-${isoDay()}.csv`,
-                      `\uFEFF${auditReportCsv(rows, factoryMap, meta?.generated_at ?? "", spl)}`,
+                      `\uFEFF${auditReportCsv(rows, factoryMap, meta?.generated_at ?? "", spl, meta?.build_mode)}`,
                       "text/csv",
                     )
                   }
                 >
                   <Download className="size-4" aria-hidden="true" /> Download audit report (CSV)
                 </button>
-                {summary.matched > 0 && <BriefActions brief={brief} disabled={factories.state.status === "loading"} />}
+                {summary.matched > 0 && <BriefActions brief={brief} disabled={meta === null || factories.state.status === "loading"} />}
               </div>
             </div>
 
@@ -450,11 +477,11 @@ export function Auditor() {
             ) : (
               <>
                 <div className="mt-5">
-                  <Metrics s={summary} />
+                  <Metrics s={summary} epaFlagged={epaFlagged} buildMode={meta?.build_mode} />
                 </div>
                 <div className="mt-4 max-w-[80ch] space-y-1.5 text-sm text-ink-2">
-                  <p>{DOCUMENTATION_NOTE}</p>
-                  {summary.preserveSupply > 0 && (
+                  <p>{fdaOnly ? OPTIONS_NOT_COMPARED : DOCUMENTATION_NOTE}</p>
+                  {summary.preserveSupply > 0 && !fdaOnly && (
                     <p>
                       <span className="font-medium text-ink">
                         {plural(summary.preserveSupply, "line")} {summary.preserveSupply === 1 ? "has" : "have"} no more-documented option.
@@ -471,6 +498,10 @@ export function Auditor() {
                     </p>
                   )}
                 </div>
+                <p className="mt-4 text-sm text-ink-2">
+                  Terms used below: <Term id="api-fdf">API and FDF</Term>, <Term id="te-codes">AB rating</Term>, <Term id="pnec">PNEC</Term>,{" "}
+                  <Term id="bsi-set">reviewed BSI set</Term>.
+                </p>
                 <div className="mt-6">
                   <TierBar counts={summary.counts} label="Formulary lines by accountability tier" />
                 </div>
@@ -492,7 +523,7 @@ export function Auditor() {
                   <option value="all">All lines ({rows.length})</option>
                   {ROW_TIERS.filter((t) => summary.counts[t] > 0).map((t) => (
                     <option key={t} value={t}>
-                      {rowTierLabel(t)} ({summary.counts[t]})
+                      {rowTierLabel(t, meta?.build_mode)} ({summary.counts[t]})
                     </option>
                   ))}
                   {summary.unmatched > 0 && <option value="none">Not matched ({summary.unmatched})</option>}
@@ -501,7 +532,7 @@ export function Auditor() {
             </div>
             <ul className="card mt-3 divide-y divide-line overflow-hidden">
               {shown.slice(0, limit).map((r) => (
-                <AuditLine key={r.line} row={r} factories={factoryMap} spl={spl} asOf={asOf} onOpen={setOpen} />
+                <AuditLine key={r.line} row={r} factories={factoryMap} spl={spl} asOf={asOf} onOpen={openDrug} />
               ))}
             </ul>
             {shown.length > limit && (
@@ -518,7 +549,7 @@ export function Auditor() {
           )}
           {metaData.state.status === "error" && (
             <div className="mt-8">
-              <LoadError what="the build details, so no supplier letters can be written" message={metaData.state.message} onRetry={metaData.retry} />
+              <LoadError what="the build details, which say what was searched, so no report, brief or supplier letter can be written" message={metaData.state.message} onRetry={metaData.retry} />
             </div>
           )}
           {lettersReady ? (
@@ -533,7 +564,7 @@ export function Auditor() {
         </>
       )}
 
-      <DrugDrawer drug={open} drugs={drugs ?? []} onSelect={setOpen} onClose={() => setOpen(null)} />
+      <DrugDrawer drug={open} drugs={drugs ?? []} onSelect={openDrug} onClose={closeDrug} />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import {
   type EvidenceRow, type ExpiryWarning,
 } from "./evidence";
 import type { AuditRow } from "./formulary";
+import { companyCertificates } from "./leaderboard";
 import { date, oneLine, place, plural, siteName } from "./format";
 import { AMRIA_PNEC_URL, DEFAULT_PNEC_NG_L, ingredientPnecs, ngl, pnecNotes, strictest, WHO_GUIDANCE_URL } from "./pnec";
 import { declarationTexts, directDeclarations, isRepackaged, isRepackLabel, labelCited, sourceDeclarations, splFor } from "./spl";
@@ -366,21 +367,29 @@ function openingParagraph(kind: LetterOpening, s: Supplier, today: string): stri
         note ? ` Our summary of it: ${note}` : ""
       }${s.company?.amr_benchmark_url ? ` Source: ${s.company.amr_benchmark_url}` : ""}
 
-It describes the company as a whole. It does not tell us the results for the products and sites below, so our questions are about those.`;
+It describes the company as a whole. It does not tell us the results for the products and sites below, so our questions are about those.${heldElsewhere(s)}`;
     }
     case "fda_only":
       return FDA_ONLY_NOTICE;
     case "undisclosed": {
       const channel = s.company?.reporting_channel;
-      return `We searched public sources and found no site-level certification or current public company disclosure covering how active substances in wastewater are controlled at the sites below.${
+      return `The sites below are not in our reviewed BSI set, which is not a complete list of certificates. We also searched public sources and found no current public company disclosure covering how active substances in wastewater are controlled there.${heldElsewhere(s)}${
         channel === "benchmark_only"
           ? " The AMR Benchmark reports receiving some information in confidence, which a buyer cannot check."
           : channel === "historical_only"
             ? " We did find earlier reporting, but nothing current."
             : ""
-      } That is a gap in the public record, not a finding about any site. If this has already been published, please send us the link and we will correct our record.`;
+      } That is a gap in the public record, not a finding about any site. If this has already been published, or a site holds a certificate, please send us the link or number and we will correct our record.`;
     }
   }
+}
+
+/** Certificates the company holds that we could not tie to a site on this letter. Said so the reader is not told less than we know. */
+function heldElsewhere(s: Supplier): string {
+  const held = s.items.some(holdsCertificate) ? null : companyCertificates(s.company);
+  if (!held || held.count === 0) return "";
+  const one = held.count === 1;
+  return ` BSI's directory lists ${held.count === null ? "certificates" : plural(held.count, "certificate")} for ${oneLine(s.company!.name)}. We have not matched ${one ? "it" : "them"} to the sites below, so please tell us which sites and products ${one ? "it covers" : "they cover"}.`;
 }
 
 /** Certificates behind this supplier's products that have expired or soon will. */

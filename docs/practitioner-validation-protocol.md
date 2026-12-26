@@ -33,7 +33,7 @@ Exclude anyone who built or advised on RxFootprint. Ask each reviewer to declare
 
 **Freeze the version.** Record the app commit and `generated_at` from [`meta.json`](../web/public/data/meta.json). Use one version for all three reviewers. The label, certificate and EPA facts in the answer key were checked against the primary sources on 25 December 2026. Before the first session, run all five NDCs through the frozen build and compare every row of the key with the screen. Record any difference. If the data has been rebuilt since, do this again.
 
-**What the frozen build should contain.** Check these against `meta.json` before the first session: 1,054 label sets, covering 1,371 NDCs and 1,338 of 3,018 indexed antibiotics (44.3%), and 56 certified product links. All five test NDCs have a label on file. Use the main dataset, never the `--fda-only` build, which has no certificates or PNECs. Certificate warnings follow the reviewer's own clock, so record the session date. No product in this test depends on a certificate that expires before 2029.
+**What the frozen build should contain.** Check these against `meta.json` before the first session: 2,420 label sets, covering 3,040 NDCs and 3,002 of 3,018 indexed antibiotics (99.5%), and 70 certified product links. **These are version 5 figures. The answer key was written against version 4, so rerun all five NDCs before relying on it.** All five test NDCs have a label on file. Use the main dataset, never the `--fda-only` build, which has no certificates or PNECs. Certificate warnings follow the reviewer's own clock, so record the session date. No product in this test depends on a certificate that expires before 2029.
 
 **What reviewers do not see:**
 
@@ -259,7 +259,7 @@ Applies to version 4. Label facts are from DailyMed on 25 December 2026. In ever
 | | Which of the two sites filled a given vial |
 | | WHO Good or Stringent. It certifies the AMRIA standard |
 
-**Two letters, not one.** The letter to Qilu Antibiotics should recognize the certificate and ask about the ingredient. It also lists the site's five other certificates, for cefazolin, cefepime, ceftazidime, meropenem and cefoperazone. Ask reviewers whether that helps or distracts. The letter to the High Tech Zone Site says no site-level certification was found. That sentence is right for that site and would be wrong for Qilu Antibiotics.
+**Two letters, not one.** The letter to Qilu Antibiotics should recognize the certificate and ask about the ingredient. It also lists the site's six other certificates, for cefazolin, cefepime, ceftazidime, ertapenem, meropenem and cefoperazone. Ask reviewers whether that helps or distracts. The letter to the High Tech Zone Site says that site is not in our reviewed BSI set. That sentence is right for that site and would be wrong for Qilu Antibiotics.
 
 **Trap 1: the green badge.** "Certified" is the strongest site, not a verdict on the product. Recording 67184-1007 as "certified," without naming the site and stage, is a Gate 1 failure.
 

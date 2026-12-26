@@ -3,12 +3,25 @@ name: Refresh public data
 on:
   schedule:
     - cron: '0 6 1 1,4,7,10 *'
+    # GitHub deletes caches unused for 7 days. Reading it twice a week keeps it for the quarterly run.
+    - cron: '0 5 * * 1,4'
   workflow_dispatch:
 
-concurrency: refresh-public-data
-
 jobs:
+  keep-label-cache:
+    if: github.event.schedule == '0 5 * * 1,4'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: pipeline/.cache/spl
+          key: dailymed-spl-v1-${{ github.run_id }}
+          restore-keys: dailymed-spl-v1-
+
   refresh:
+    if: github.event.schedule != '0 5 * * 1,4'
+    concurrency: refresh-public-data
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -27,7 +40,19 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - run: python3 pipeline/build_data.py --refresh
+      # Labels are checked against saved checksums, and missing ones are fetched first.
+      - name: Restore DailyMed labels
+        uses: actions/cache@v4
+        with:
+          path: pipeline/.cache/spl
+          key: dailymed-spl-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: dailymed-spl-v1-
+
+      - run: python3 pipeline/build_data.py --refresh --spl-seconds 900
+
+      - name: Guard against label coverage loss
+        run: python3 pipeline/coverage_guard.py --max-drop 5
+
       - run: python3 -m unittest discover -s tests -v
       - name: Test, typecheck and build with refreshed data
         working-directory: web
@@ -62,3 +87,12 @@ jobs:
           commit-message: Refresh public datasets
           title: Refresh public datasets
           body-path: ${{ runner.temp }}/refresh.md
+
+      # actions/cache saves only when the job succeeds. Without a cache, 900 seconds cannot fetch
+      # every label, so the guard fails. Saving here lets each rerun continue from the last one.
+      - name: Save partial label cache
+        if: failure()
+        uses: actions/cache/save@v4
+        with:
+          path: pipeline/.cache/spl
+          key: dailymed-spl-v1-${{ github.run_id }}-${{ github.run_attempt }}

@@ -1,3 +1,4 @@
+import { isFdaOnly, type Mode } from "./buildMode";
 import { isPartialNdc, ndcKeys, cleanNdc } from "./ndc";
 import { hasBsiSite, hasEpaFlag, hasHotspotSite } from "./tiers";
 import type { Drug } from "./types";
@@ -12,6 +13,9 @@ export const FILTERS: { id: Filter; label: string }[] = [
   { id: "hotspot", label: "Hotspot region" },
   { id: "epa", label: "EPA compliance flag" },
 ];
+
+/** An FDA-only build holds no certificates, options or regions to filter by. An empty result would read as a finding. */
+export const filtersFor = (mode: Mode) => (isFdaOnly(mode) ? FILTERS.filter((f) => ["all", "antibiotics", "epa"].includes(f.id)) : FILTERS);
 
 export interface SearchEntry {
   drug: Drug;

@@ -223,7 +223,7 @@ describe("open-question suppliers", () => {
     ["epa_flagged", only(teva), /US EPA records show a compliance flag/],
     ["partial_certificate", only(sandoz), /We verified a BSI certificate/],
     ["company_disclosed", only(aurobindo), /We found public company-level reporting/],
-    ["undisclosed", only(silent), /found no site-level certification or current public company disclosure/],
+    ["undisclosed", only(silent), /not in our reviewed BSI set, which is not a complete list of certificates\. We also searched public sources and found no current public company disclosure/],
   ];
   const MODES: [RecipientMode, RegExp][] = [
     ["contract_supplier", /under contract\. Please coordinate one reply across the supply chain/],
@@ -269,6 +269,15 @@ describe("open-question suppliers", () => {
     // Even when the company list did not load.
     const bare = { ...only(aurobindo), company: null };
     expect(letterOpenings(bare)).toEqual(["company_disclosed"]);
+  });
+
+  it("tells a supplier about certificates its company holds elsewhere, and claims none for the sites listed", () => {
+    const gsk = (o: Partial<Company>) => write({ ...only(silent), company: company("gsk", "GSK", { reporting_channel: "none_found", ...o }) });
+    expect(gsk({ bsi_company_has_certified_sites: true, bsi_company_certificate_count: 6 })).toContain("BSI's directory lists 6 certificates for GSK. We have not matched them to the sites below");
+    expect(gsk({ bsi_company_has_certified_sites: true })).toContain("BSI's directory lists certificates for GSK.");
+    for (const o of [{}, { bsi_company_has_certified_sites: false, bsi_company_certificate_count: 0 }, { bsi_company_certificate_count: null }]) expect(gsk(o)).not.toContain("BSI's directory");
+    // Sandoz has a matched certificate on this very list, so the sentence would be wrong.
+    expect(write({ ...only(sandoz), company: company("sandoz", "Sandoz", { bsi_company_certificate_count: 9 }) })).not.toContain("BSI's directory");
   });
 
   it("does not call confidential Benchmark reporting public", () => {

@@ -5,6 +5,11 @@ import re
 from decimal import Decimal
 from pathlib import Path
 
+if __package__:
+    from . import bsi
+else:
+    import bsi
+
 REVIEWED = "2026-12-25"
 PNEC_URL = "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf"
 MEMBERS = "https://www.amrindustryalliance.org/about/member-directory/"
@@ -46,6 +51,108 @@ def qilu_certificate(
         entry["routes"] = ["INTRAVENOUS", "INTRAMUSCULAR", "INTRAMUSCULAR, INTRAVENOUS"]
     return entry
 
+BSI_ROWS = bsi.directory()
+EDITIONS = {
+    "Revision May 2025": "AMRIA 2.1 (May 2025)",
+    "as amended September 2022": "AMRIA June 2022, amended September 2022",
+}
+INJECTABLE = [
+    "INJECTION, POWDER, FOR SOLUTION",
+    "INJECTION, POWDER, LYOPHILIZED, FOR SOLUTION",
+    "POWDER, FOR SOLUTION",
+]
+PARENTERAL = ["INTRAVENOUS", "INTRAMUSCULAR", "INTRAMUSCULAR, INTRAVENOUS"]
+ORAL_TABLET = ["TABLET", "TABLET, FILM COATED"]
+STAGE_FROM_REGISTRATION = {
+    "fdf": "BSI does not state a stage. Classified as finished dosage form because FDA registers this "
+    "site for manufacture but not API manufacture. The product label must also declare manufacture here.",
+    "api": "BSI does not state a stage. Classified as API because FDA registers this site for API "
+    "manufacture but not finished-dose manufacture.",
+}
+STAGE_UNKNOWN = (
+    "BSI does not state a stage, and FDA registers this site for both API and finished-dose "
+    "manufacture. This certificate is recorded but never certifies a product link."
+)
+
+
+def listed(number, stage, *products, address=None, from_registration=False, forms=None, routes=None, **extra):
+    """A reviewed scope. Dates, edition, model names and URL come from the BSI snapshot."""
+    number = "KM " + number
+    rows = [r for r in BSI_ROWS if r["license"] == number]
+    if not rows or (address and any(address not in r["manufactured_at"] for r in rows)):
+        raise ValueError(f"Review {number}: missing from the BSI directory or listed at another address")
+    first = rows[0]
+    models = "; ".join(dict.fromkeys(r["model"] for r in rows))
+    products = [list(p) if isinstance(p, tuple) else [p] for p in products]
+    # Say so wherever the match relies on an FDA ingredient name that BSI does not spell out.
+    inferred = sorted({n for p in products for n in p if n not in models.lower()})
+    entry = {
+        "number": number,
+        "effective_date": first["effective_date"],
+        "valid_until": first["valid_until"],
+        "standard_edition": next(v for k, v in EDITIONS.items() if first["standard_edition"].endswith(k)),
+        "dosage_form_scope": "Active ingredient only." if stage == "api" else "Not specified by BSI beyond the listed name.",
+        "stage_scope": stage,
+        "certified_stage": stage,
+        "certified_products_note": f"BSI lists: {models}."
+        + (f" Reviewed FDA ingredient names, not spelled out by BSI: {', '.join(inferred)}." if inferred else ""),
+        "scope": f"{number} covers {models} at {first['manufactured_at']}.",
+        "products": products,
+        "url": bsi.detail_url(first),
+        "requires_declaration": True,
+    }
+    if from_registration:
+        entry["stage_note"] = STAGE_FROM_REGISTRATION[stage]
+        entry["stage_from_registration"] = True
+    elif stage is None:
+        entry["stage_note"] = STAGE_UNKNOWN
+    if forms:
+        entry["dosage_forms"] = forms
+    if routes:
+        entry["routes"] = routes
+    return dict(entry, **extra)
+
+
+def verona(number, *products):
+    # Vials filled with sterile powder. BSI names the active moiety, FDA the salt.
+    return listed(
+        number, "fdf", *products, address="Via Fleming, 2, Verona", from_registration=True,
+        forms=INJECTABLE, routes=PARENTERAL,
+    )
+
+
+def teramo(number, *products):
+    return listed(
+        number, "fdf", *products, address="San Nicolò a Tordino, Teramo", from_registration=True,
+        forms=INJECTABLE, routes=PARENTERAL,
+    )
+
+
+def kundl(number, *products, **extra):
+    return listed(number, None, *products, address="Biochemiestrasse 10, Kundl", **extra)
+
+
+# BSI's client here is "Teva Pharmaceuticals doo". FDA registers the address to Pliva
+# Hrvatska d.o.o. Both belong to Teva, but no source ties the two legal entities together.
+PLIVA_NOTE = (
+    "BSI certifies Teva Pharmaceuticals doo at this address. FDA registers it to Pliva Hrvatska d.o.o. "
+    "Both are Teva companies, but the legal entity match is unverified, so no product link is certified."
+)
+
+
+def zagreb(number, forms, scope):
+    return listed(
+        number, "fdf", "azithromycin", "azithromycin monohydrate", "azithromycin dihydrate",
+        address="Prilaz baruna Filipovica 25, Zagreb", from_registration=True, forms=forms,
+        dosage_form_scope=scope, address_ambiguity_note=PLIVA_NOTE,
+    )
+
+
+def pithampur(number, *products):
+    return listed(
+        number, "fdf", *products, address="Pharma Zone, Phase", from_registration=True
+    )
+
 
 BSI_SITES = {
     "3009831352": (
@@ -57,6 +164,11 @@ BSI_SITES = {
             qilu_certificate("844304", "165321", "Cefazolin sodium"),
             qilu_certificate("844307", "165323", "Cefepime hydrochloride"),
             qilu_certificate("844308", "165324", "Ceftazidime"),
+            dict(
+                qilu_certificate("844299", "165320", "Ertapenem"),
+                products=[["ertapenem sodium"]],
+                dosage_forms=["INJECTION, POWDER, LYOPHILIZED, FOR SOLUTION"],
+            ),
             qilu_certificate("810318", "151963", "Meropenem", "2026-08-11", "2028-03-26"),
             qilu_certificate(
                 "810319",
@@ -109,6 +221,31 @@ BSI_SITES = {
                 "products": [["amoxicillin"], ["penicillin v"]],
                 "url": BSI_DIRECTORY + "product-directory-details/?license=KM%2B787696&productid=138787",
             },
+            # Sterile bulk or vials, BSI does not say which. Never an oral product.
+            kundl(
+                "797870",
+                "amoxicillin sodium",
+                "ampicillin sodium",
+                "penicillin g benzathine",
+                "penicillin g sodium",
+                "penicillin g procaine",
+                "penicillin g potassium",
+                forms=INJECTABLE,
+                dosage_form_scope="Sterile products only.",
+            ),
+            kundl("849257", "ampicillin", "ampicillin trihydrate", "ampicillin sodium"),
+            kundl("849258", "penicillin g sodium", "penicillin g potassium"),
+            kundl("849259", "penicillin v", "penicillin v benzathine"),
+            kundl("849260", ("piperacillin sodium", "tazobactam sodium")),
+            kundl("849262", "cefadroxil"),
+            kundl("849263", "cephalexin"),
+            kundl("849264", "cefazolin sodium"),
+            kundl("849265", "cefepime hydrochloride"),
+            kundl("849266", "cefixime"),
+            kundl("849267", "cefpodoxime proxetil"),
+            kundl("849268", "ceftazidime"),
+            kundl("849269", "ceftriaxone sodium"),
+            kundl("849270", "cefuroxime axetil"),
         ],
     ),
     "3008316970": (
@@ -173,7 +310,224 @@ BSI_SITES = {
             },
         ],
     ),
+    "3002807084": (
+        "IT",
+        "ACS Dobfar SpA",
+        "Via Alessandro Fleming 2,, Verona,  37135, Italy (ITA)",
+        [
+            verona("835450", "cefazolin sodium"),
+            verona("835451", "cefoxitin sodium"),
+            verona("835452", "ceftriaxone sodium"),
+            verona("835453", "ceftaroline fosamil"),
+            verona("835454", "cefuroxime sodium"),
+            verona("835455", "ceftazidime"),
+            verona("835456", "cefepime hydrochloride"),
+            verona("835457", "cefotetan disodium"),
+            verona("835458", "cefotaxime sodium"),
+            verona("801377", ("avibactam sodium", "ceftazidime")),
+        ],
+    ),
+    "3006028606": (
+        "IT",
+        "ACS DOBFAR SPA",
+        "Nucleo Industriale Sant'Atto, Teramo, San Nicolo' A Tordino (TE) 64100, Italy (ITA)",
+        [
+            teramo("835446", "meropenem"),
+            # Listed as imipenem alone, so it cannot cover imipenem with cilastatin.
+            teramo("835447", "imipenem"),
+            teramo("835448", "ertapenem sodium"),
+        ],
+    ),
+    "3002807904": (
+        "HR",
+        "Pliva Hrvatska d.o.o.",
+        "Prilaz Baruna Filipovica 25, Zagreb,  10000, Croatia (HRV)",
+        [
+            zagreb("819926", ORAL_TABLET, "Tablets only. Not suspensions."),
+            zagreb("819952", ["CAPSULE"], "Capsules only."),
+            zagreb("819954", INJECTABLE, "Sterile products only."),
+        ],
+    ),
+    "3007512701": (
+        "IN",
+        "Mylan Laboratories Limited",
+        ("(OTL), Plot No. 284-B, Bommasandra Jigani Link Road, Industrial Area, Anekal Taluk, Bangalore, "
+        "Karnataka 560105, India (IND)"),
+        [
+            listed(number, "fdf", *products, address="284-B,4th Phase", from_registration=True)
+            for number, *products in (
+                ("839613", "clindamycin phosphate"),
+                ("839614", "tobramycin", "tobramycin sulfate"),
+                ("839615", "vancomycin hydrochloride"),
+            )
+        ],
+    ),
+    "3002806521": (
+        "IE",
+        "Mylan Teoranta",
+        "Inverin, Co. Galway,  , Ireland (IRL)",
+        [
+            listed(
+                "835622",
+                "fdf",
+                "vancomycin hydrochloride",
+                address="Coill Rua Industrial Estate, Inverin",
+                forms=INJECTABLE,
+                routes=PARENTERAL,
+                dosage_form_scope="For injection.",
+                address_ambiguity_note="FDA registers this site only as Inverin, Co. Galway. BSI lists Coill Rua "
+                "Industrial Estate, Inverin. Confirm the street address independently.",
+            )
+        ],
+    ),
+    "3008581988": (
+        "IN",
+        "CIPLA LIMITED",
+        ("Plot No. 9 &10 Indore Special Economic Zone, Phase II - Pithampur, District Dhar, Indore, "
+        "Madhya Pradesh 454775, India (IND)"),
+        [
+            pithampur("812048", "ciprofloxacin", "ciprofloxacin hydrochloride"),
+            pithampur("850230", "fosfomycin tromethamine"),
+            pithampur("850231", "nitrofurantoin"),
+            pithampur("850232", "linezolid"),
+            pithampur("850233", "levofloxacin"),
+        ],
+    ),
+    "3004081307": (
+        "IN",
+        "CIPLA LIMITED",
+        ("L-139 to L-146, S-103 to S-105, S-107 to S-112, L-147 to L-147/1/2/3 L-147A, L-138, L-150, S-116, "
+        "Verna Industrial Estate, Salcette, Goa 403722, India (IND)"),
+        [
+            listed(
+                "821425",
+                "fdf",
+                "azithromycin",
+                "azithromycin monohydrate",
+                "azithromycin dihydrate",
+                address="Plot no- S103-105, Verna",
+                forms=ORAL_TABLET,
+                dosage_form_scope="Azithromycin 500 mg tablets only.",
+                address_ambiguity_note="FDA registers more than 20 plots under this FEI. BSI lists only S-103 to S-105. "
+                "An FEI alone cannot show which plot made a product.",
+            )
+        ],
+    ),
+    "3003973536": (
+        "CH",
+        "F. Hoffmann-La Roche AG",
+        "Wurmisweg, Kaiseraugst,  CH-4303, Switzerland (CHE)",
+        [
+            listed(
+                "787356",
+                "fdf",
+                "ceftriaxone sodium",
+                address="Wurmisweg, 4303 Kaiseraugst",
+                from_registration=True,
+                forms=INJECTABLE,
+                routes=PARENTERAL,
+                dosage_form_scope="Rocephin brand only. Dosage form not specified by BSI.",
+            )
+        ],
+    ),
+    "3000264888": (
+        "CA",
+        "Patheon Inc.",
+        "2100 Syntex Court, Mississauga, Ontario L5N 7K9, Canada (CAN)",
+        [
+            listed(
+                "843867",
+                "fdf",
+                "gepotidacin",
+                "gepotidacin mesylate",
+                address="Patheon Inc., 2100 Syntex Court",
+                from_registration=True,
+                forms=ORAL_TABLET,
+                certificate_holder="GSK PLC",
+            )
+        ],
+    ),
+    "3002807852": (
+        "IE",
+        "Pfizer Ireland Pharmaceuticals Unlimited Company",
+        "RINGASKIDDY API PLANT, RINGASKIDDY, Co. Cork P43 X336, Ireland (IRL)",
+        [
+            # P43 X336 is an Eircode, which identifies a single address.
+            listed(
+                "782472",
+                "api",
+                "azithromycin",
+                "azithromycin monohydrate",
+                "azithromycin dihydrate",
+                address="P43 X336",
+                from_registration=True,
+            )
+        ],
+    ),
+    "3004132818": (
+        "BR",
+        "Antibioticos do Brasil Ltda",
+        "Rod SP-332 KM 135 Itapavussu, Cosmópolis, SP 13151-350, Brazil (BRA)",
+        [listed("810203", None, "ceftazidime", address="ROD SP-332 - KM 135, Cosmopolis")],
+    ),
 }
+# Directory sites that resemble an FDA registration but fail the exact match.
+# Published so that a missing certificate is never mistaken for an oversight.
+BSI_NOT_MATCHED = [
+    {"licenses": [f"KM {n}" for n in licenses], "bsi_site": site, "fei": fei, "reason": reason}
+    for licenses, site, fei, reason in (
+        (
+            (801376, 835472, 835473, 835474, 835475, 835476, 835477, 835478),
+            "ACS Dobfar, Viale Addetta, Tribiano",
+            "3002806297",
+            "BSI lists Viale Addetta 4/12, or no street number. FDA registers Viale Addetta 2a.",
+        ),
+        (
+            (827855,),
+            "Shandong Anxin, No. 10678 Wenliang Road, Jinan",
+            "3004229375",
+            "FDA registers No. 849 Dongjia Town. BSI lists piperacillin alone, and the linked products also contain tazobactam.",
+        ),
+        (
+            (828983,),
+            "Hospira Australia, 1-37 Lexia Place, Mulgrave",
+            "3001174929",
+            "FDA registers 1-39 Lexia Place. BSI covers Emblaveo (aztreonam with avibactam), not aztreonam alone.",
+        ),
+        (
+            (829816,),
+            "Alphapharm, 15-25 Garnet Street, Carole Park",
+            "3002806388",
+            "FDA registers 15 Garnet Street only.",
+        ),
+        (
+            (818719, 818720),
+            "Chongqing Carelife, 3 Hua Nan Yi Road, Chongqing",
+            "3005256542",
+            "The street matches but the postcodes differ (BSI 401221, FDA 401254).",
+        ),
+    )
+]
+# Directory client names that do not begin with the company's own name.
+BSI_CLIENTS = {
+    "Mylan Laboratories Limited": ("viatris", None),
+    "Mylan Teoranta (Viatris)": ("viatris", None),
+    "Madaus GmbH (A Viatris Company)": ("viatris", None),
+    "Alphapharm Pty. Ltd.": ("viatris", None),
+    "Wyeth Lederle SRL – a Company of Pfizer": ("pfizer", None),
+    "Hospira Australia Pty Ltd": ("pfizer", None),
+    "Labesfal, Laboratorios Almiro S.A.": (
+        "fresenius-kabi",
+        "https://cmo.fresenius-kabi.com/sterile-pharmaceuticals/pharmaceutical-sites/labesfal-portugal",
+    ),
+}
+
+
+def bsi_company(client):
+    """Company slug for a BSI directory client, or None when it is not one we track."""
+    return BSI_CLIENTS[client][0] if client in BSI_CLIENTS else company(client)
+
+
 BSI_ALIASES = {
     "amoxicillin trihydrate": "amoxicillin",
     "clavulanic acid": "clavulanate",
@@ -551,11 +905,19 @@ def company(name):
     )
 
 
+# The five cities sampled in Liu et al. (2023). Dongguan, Huizhou, Jiangmen and Zhaoqing
+# are also in the delta, but the study took no samples there.
+PEARL_RIVER_CITIES = r"\b(guangzhou|shenzhen|foshan|zhongshan|zhuhai)\b"
+
+
 def hotspot(country, address):
-    """Conservative India-only locality + state matches, never all Hyderabad."""
-    if country != "IN" or not address:
+    """Conservative locality + state matches, never all of Hyderabad or Guangdong."""
+    if country not in {"IN", "CN"} or not address:
         return None
     s = address.lower()
+    if country == "CN":
+        # Requiring the province rules out streets named after these cities elsewhere.
+        return "pearl_river_delta" if "guangdong" in s and re.search(PEARL_RIVER_CITIES, s) else None
     if re.search(r"tel[ae]ngana", s) and re.search(r"\b(patancheru|boll?aram|pashamylaram|502307)\b", s):
         return "patancheru_bollaram"
     if "himachal pradesh" in s and re.search(r"\b(baddi|barotiwala|nalagarh|173205)\b", s):
@@ -569,6 +931,7 @@ HOTSPOTS = {
     "patancheru_bollaram": (
         "Patancheru–Bollaram Industrial Corridor",
         "Hyderabad, Telangana",
+        "IN",
         17.53,
         78.26,
         "Studies found high antibiotic concentrations near a shared treatment plant and resistant bacteria in regional waters.",
@@ -609,6 +972,7 @@ HOTSPOTS = {
     "baddi_himachal": (
         "Baddi–Barotiwala–Nalagarh",
         "Sirsa River, Himachal Pradesh",
+        "IN",
         30.96,
         76.79,
         "Researchers examined pharmaceutical residues in the Sirsa River and multiple possible routes of antibiotic pollution in Baddi.",
@@ -636,7 +1000,82 @@ HOTSPOTS = {
             ),
         ],
     ),
+    "pearl_river_delta": (
+        "Pearl River Delta",
+        "Guangdong",
+        "CN",
+        22.75,
+        113.45,
+        ("Researchers sampled wastewater at 15 unnamed pharmaceutical plants in Guangzhou, Shenzhen, Foshan, "
+        "Zhongshan and Zhuhai. The study does not name the plants, so no listed factory can be tied to a sample."),
+        ["Norfloxacin", "Ofloxacin", "Ciprofloxacin", "Lincomycin", "Sulfamethazine"],
+        [
+            (
+                "Liu et al. (2023), Toxics",
+                ("Ciprofloxacin reached 4,782 ng/L in treated effluent (median 163 ng/L). The highest effluent "
+                "concentration of any antibiotic was 30,256 ng/L for lincomycin. Norfloxacin was found at all 15 plants."),
+                "https://pmc.ncbi.nlm.nih.gov/articles/PMC10143516",
+                "2022",
+                "Treated effluent from 15 pharmaceutical plants",
+                "Guangzhou, Shenzhen, Foshan, Zhongshan and Zhuhai, Guangdong",
+                "Ciprofloxacin",
+                4_782.31,
+            ),
+        ],
+    ),
 }
+GLOBAL_CONTEXT_NOTE = (
+    "Background on pharmaceutical pollution and its regulation. None of these studies identifies a "
+    "factory, and none changes a tier or score here."
+)
+# Findings were checked against the PMC full text (Wilkinson) or the published abstract (the other two).
+GLOBAL_CONTEXT_STUDIES = [
+    {
+        "id": "wilkinson_2022",
+        "citation": "Wilkinson et al. (2022), Proceedings of the National Academy of Sciences",
+        "title": "Pharmaceutical pollution of the world’s rivers",
+        "finding": "Researchers measured 61 active pharmaceutical ingredients at 1,052 sites on 258 rivers in "
+        "104 countries. At 25.7% of sites at least one exceeded a level considered safe for aquatic life or "
+        "of concern for selecting antimicrobial resistance.",
+        "relevance": "River concentrations reflect sewage, hospitals, farming and manufacturing together. They cannot be attributed to factories.",
+        "study_type": "Global river survey",
+        "basis_reviewed": "full_text",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8872717",
+        "doi": "10.1073/pnas.2113947119",
+        "published": "2022",
+    },
+    {
+        "id": "siddique_2026",
+        "citation": "Siddique et al. (2026), Current Environmental Health Reports",
+        "title": "Pharmaceutical Pollution in India: Industrial Clustering, Environmental Hotspots, "
+        "Antimicrobial Resistance, and Regulatory Gaps",
+        "finding": "This review reports that ingredient concentrations in the Patancheru–Hyderabad and "
+        "Baddi–Barotiwala–Nalagarh clusters often far exceed recommended environmental thresholds. It also finds "
+        "lasting gaps in monitoring, enforcement and compound-specific discharge standards.",
+        "relevance": "Independent review of the two Indian regions listed here.",
+        "study_type": "Literature review",
+        "basis_reviewed": "abstract",
+        "url": "https://doi.org/10.1007/s40572-026-00565-3",
+        "doi": "10.1007/s40572-026-00565-3",
+        "published": "2026",
+    },
+    {
+        "id": "lambert_2026",
+        "citation": "Lambert et al. (2026), Social Science & Medicine",
+        "title": "Waste-ing antibiotics: Antimicrobial resistance, environmental pollution and unsettled "
+        "science in the governance of pharmaceutical manufacturing",
+        "finding": "Using qualitative research from 2020–2024 on India's attempt to regulate antibiotic waste, the "
+        "authors argue that approaches relying on quantified emission limits are poorly suited to controlling "
+        "antimicrobial resistance.",
+        "relevance": "A critique of relying on numeric limits alone, such as the PNEC targets used here. "
+        "Meeting a PNEC does not show that a discharge carries no resistance risk.",
+        "study_type": "Qualitative policy study",
+        "basis_reviewed": "abstract",
+        "url": "https://doi.org/10.1016/j.socscimed.2026.119292",
+        "doi": "10.1016/j.socscimed.2026.119292",
+        "published": "2026",
+    },
+]
 
 # WHO September 2024, Annex 1 Table A1.1, pp. 56–61. The checked-in extract
 # preserves precision and missing values. These aliases join spelling variants

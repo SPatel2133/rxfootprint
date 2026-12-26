@@ -1,3 +1,4 @@
+import { isFdaOnly, type Mode } from "./buildMode";
 import { date, isoDay, plural, siteName } from "./format";
 import { apiDeclarations, declaredNames, declaredOnLabel, fdfDeclarations, isRepackLabel, labelCited, splFor } from "./spl";
 import { bsiScope, isDocumented, namesDrug } from "./tiers";
@@ -23,7 +24,11 @@ export interface EvidenceRow {
   label: string;
   status: EvidenceStatus;
   detail: string;
+  /** This build leaves the source out, so the status is a placeholder, not a search result. */
+  unchecked?: true;
 }
+
+export const rowStatusLabel = (r: EvidenceRow): string => (r.unchecked ? "Not checked" : STATUS_LABEL[r.status]);
 
 /** The product record names this site as an API maker. DECRS registrations never count. */
 export const declaresApi = (f: FactoryLink): boolean =>
@@ -164,6 +169,8 @@ export interface MatrixOptions {
   site?: FactoryLink;
   /** Label declarations. Null or absent means they have not loaded. */
   spl?: SplMap | null;
+  /** Decides which sources may be reported as searched. */
+  buildMode?: Mode;
 }
 
 /**
@@ -173,7 +180,11 @@ export interface MatrixOptions {
  * site. A declaration on the current label can raise them above that status. A
  * historical link cannot, and counts only where the pipeline gives no status.
  */
-export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site, spl }: MatrixOptions = {}): EvidenceRow[] {
+export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site, spl, buildMode }: MatrixOptions = {}): EvidenceRow[] {
+  const fdaOnly = isFdaOnly(buildMode);
+  const unchecked = (key: EvidenceKey, what: string): EvidenceRow => ({
+    key, label: EVIDENCE_LABEL[key], status: "unresolved", unchecked: true, detail: `This FDA-only build does not load ${what}, so this was not checked. Ask the supplier.`,
+  });
   const sites = site ? [site] : drug.factories;
   const total = sites.length;
   const given = site ? undefined : drug.evidence_summary;
@@ -210,7 +221,9 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
   return [
     identity("api_identity", labelApi.length > 0, sourceApi.length > 0, (status) => {
       const current = labelApi.length > 0 && `${labelCited(label!, labelApi)} ${declaredNames(labelApi)} for API manufacture.`;
-      const historical = api.length > 0 && `Historical FDA label data (ProPublica) declares ${names(api)} as an API maker for this NDC.`;
+      // An FDA-only build takes its links from the label itself, so repeating them as a second source would double count.
+      const historical = api.length > 0 && !(fdaOnly && current) &&
+        `${fdaOnly ? "DailyMed label data" : "Historical FDA label data (ProPublica)"} declares ${names(api)} as an API maker for this NDC.`;
       if (current || historical) {
         return oneLine(current, historical, !current && label !== null && declaredOnLabel(label) && "The current label does not list an API maker.",
           !current && label === null && status === "unresolved" && "We have not confirmed that against the current label.");
@@ -229,7 +242,7 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
         ? `FDA data links ${plural(unstated.length, "site")} to this NDC but does not say what ${unstated.length === 1 ? "it" : "each"} did.`
         : "No linked site is identified as the finished-dose maker.";
     }),
-    row("certificate_scope", scope === "in_scope" ? (certified.length === total ? "documented" : "partially_documented") : scope === "unconfirmed" ? "partially_documented" : "unresolved", () => {
+    fdaOnly ? unchecked("certificate_scope", "BSI or other third-party certificates") : row("certificate_scope", scope === "in_scope" ? (certified.length === total ? "documented" : "partially_documented") : scope === "unconfirmed" ? "partially_documented" : "unresolved", () => {
       if (scope === "in_scope") {
         const cited = certified.map((f) => f.bsi_scope_detail).filter(Boolean).join(" ");
         return cited || `A BSI certificate at ${of(certified.length, total).toLowerCase()} names this drug. It covers only the stage and products it lists.`;
@@ -246,9 +259,9 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
       }
       if (scope === "out_of_scope") return "A linked site holds a BSI certificate for other products. It does not cover this one.";
       if (scope === "not_checked") return "Certificate scope is not checked until the factory records load.";
-      return "We found no public certificate for this product and stage.";
+      return "Not in our reviewed BSI set for this product and stage. The set is not a complete list of certificates.";
     }),
-    row("company_reporting", isPublic ? "partially_documented" : "unresolved", (status) => {
+    fdaOnly ? unchecked("company_reporting", "the AMR Benchmark or company disclosures") : row("company_reporting", isPublic ? "partially_documented" : "unresolved", (status) => {
       if (isPublic) return "A company behind the linked sites publishes some information. It covers the company, not this site or product.";
       if (status !== "unresolved") return "Reported confidentially to the AMR Benchmark. A buyer cannot check it in public.";
       return "We found no public reporting on antibiotic wastewater by the companies behind the linked sites.";
@@ -269,7 +282,7 @@ export const openGaps = (rows: EvidenceRow[]): EvidenceRow[] => rows.filter((r) 
  * Reasons one headline badge would mislead: linked sites differ, or a documented
  * site also carries an EPA flag or a hotspot link. Empty when the evidence agrees.
  */
-export function mixedEvidence(d: Drug): string[] {
+export function mixedEvidence(d: Drug, mode?: Mode): string[] {
   const total = d.factories.length;
   const documented = d.factories.filter((f) => isDocumented(f.tier));
   const flagged = d.factories.filter(isFlagged);
@@ -279,12 +292,14 @@ export function mixedEvidence(d: Drug): string[] {
   const contradicts = isDocumented(d.best_tier) && flagged.length + hotspot.length > 0;
   if (!tiersDiffer && !contradicts && !d.evidence_summary?.has_conflicting_evidence && !d.evidence_flags?.has_conflicting_evidence) return [];
 
+  const fdaOnly = isFdaOnly(mode);
   const reasons = [
     documented.length === 0 && d.evidence_flags?.has_company_disclosed && "A company behind a linked site publishes some wastewater information.",
     documented.length > 0 && `${of(documented.length, total)} ${documented.length === 1 ? "is" : "are"} certified or company disclosed.`,
     flagged.length > 0 && `${of(flagged.length, total)} ${flagged.length === 1 ? "has" : "have"} an EPA compliance flag: ${namesEnd(flagged)}`,
     hotspot.length > 0 && `${of(hotspot.length, total)} ${hotspot.length === 1 ? "is" : "are"} in a studied hotspot region: ${namesEnd(hotspot)} This is regional context, not a finding about the site.`,
-    silent.length > 0 && `${of(silent.length, total)} ${silent.length === 1 ? "has" : "have"} no public disclosure: ${namesEnd(silent)}`,
+    silent.length > 0 && fdaOnly && `${of(silent.length, total)} ${silent.length === 1 ? "has" : "have"} no matched EPA flag: ${namesEnd(silent)} Public disclosure was not checked in this build.`,
+    silent.length > 0 && !fdaOnly && `${of(silent.length, total)} ${silent.length === 1 ? "has" : "have"} no public disclosure we found: ${namesEnd(silent)}`,
   ].filter((r): r is string => typeof r === "string");
   return reasons.length > 0 ? reasons : ["The linked records do not agree with each other."];
 }

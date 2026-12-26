@@ -73,7 +73,7 @@ const COMPANY: Shape = {
   sample_antibiotics: listOf(text),
 };
 const HOTSPOT: Shape = {
-  id, name: text, region: text, lat: amount, lng: amount, factory_count: amount, ndc_count: amount, antibiotic_ndc_count: amount,
+  id, name: text, region: text, lat: amount, lng: amount, factory_count: optional(amount), ndc_count: optional(amount), antibiotic_ndc_count: optional(amount),
   key_contaminants: listOf(text), studies: listOf(shaped({ measured_ng_l: optional(amount) })),
 };
 const PNEC: Shape = {

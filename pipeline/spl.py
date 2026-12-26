@@ -5,7 +5,7 @@ import json
 import re
 import time
 import xml.etree.ElementTree as ET
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 
 if __package__:
@@ -29,18 +29,51 @@ REGRESSION = {
     "0781-2176",
     "63187-989",
 }
+# FDA's complete SPL business operation list, checked 2026-12-25. Codes are NCI
+# Thesaurus concepts. FDA business operation *qualifiers* (for example C106643,
+# "Manufactures human prescription drug products") are a separate list.
+OPERATIONS_URL = "https://www.fda.gov/industry/structured-product-labeling-resources/business-operation"
 OPERATIONS = {
     "C82401": "API MANUFACTURE",
     "C43360": "MANUFACTURE",
     "C101510": "FDF MANUFACTURE",
     "C84731": "PACK",
+    "C84732": "LABEL",
     "C73606": "REPACK",
     "C73607": "RELABEL",
+    "C84382": "STERILIZE",
+    "C84386": "PARTICLE SIZE REDUCTION",
     "C25391": "ANALYSIS",
+    "C101509": "API/FDF ANALYTICAL TESTING",
+    "C101511": "CLINICAL BIOEQUIVALENCE OR BIOAVAILABILITY STUDY",
+    "C101512": "IN VITRO BIOEQUIVALENCE OR BIOANALYTICAL TESTING",
+    "C70827": "SALVAGE",
+    "C91403": "POSITRON EMISSION TOMOGRAPHY DRUG PRODUCTION",
+    "C125710": "TRANSFILL",
+    "C112113": "HUMAN DRUG COMPOUNDING OUTSOURCING FACILITY",
+    "C201565": "DISTRIBUTE",
+    "C73608": "DISTRIBUTES DRUG PRODUCTS UNDER OWN PRIVATE LABEL",
+    "C73599": "IMPORT",
+    "C73330": "UNITED STATES AGENT",
+    "C118411": "WHOLESALE DRUG DISTRIBUTOR",
+    "C118412": "THIRD-PARTY LOGISTICS PROVIDER",
+    "C175317": "SIP FOREIGN SELLER",
+    "C84635": "MEDICATED ANIMAL FEED MANUFACTURE",
+    "C228514": "ANIMAL DRUG COMPOUNDING IN 503B HUMAN DRUG OUTSOURCING FACILITY",
+    "C228515": "ANIMAL DRUG COMPOUNDING - OTHER (NOT EXEMPT FROM REGISTRATION)",
+    "C228516": "PRODUCES DRUGS FOR FOOD-PRODUCING ANIMALS",
+    "C228517": "ONLY PRODUCES DRUGS FOR NON-FOOD-PRODUCING ANIMALS",
+    "C228518": "COMPOUNDS PATIENT-SPECIFIC PRESCRIPTIONS FOR ANIMALS",
+    "C228519": "COMPOUNDS ANIMAL DRUGS FOR OFFICE STOCK (NON-PATIENT SPECIFIC COMPOUNDING)",
+    "C228520": "DISPENSES OR TRANSFERS COMPOUNDED ANIMAL DRUGS TO THIRD PARTIES",
 }
+OPERATION_SYSTEM = "2.16.840.1.113883.3.26.1.1"
 FDF = {"C43360", "C101510"}
 API = {"C82401"}
 REPACK = {"C73606", "C73607"}
+# Applying a label to repacked goods is part of repacking. On its own it proves neither
+# repacking nor manufacture. Sterilizing and milling are processing steps, never either.
+REPACK_SUPPORT = REPACK | {"C84732"}
 LOT_NOTE = (
     "Label declarations list establishments registered for this product; "
     "they do not identify which factory made a specific bottle or lot."
@@ -118,7 +151,11 @@ def acquire(ids, refresh=False, deadline=None):
     if not all(re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", s) for s in ids):
         raise ValueError("Invalid DailyMed SETID")
     available = {sid for sid in ids if cached(sid)}
-    urls = {s: URL.format(s) for s in ids if refresh or s not in available}
+    # Fill gaps before rechecking saved labels, oldest first, so a time limit never costs coverage.
+    queue = [s for s in ids if s not in available]
+    if refresh:
+        queue += sorted((s for s in ids if s in available), key=lambda s: manifest[s]["retrieved_at"])
+    urls = {s: URL.format(s) for s in queue}
     if urls and (deadline is None or time.monotonic() < deadline):
         src.fetch_batch(urls, parse, save, workers=6, interval=0.1, deadline=deadline, partial=True)
     return {s: manifest[s] for s in sorted(available)}
@@ -137,7 +174,8 @@ def codes(node, path):
     }
 
 
-def declarations(root, duns_index, sid):
+def declarations(root, duns_index, sid, unknown=None):
+    """Operations by product NDC. Codes outside FDA's list go to `unknown`, never into evidence."""
     result = defaultdict(list)
     for entity in root.findall(".//assignedEntity", NS):
         acts = entity.findall("performance/actDefinition", NS)
@@ -156,7 +194,10 @@ def declarations(root, duns_index, sid):
         per_product = defaultdict(set)
         for act in acts:
             code = attr(act, "code")
-            if code not in OPERATIONS or attr(act, "code", "codeSystem") != "2.16.840.1.113883.3.26.1.1":
+            if code not in OPERATIONS or attr(act, "code", "codeSystem") != OPERATION_SYSTEM:
+                if unknown is not None:
+                    key = code or "missing", attr(act, "code", "displayName"), attr(act, "code", "codeSystem")
+                    unknown[key].add(sid)
                 continue
             for ndc in codes(act, "product/manufacturedProduct/manufacturedMaterialKind/code"):
                 per_product[ndc].add(code)
@@ -207,9 +248,9 @@ def product_identity(wrapper, product):
     }
 
 
-def parse_label(raw, duns_index, info):
+def parse_label(raw, duns_index, info, unknown=None):
     root = ET.fromstring(raw)
-    by_ndc = declarations(root, duns_index, info["set_id"])
+    by_ndc = declarations(root, duns_index, info["set_id"], unknown)
     for wrapper in root.findall(".//subject/manufacturedProduct", NS):
         for product in wrapper.findall("manufacturedProduct", NS):
             for ndc in sorted(codes(product, "code")):
@@ -236,7 +277,7 @@ def operations(declared, fei=None):
 
 def repack_only(label):
     found = {code for d in label["declarations"] for code in d["operation_codes"]}
-    return bool(found) and found <= REPACK
+    return bool(found & REPACK) and found <= REPACK_SUPPORT
 
 
 def evidence(ndc, labels, all_labels, application=None):
@@ -356,6 +397,16 @@ def browser_records(records):
     return records
 
 
+def operation_counts(records):
+    """Product NDCs whose own label declares each operation, for auditing the code list."""
+    found = Counter(
+        code
+        for d in records.values()
+        for code in {c for x in d["direct_declarations"] for c in x["operation_codes"]}
+    )
+    return {OPERATIONS[c]: found[c] for c in OPERATIONS if found[c]}
+
+
 def collect(products, links, factories, sample, refresh=False, seconds=240):
     # FDA-only builds have no historical links or curated sample to rank by.
     ids = (
@@ -373,13 +424,14 @@ def collect(products, links, factories, sample, refresh=False, seconds=240):
     duns_index = src.duns_index()
     labels = defaultdict(list)
     manifest = {}
+    unknown = defaultdict(set)
     sets = {n: d["_sets"] for n, d in products.items()}
 
     def load(batch):
         for sid, info in acquire(batch, refresh, deadline).items():
             manifest[sid] = info
             raw = (src.CACHE / "spl" / (sid + ".xml")).read_bytes()
-            for n, label in parse_label(raw, duns_index, info):
+            for n, label in parse_label(raw, duns_index, info, unknown):
                 if sid in sets.get(n, ()):
                     labels[n].append(label)
 
@@ -418,6 +470,16 @@ def collect(products, links, factories, sample, refresh=False, seconds=240):
         "antibiotic_ndcs": len(antibiotics),
         "antibiotic_ndcs_covered": covered,
         "antibiotic_coverage_pct": round(covered * 100 / len(antibiotics), 2) if antibiotics else None,
+        "antibiotic_set_id_coverage_pct": (
+            round(len(targets & manifest.keys()) * 100 / len(targets), 2) if targets else None
+        ),
+        "operation_codes_recognized": len(OPERATIONS),
+        "operation_codes_source_url": OPERATIONS_URL,
+        "operation_code_labels": operation_counts(records),
+        "unknown_operation_codes": [
+            {"code": code, "display_name": name, "code_system": system, "set_ids": len(found)}
+            for (code, name, system), found in sorted(unknown.items(), key=lambda x: tuple(map(str, x[0])))
+        ],
         "lot_genealogy_note": LOT_NOTE,
         "ndcs_covered": len(records),
         "direct_manufacture_ndcs": sum(

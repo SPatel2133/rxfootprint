@@ -1,11 +1,14 @@
 "use client";
 
+import { isFdaOnly } from "@/lib/buildMode";
 import { dataOf, useDataset } from "@/lib/data";
 import { date, plural } from "@/lib/format";
 import { LOT_NOTE } from "@/lib/spl";
-import { LEVEL_INFO, TIER_INFO, TIERS } from "@/lib/tiers";
+import { LEVEL_INFO, tierInfo, TIERS } from "@/lib/tiers";
 import type { AttributionLevel } from "@/lib/types";
 import { AMRIA_PNEC_URL, WHO_GUIDANCE_URL } from "@/lib/pnec";
+import { Term } from "./Term";
+import { WhoLevels } from "./WhoLevels";
 import { LevelTag, LoadError, Skeleton, Source, TierBadge } from "./ui";
 
 const LEVELS: { level: AttributionLevel; examples: string }[] = [
@@ -25,10 +28,14 @@ const LEVELS: { level: AttributionLevel; examples: string }[] = [
 ];
 
 const LIMITS = [
-  ["Undisclosed is not dirty.", "It means we found nothing public. A site can treat its wastewater well and never publish it."],
+  ["Undisclosed is not dirty.", "It means we found no public disclosure and the site is not in our reviewed BSI set. A site can treat its wastewater well and never publish it."],
   [
     "Certified does not mean every product, or WHO certified.",
     "A BSI certificate names specific antibiotics and stages under an AMR Industry Alliance standard. It is not WHO Good or WHO Stringent certification. We flag products from a certified site that the certificate does not name.",
+  ],
+  [
+    "Our BSI set is not complete.",
+    "We match each certificate by hand to an address, stage, ingredient and dosage form. A company can hold certificates at sites we have not linked to a US product. “Not in our reviewed BSI set” does not mean uncertified.",
   ],
   [
     "A label can point to several factories.",
@@ -81,7 +88,7 @@ export function Methodology() {
             <div>
               <TierBadge tier={t} />
             </div>
-            <p className="text-ink-2">{TIER_INFO[t].meaning}</p>
+            <p className="text-ink-2">{tierInfo(t, meta?.build_mode).meaning}</p>
           </li>
         ))}
       </ul>
@@ -89,7 +96,7 @@ export function Methodology() {
       <h3 className="mt-10 text-xl font-semibold">What a site did, and what it may do</h3>
       <p className="mt-2 max-w-[75ch]">
         We keep three kinds of record apart. The current FDA label on DailyMed declares establishments and their operations
-        for one product, such as API manufacture, manufacture or repacking. Historical data compiled by ProPublica links
+        for one product, such as <Term id="api-fdf">API</Term> manufacture, manufacture or repacking. Historical data compiled by ProPublica links
         products to sites, but usually not to an operation. FDA’s registration file lists what a site may do in general, and
         never tells us what it did for a given product.
       </p>
@@ -104,6 +111,8 @@ export function Methodology() {
         </p>
       )}
 
+      <WhoLevels />
+
       <h3 className="mt-10 text-xl font-semibold">The evidence audit matrix</h3>
       <p className="mt-2 max-w-[75ch]">
         Each product is checked on five questions: who made the ingredient, who made the finished dose, what a certificate
@@ -115,8 +124,8 @@ export function Methodology() {
 
       <h3 className="mt-10 text-xl font-semibold">How we pick more-documented options</h3>
       <p className="mt-2 max-w-[75ch]">
-        An option must share the generic name (including its salt or ester), dosage form, strength, route and FDA Orange
-        Book code, and that code must be in the AB group. We make no suggestion when either code is missing, or when the Orange Book lists
+        An option must share the generic name (including its salt or ester), dosage form, strength, route and FDA{" "}
+        <Term id="te-codes">Orange Book code</Term>, and that code must be in the AB group. We make no suggestion when either code is missing, or when the Orange Book lists
         the product as discontinued. Every factory linked to the option must be BSI certified or belong to a company
         that discloses, and all of them must rank above the original. One flagged, hotspot-linked or undisclosed site rules
         it out. More documented does not mean lower emissions, and it is not advice to
@@ -134,7 +143,16 @@ export function Methodology() {
         ))}
       </dl>
 
-      <h3 id="sources" className="mt-10 text-xl font-semibold">
+      <h3 id="reuse" className="mt-10 scroll-mt-28 text-xl font-semibold">
+        Reuse
+      </h3>
+      <p className="mt-2 max-w-[75ch]">
+        {isFdaOnly(meta?.build_mode)
+          ? "This build uses FDA, DailyMed and EPA records, which are generally in the public domain. Label text can carry separate rights, so this is not legal clearance."
+          : "The dataset as a whole is for noncommercial use. ProPublica’s data is CC BY-NC 4.0. WHO’s 2024 guidance, including its PNEC table, is CC BY-NC-SA 3.0 IGO. FDA and EPA records are generally in the public domain. BSI, AMR Industry Alliance and Access to Medicine Foundation material is under their own terms."}
+      </p>
+
+      <h3 id="sources" className="mt-10 scroll-mt-28 text-xl font-semibold">
         Data sources
       </h3>
       {state.status === "loading" && <Skeleton className="mt-4 h-64" />}
@@ -158,7 +176,7 @@ export function Methodology() {
       )}
       {meta?.data_licensing && (
         <>
-          <h4 className="mt-6 font-semibold">Reuse terms</h4>
+          <h4 className="mt-6 font-semibold">Reuse terms by source</h4>
           <ul className="mt-2 max-w-[75ch] space-y-1 text-sm text-ink-2">
             {Object.entries(meta.data_licensing).map(([source, terms]) => (
               <li key={source}>{terms}</li>

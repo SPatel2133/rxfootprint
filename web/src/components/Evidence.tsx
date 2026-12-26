@@ -1,9 +1,11 @@
-import { CalendarClock, Check, CircleDashed, CircleHelp, Flag } from "lucide-react";
+import { CalendarClock, Check, CircleDashed, CircleHelp, CircleSlash, Flag } from "lucide-react";
 import {
   CERTIFIED_SITE, optionsOverlap, OVERLAP_NOTICE, overlapSummary, PRESERVE_SUPPLY, supplyReason, type Alternative, type SupplyStatus,
 } from "@/lib/alternatives";
+import { isFdaOnly, type Mode } from "@/lib/buildMode";
+import { useBuildMode } from "@/lib/data";
 import {
-  certificateForms, certificateLifecycle, certificatesOf, certificateStandard, evidenceMatrix, expiryLabel, expiryWarnings, mixedEvidence, STAGE_LABEL, STATUS_LABEL,
+  certificateForms, certificateLifecycle, certificatesOf, certificateStandard, evidenceMatrix, expiryLabel, expiryWarnings, mixedEvidence, rowStatusLabel, STAGE_LABEL,
 } from "@/lib/evidence";
 import { date, plural, siteName } from "@/lib/format";
 import { AMRIA_PNEC_URL, ingredientPnecs, ngl, pnecNotes, strictest, WHO_GUIDANCE_URL } from "@/lib/pnec";
@@ -17,18 +19,19 @@ const STATUS_STYLE: Record<EvidenceStatus, { icon: typeof Check; style: string }
   compliance_flag: { icon: Flag, style: "text-rose-800" },
 };
 
-export function EvidenceMatrix({ drug, factories, spl }: { drug: Drug; factories: FactoryMap | null; spl?: SplMap | null }) {
+export function EvidenceMatrix({ drug, factories, spl, buildMode }: { drug: Drug; factories: FactoryMap | null; spl?: SplMap | null; buildMode?: Mode }) {
   return (
     <div>
       <dl className="card divide-y divide-line">
-        {evidenceMatrix(drug, factories, { spl }).map(({ key, label, status, detail }) => {
-          const { icon: Icon, style } = STATUS_STYLE[status];
+        {evidenceMatrix(drug, factories, { spl, buildMode }).map((row) => {
+          const { key, label, status, detail, unchecked } = row;
+          const { icon: Icon, style } = unchecked ? { icon: CircleSlash, style: "text-ink-2" } : STATUS_STYLE[status];
           return (
             <div key={key} className="grid gap-x-4 gap-y-0.5 px-4 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_172px]">
               <dt className="font-medium">{label}</dt>
               <dd className={`flex items-center gap-1.5 font-medium ${style}`}>
                 <Icon className="size-4 shrink-0" aria-hidden="true" />
-                {STATUS_LABEL[status]}
+                {rowStatusLabel(row)}
               </dd>
               <dd className="text-ink-2 sm:col-span-2">{detail}</dd>
             </div>
@@ -50,7 +53,7 @@ export function MixedTag({ drug }: { drug: Drug }) {
 }
 
 export function MixedNotice({ drug }: { drug: Drug }) {
-  const reasons = mixedEvidence(drug);
+  const reasons = mixedEvidence(drug, useBuildMode());
   if (reasons.length === 0) return null;
   return (
     <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
@@ -65,7 +68,15 @@ export function MixedNotice({ drug }: { drug: Drug }) {
   );
 }
 
-export function PnecTargets({ drug, table }: { drug: Drug; table: Pnec[] | null }) {
+export function PnecTargets({ drug, table, buildMode }: { drug: Drug; table: Pnec[] | null; buildMode?: Mode }) {
+  if (isFdaOnly(buildMode)) {
+    return (
+      <p className="text-sm text-ink-2">
+        This FDA-only build does not load discharge targets, so none is shown. <Source href={WHO_GUIDANCE_URL}>WHO Annex 1</Source> and{" "}
+        <Source href={AMRIA_PNEC_URL}>AMRIA Table 1</Source> publish them.
+      </p>
+    );
+  }
   const items = ingredientPnecs(drug, table);
   if (items.length === 0) return <p className="text-sm text-ink-2">We have no WHO or AMR Industry Alliance target for this antibiotic.</p>;
   return (
@@ -211,7 +222,7 @@ export function OverlapNote({ items }: { items: Alternative[] }) {
 }
 
 export function SupplySafeguard({ drug, status }: { drug: Drug; status: SupplyStatus }) {
-  const reason = supplyReason(drug, status);
+  const reason = supplyReason(drug, status, useBuildMode());
   if (reason === null) return null;
   if (status === "certified_site") {
     return (

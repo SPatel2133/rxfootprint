@@ -49,6 +49,7 @@ export interface Meta {
     explicit_api_links?: number;
     explicit_api_ndcs?: number;
     explicit_api_antibiotic_ndcs?: number;
+    epa_flagged_factories?: number;
   };
   benchmark_2026_context?: BenchmarkContext | null;
   spl_coverage?: SplCoverage | null;
@@ -325,7 +326,18 @@ export interface Company {
   sample_antibiotics: string[];
   reporting_channel?: ReportingChannel;
   public_disclosure_note?: string;
+  /**
+   * BSI certificates the company holds anywhere, from BSI's directory. They are
+   * about the company, never evidence for a US-linked site or product. Missing in older builds.
+   */
+  bsi_company_has_certified_sites?: boolean | null;
+  bsi_company_certificate_count?: number | null;
+  bsi_company_sites_note?: string | null;
+  bsi_company_source?: { source_name?: string; source_url?: string; retrieved_at?: string } | null;
 }
+
+/** The name used in the data contract. */
+export type CompanyRecord = Company;
 
 export interface Study {
   citation: string;
@@ -349,9 +361,10 @@ export interface Hotspot {
   country: string;
   lat: number;
   lng: number;
-  factory_count: number;
-  ndc_count: number;
-  antibiotic_ndc_count: number;
+  /** The three counts are zero or missing for a region we link no US product to. */
+  factory_count?: number | null;
+  ndc_count?: number | null;
+  antibiotic_ndc_count?: number | null;
   summary: string;
   key_contaminants: string[];
   studies: Study[];

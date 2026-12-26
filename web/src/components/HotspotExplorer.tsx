@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { dataOf, useDataset } from "@/lib/data";
+import { dataOf, useBuildMode, useDataset } from "@/lib/data";
 import { countryName, number, plural, siteName } from "@/lib/format";
 import { projectIndia, projectWorld } from "@/lib/geo/projections";
 import { INDIA, INDIA_OUTLINE, INDIA_REGION_LAND, WORLD, WORLD_BORDERS, WORLD_LAND } from "@/lib/geo/shapes";
+import { isFdaOnly } from "@/lib/buildMode";
 import { concentration, ngl } from "@/lib/pnec";
 import type { Hotspot, Study } from "@/lib/types";
 import { LoadError, Skeleton, Source, TierBadge } from "./ui";
 
-const shortName = (h: Hotspot) => h.name.replace(/\s+(Industrial|Pharmaceutical).*$/i, "");
+const shortName = (h: Hotspot) => h.name.replace(/(,|\s+(Industrial|Pharmaceutical)).*$/i, "");
+const inIndia = (h: Hotspot) => projectIndia(h.lng, h.lat) !== null;
 
 function WorldMap({ hotspots, selected, onSelect }: { hotspots: Hotspot[]; selected: string; onSelect: (id: string) => void }) {
   const tl = projectWorld(66, 36);
@@ -36,6 +38,33 @@ function WorldMap({ hotspots, selected, onSelect }: { hotspots: Hotspot[]; selec
           )
         );
       })}
+    </svg>
+  );
+}
+
+/** The world map again, cropped around one region. Coarse, so it shows where the region is and nothing finer. */
+function LocatorMap({ hotspot: h }: { hotspot: Hotspot }) {
+  const p = projectWorld(h.lng, h.lat);
+  if (!p) return null;
+  const size = 150;
+  const x = Math.min(Math.max(p[0] - size / 2, 0), WORLD.width - size);
+  const y = Math.min(Math.max(p[1] - size / 2, 0), WORLD.height - size);
+  return (
+    <svg viewBox={`${x} ${y} ${size} ${size}`} className="h-auto w-full" role="img" aria-label={`Map showing ${h.name}, ${countryName(h.country)}`}>
+      <path d={WORLD_LAND} className="fill-zinc-200" />
+      <path d={WORLD_BORDERS} className="fill-none stroke-white" strokeWidth={0.5} />
+      <circle cx={p[0]} cy={p[1]} r={3} strokeWidth={0.7} className="fill-ink stroke-white" />
+      <text
+        x={p[0]}
+        y={p[1] + 9}
+        textAnchor="middle"
+        className="fill-ink text-[4.8px] font-semibold [paint-order:stroke]"
+        stroke="#ffffff"
+        strokeWidth={1.4}
+        strokeLinejoin="round"
+      >
+        {shortName(h)}
+      </text>
     </svg>
   );
 }
@@ -130,6 +159,12 @@ function HotspotDetail({ h }: { h: Hotspot }) {
         {h.region}, {countryName(h.country)}
       </p>
       <p className="mt-3 max-w-[70ch]">{h.summary}</p>
+      {!h.factory_count && !h.ndc_count ? (
+        <p className="mt-5 border-y border-line py-4 text-sm">
+          <span className="font-medium">No US product in this dataset is linked to a factory here.</span>{" "}
+          <span className="text-ink-2">The region is included for its published water studies. It may still supply ingredients that no public record names.</span>
+        </p>
+      ) : (
       <dl className="mt-5 grid gap-4 border-y border-line py-4 sm:grid-cols-3">
         {(
           [
@@ -140,10 +175,11 @@ function HotspotDetail({ h }: { h: Hotspot }) {
         ).map(([label, n]) => (
           <div key={label} className="flex flex-col-reverse">
             <dt className="text-sm text-ink-2">{label}</dt>
-            <dd className="text-2xl font-semibold">{number(n)}</dd>
+            <dd className="text-2xl font-semibold">{number(n ?? 0)}</dd>
           </div>
         ))}
       </dl>
+      )}
       <p className="mt-4 text-sm">
         <span className="text-ink-2">Examined or detected in regional studies: </span>
         {h.key_contaminants.join(", ")}
@@ -155,8 +191,8 @@ function HotspotDetail({ h }: { h: Hotspot }) {
         sources, so no result can be assigned to one factory. PNEC values are reference targets, not legal limits.
       </p>
       <ul className="mt-3 space-y-6">
-        {h.studies.map((s) => (
-          <li key={s.url} className="max-w-[75ch] text-sm">
+        {h.studies.map((s, i) => (
+          <li key={i} className="max-w-[75ch] text-sm">
             <p>
               <Source href={s.url}>{s.citation}</Source>
             </p>
@@ -207,6 +243,7 @@ export function HotspotExplorer() {
   const { state, retry } = useDataset("hotspots");
   const [selected, setSelected] = useState<string | null>(null);
   const hotspots = dataOf(state);
+  const fdaOnly = isFdaOnly(useBuildMode());
 
   // Deep links from the factory drawer, e.g. /hotspots#patancheru_bollaram.
   useEffect(() => {
@@ -217,6 +254,12 @@ export function HotspotExplorer() {
     read();
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
+  }, [hotspots]);
+
+  // The regions load after the page and push the sections below them down, so a link to one of those needs a second look.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (hotspots && id && !hotspots.some((h) => h.id === id)) document.getElementById(id)?.scrollIntoView();
   }, [hotspots]);
 
   if (state.status === "error") {
@@ -239,7 +282,11 @@ export function HotspotExplorer() {
   if (!current) {
     return (
       <div className="shell">
-        <p className="card p-5">No hotspots in the dataset yet.</p>
+        <p className="card p-5">
+          {fdaOnly
+            ? "This FDA-only build does not load the regional studies, so it lists no study regions. That is not a finding about any place."
+            : "No hotspots in the dataset yet."}
+        </p>
       </div>
     );
   }
@@ -250,7 +297,7 @@ export function HotspotExplorer() {
         <div className="border-b border-line p-3">
           <WorldMap hotspots={state.data} selected={current.id} onSelect={setSelected} />
         </div>
-        <RegionMap hotspots={state.data} selected={current.id} onSelect={setSelected} />
+        {inIndia(current) ? <RegionMap hotspots={state.data} selected={current.id} onSelect={setSelected} /> : <LocatorMap hotspot={current} />}
         <div role="group" aria-label="Choose a hotspot" className="border-t border-line">
           {state.data.map((h) => (
             <button
@@ -261,7 +308,7 @@ export function HotspotExplorer() {
               className="flex w-full items-baseline justify-between gap-3 border-b border-line px-4 py-2.5 text-left text-sm last:border-b-0 hover:bg-canvas focus-visible:-outline-offset-2 aria-pressed:bg-canvas aria-pressed:font-semibold"
             >
               <span>{shortName(h)}</span>
-              <span className="shrink-0 font-normal text-ink-2">{plural(h.ndc_count, "US product")}</span>
+              <span className="shrink-0 font-normal text-ink-2">{h.ndc_count ? plural(h.ndc_count, "US product") : "Studies only"}</span>
             </button>
           ))}
         </div>

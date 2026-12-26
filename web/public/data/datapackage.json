@@ -1,0 +1,1268 @@
+{
+ "$schema": "https://datapackage.org/profiles/2.0/datapackage.json",
+ "profile": "https://datapackage.org/profiles/2.0/datapackage.json",
+ "name": "rxfootprint",
+ "title": "RxFootprint: antibiotic products, factories and environmental evidence",
+ "description": "Links US drug products to manufacturing sites and to public evidence on antibiotic discharge. Each resource lists the licenses of its inputs. Where several apply, meet all of them.",
+ "version": "5.0.0",
+ "created": "2026-12-26T00:00:00Z",
+ "keywords": [
+  "antimicrobial resistance",
+  "antibiotics",
+  "pharmaceutical manufacturing",
+  "NDC",
+  "FEI",
+  "PNEC"
+ ],
+ "contributors": [
+  {
+   "title": "RxFootprint contributors",
+   "roles": [
+    "creator"
+   ]
+  }
+ ],
+ "licenses": [
+  {
+   "name": "other-pd",
+   "path": "https://www.usa.gov/government-works",
+   "title": "US government data (FDA, DailyMed, EPA), generally US public domain. Label text written by manufacturers may carry separate rights."
+  },
+  {
+   "name": "CC-BY-NC-4.0",
+   "path": "https://creativecommons.org/licenses/by-nc/4.0/",
+   "title": "Creative Commons Attribution-NonCommercial 4.0 (ProPublica Rx Inspector data)"
+  },
+  {
+   "name": "CC-BY-NC-SA-3.0-IGO",
+   "path": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
+   "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance)"
+  }
+ ],
+ "sources": [
+  {
+   "title": "ProPublica Rx Inspector",
+   "path": "https://raw.githubusercontent.com/propublica/rx-inspector-data/main/ndc_fei.csv"
+  },
+  {
+   "title": "FDA NDC Directory",
+   "path": "https://download.open.fda.gov/drug/ndc/drug-ndc-0001-of-0001.json.zip"
+  },
+  {
+   "title": "FDA DECRS",
+   "path": "https://www.accessdata.fda.gov/cder/drls_reg.zip"
+  },
+  {
+   "title": "FDA Orange Book",
+   "path": "https://www.fda.gov/media/76860/download"
+  },
+  {
+   "title": "WHO Prequalification — finished products",
+   "path": "https://extranet.who.int/prequal/medicines/prequalified/finished-pharmaceutical-products/export?page&_format=csv"
+  },
+  {
+   "title": "US EPA ECHO",
+   "path": "https://echodata.epa.gov/echo/echo_rest_services.get_facilities?p_ncs=325411,325412&output=JSON"
+  },
+  {
+   "title": "DailyMed SPL XML",
+   "path": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm"
+  },
+  {
+   "title": "AMR Industry Alliance Table 1",
+   "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf"
+  },
+  {
+   "title": "WHO 2024 Annex 1 Table A1.1",
+   "path": "https://www.who.int/publications/i/item/9789240097254"
+  },
+  {
+   "title": "BSI Antibiotic Manufacturing Standard directory",
+   "path": "https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-results/?standard=Antibiotic+Manufacturing+Standard"
+  },
+  {
+   "title": "Access to Medicine Foundation AMR Benchmark",
+   "path": "https://accesstomedicinefoundation.org/medialibrary/antimicrobial-resistance-benchmark-2026-1773667785.pdf#page=33"
+  },
+  {
+   "title": "AMRIA members",
+   "path": "https://www.amrindustryalliance.org/about/member-directory/"
+  },
+  {
+   "title": "ClinCalc DrugStats",
+   "path": "https://clincalc.com/DrugStats/Top300Drugs.aspx"
+  },
+  {
+   "title": "Patancheru–Bollaram Industrial Corridor",
+   "path": "https://www.pfigueiredo.org/medicamentos.pdf#page=2"
+  },
+  {
+   "title": "Baddi–Barotiwala–Nalagarh",
+   "path": "https://www.sciencedirect.com/science/article/pii/S0269749124003828"
+  },
+  {
+   "title": "Pearl River Delta",
+   "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10143516"
+  }
+ ],
+ "resources": [
+  {
+   "name": "meta",
+   "path": "meta.json",
+   "title": "Build metadata",
+   "description": "Counts, label coverage, sources with checksums, licensing and shared notices.",
+   "format": "json",
+   "mediatype": "application/json",
+   "encoding": "utf-8",
+   "bytes": 20308,
+   "hash": "sha256:e2b7ed5ce0a2d141ab49c1717e9575c14852a0c4317a52fb3ae80fece6c37813",
+   "layout": "object",
+   "record_count": 1,
+   "schema": {
+    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "fields": [
+     {
+      "name": "generated_at",
+      "type": "string"
+     },
+     {
+      "name": "build_mode",
+      "type": "string"
+     },
+     {
+      "name": "spl_coverage",
+      "type": "object"
+     },
+     {
+      "name": "search_index_source",
+      "type": "object"
+     },
+     {
+      "name": "data_licensing",
+      "type": "object"
+     },
+     {
+      "name": "counts",
+      "type": "object"
+     },
+     {
+      "name": "sources",
+      "type": "array"
+     },
+     {
+      "name": "index_groups",
+      "type": "object"
+     },
+     {
+      "name": "pharm_classes",
+      "type": "array"
+     },
+     {
+      "name": "clinical_notice",
+      "type": "string"
+     },
+     {
+      "name": "sample_note",
+      "type": "string"
+     },
+     {
+      "name": "benchmark_2026_context",
+      "type": "object"
+     },
+     {
+      "name": "supply_note",
+      "type": "string"
+     },
+     {
+      "name": "global_context_note",
+      "type": "string"
+     },
+     {
+      "name": "global_context_studies",
+      "type": "array"
+     },
+     {
+      "name": "bsi_directory_review",
+      "type": "object"
+     },
+     {
+      "name": "bsi_coverage",
+      "type": "string"
+     },
+     {
+      "name": "disclosure_gap_basis",
+      "type": "string"
+     }
+    ],
+    "missingValues": [
+     ""
+    ]
+   },
+   "licenses": [
+    {
+     "name": "other-pd",
+     "path": "https://www.usa.gov/government-works",
+     "title": "US government data (FDA, DailyMed, EPA), generally US public domain. Label text written by manufacturers may carry separate rights."
+    },
+    {
+     "name": "CC-BY-NC-4.0",
+     "path": "https://creativecommons.org/licenses/by-nc/4.0/",
+     "title": "Creative Commons Attribution-NonCommercial 4.0 (ProPublica Rx Inspector data)"
+    },
+    {
+     "name": "CC-BY-NC-SA-3.0-IGO",
+     "path": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
+     "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance)"
+    }
+   ],
+   "sources": [
+    {
+     "title": "ProPublica Rx Inspector",
+     "path": "https://raw.githubusercontent.com/propublica/rx-inspector-data/main/ndc_fei.csv"
+    },
+    {
+     "title": "FDA NDC Directory",
+     "path": "https://download.open.fda.gov/drug/ndc/drug-ndc-0001-of-0001.json.zip"
+    },
+    {
+     "title": "FDA DECRS",
+     "path": "https://www.accessdata.fda.gov/cder/drls_reg.zip"
+    },
+    {
+     "title": "FDA Orange Book",
+     "path": "https://www.fda.gov/media/76860/download"
+    },
+    {
+     "title": "WHO Prequalification — finished products",
+     "path": "https://extranet.who.int/prequal/medicines/prequalified/finished-pharmaceutical-products/export?page&_format=csv"
+    },
+    {
+     "title": "US EPA ECHO",
+     "path": "https://echodata.epa.gov/echo/echo_rest_services.get_facilities?p_ncs=325411,325412&output=JSON"
+    },
+    {
+     "title": "DailyMed SPL XML",
+     "path": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm"
+    },
+    {
+     "title": "AMR Industry Alliance Table 1",
+     "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf"
+    },
+    {
+     "title": "WHO 2024 Annex 1 Table A1.1",
+     "path": "https://www.who.int/publications/i/item/9789240097254"
+    },
+    {
+     "title": "BSI Antibiotic Manufacturing Standard directory",
+     "path": "https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-results/?standard=Antibiotic+Manufacturing+Standard"
+    },
+    {
+     "title": "Access to Medicine Foundation AMR Benchmark",
+     "path": "https://accesstomedicinefoundation.org/medialibrary/antimicrobial-resistance-benchmark-2026-1773667785.pdf#page=33"
+    },
+    {
+     "title": "AMRIA members",
+     "path": "https://www.amrindustryalliance.org/about/member-directory/"
+    },
+    {
+     "title": "ClinCalc DrugStats",
+     "path": "https://clincalc.com/DrugStats/Top300Drugs.aspx"
+    },
+    {
+     "title": "Patancheru–Bollaram Industrial Corridor",
+     "path": "https://www.pfigueiredo.org/medicamentos.pdf#page=2"
+    },
+    {
+     "title": "Baddi–Barotiwala–Nalagarh",
+     "path": "https://www.sciencedirect.com/science/article/pii/S0269749124003828"
+    },
+    {
+     "title": "Pearl River Delta",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10143516"
+    }
+   ]
+  },
+  {
+   "name": "search-index",
+   "path": "search_index.json",
+   "title": "Searchable products",
+   "description": "All matched antibiotics and selected high-volume drugs, with linked factories, evidence tiers and discharge targets.",
+   "type": "table",
+   "format": "json",
+   "mediatype": "application/json",
+   "encoding": "utf-8",
+   "bytes": 5177879,
+   "hash": "sha256:0c75d51bf65f202de2f6b6082f796f4acf7017c59a9fc61146c6166970cfe8ed",
+   "layout": "rows",
+   "record_count": 3782,
+   "schema": {
+    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "fields": [
+     {
+      "name": "ndc",
+      "type": "string",
+      "description": "FDA product NDC (labeler and product segments)"
+     },
+     {
+      "name": "generic_name",
+      "type": "string"
+     },
+     {
+      "name": "brand_or_product_name",
+      "type": "string"
+     },
+     {
+      "name": "labeler",
+      "type": "string"
+     },
+     {
+      "name": "dosage_form",
+      "type": "string"
+     },
+     {
+      "name": "route",
+      "type": "string"
+     },
+     {
+      "name": "strength",
+      "type": "string"
+     },
+     {
+      "name": "is_antibiotic",
+      "type": "boolean"
+     },
+     {
+      "name": "ingredient_pnecs",
+      "type": "array"
+     },
+     {
+      "name": "who_pnec_res_ng_l",
+      "type": "integer",
+      "description": "WHO 2024 target for resistance selection, ng/L"
+     },
+     {
+      "name": "who_pnec_eco_ng_l",
+      "type": "integer",
+      "description": "WHO 2024 target for ecological effects, ng/L"
+     },
+     {
+      "name": "pnec_ng_l",
+      "type": "integer",
+      "description": "Lowest AMR Industry Alliance target among the ingredients, ng/L"
+     },
+     {
+      "name": "te_code",
+      "type": "string"
+     },
+     {
+      "name": "anda",
+      "type": "string"
+     },
+     {
+      "name": "marketing_category",
+      "type": "string"
+     },
+     {
+      "name": "factories",
+      "type": "array",
+      "description": "Linked establishments. linkage_method DAILYMED_SPL marks sites added from the current label"
+     },
+     {
+      "name": "api_site_declared",
+      "type": "boolean"
+     },
+     {
+      "name": "evidence_summary",
+      "type": "object"
+     },
+     {
+      "name": "evidence_flags",
+      "type": "object"
+     },
+     {
+      "name": "spl_status",
+      "type": "string",
+      "description": "What the current DailyMed label declares"
+     },
+     {
+      "name": "best_tier",
+      "type": "string",
+      "description": "Strongest evidence tier among the linked factories"
+     },
+     {
+      "name": "has_cleaner_alternative",
+      "type": "boolean"
+     },
+     {
+      "name": "pharm_class_id",
+      "type": "integer"
+     },
+     {
+      "name": "more_documented_alternatives",
+      "type": "array"
+     },
+     {
+      "name": "options_overlap",
+      "type": "object"
+     },
+     {
+      "name": "pnec_ingredient",
+      "type": "string"
+     },
+     {
+      "name": "orange_book_discontinued",
+      "type": "boolean"
+     },
+     {
+      "name": "nda",
+      "type": "string"
+     }
+    ],
+    "missingValues": [
+     ""
+    ]
+   },
+   "licenses": [
+    {
+     "name": "other-pd",
+     "path": "https://www.usa.gov/government-works",
+     "title": "US government data (FDA, DailyMed, EPA), generally US public domain. Label text written by manufacturers may carry separate rights."
+    },
+    {
+     "name": "CC-BY-NC-4.0",
+     "path": "https://creativecommons.org/licenses/by-nc/4.0/",
+     "title": "Creative Commons Attribution-NonCommercial 4.0 (ProPublica Rx Inspector data)"
+    },
+    {
+     "name": "CC-BY-NC-SA-3.0-IGO",
+     "path": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
+     "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance)"
+    }
+   ],
+   "sources": [
+    {
+     "title": "ProPublica Rx Inspector",
+     "path": "https://raw.githubusercontent.com/propublica/rx-inspector-data/main/ndc_fei.csv"
+    },
+    {
+     "title": "FDA NDC Directory",
+     "path": "https://download.open.fda.gov/drug/ndc/drug-ndc-0001-of-0001.json.zip"
+    },
+    {
+     "title": "FDA Orange Book",
+     "path": "https://www.fda.gov/media/76860/download"
+    },
+    {
+     "title": "DailyMed SPL XML",
+     "path": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm"
+    },
+    {
+     "title": "AMR Industry Alliance Table 1",
+     "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf"
+    },
+    {
+     "title": "WHO 2024 Annex 1 Table A1.1",
+     "path": "https://www.who.int/publications/i/item/9789240097254"
+    },
+    {
+     "title": "BSI Antibiotic Manufacturing Standard directory",
+     "path": "https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-results/?standard=Antibiotic+Manufacturing+Standard"
+    }
+   ]
+  },
+  {
+   "name": "factories",
+   "path": "factories.json",
+   "title": "Factories",
+   "description": "Establishments keyed by FDA Establishment Identifier (FEI), with registration, EPA, BSI and regional evidence.",
+   "format": "json",
+   "mediatype": "application/json",
+   "encoding": "utf-8",
+   "bytes": 994469,
+   "hash": "sha256:aafd17c13df640cc34328c5d1840d177eeb37947c2f5219a510bd7549203142e",
+   "layout": "keyed by fei",
+   "record_count": 967,
+   "schema": {
+    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "fields": [
+     {
+      "name": "fei",
+      "type": "string",
+      "description": "FDA Establishment Identifier"
+     },
+     {
+      "name": "name",
+      "type": "string"
+     },
+     {
+      "name": "company_slug",
+      "type": "string"
+     },
+     {
+      "name": "ownership_source",
+      "type": "object"
+     },
+     {
+      "name": "address",
+      "type": "string"
+     },
+     {
+      "name": "city",
+      "type": "string"
+     },
+     {
+      "name": "region",
+      "type": "string"
+     },
+     {
+      "name": "registered_address",
+      "type": "string"
+     },
+     {
+      "name": "registered_operations",
+      "type": "array"
+     },
+     {
+      "name": "country",
+      "type": "string"
+     },
+     {
+      "name": "lat",
+      "type": "any"
+     },
+     {
+      "name": "lng",
+      "type": "any"
+     },
+     {
+      "name": "tier",
+      "type": "string",
+      "description": "Evidence tier for this establishment"
+     },
+     {
+      "name": "bsi_amr",
+      "type": "object",
+      "description": "Reviewed BSI certificates matched to this establishment by name and address"
+     },
+     {
+      "name": "epa_echo",
+      "type": "object"
+     },
+     {
+      "name": "epa_violation_flag",
+      "type": "boolean"
+     },
+     {
+      "name": "hotspot_id",
+      "type": "string"
+     },
+     {
+      "name": "who_pqp_count",
+      "type": "integer"
+     },
+     {
+      "name": "evidence",
+      "type": "array"
+     },
+     {
+      "name": "source_name",
+      "type": "string"
+     },
+     {
+      "name": "source_url",
+      "type": "string"
+     },
+     {
+      "name": "retrieved_at",
+      "type": "date"
+     },
+     {
+      "name": "linkage_method",
+      "type": "string"
+     },
+     {
+      "name": "ndc_count",
+      "type": "integer"
+     },
+     {
+      "name": "antibiotic_ndc_count",
+      "type": "integer"
+     },
+     {
+      "name": "api_mfr_count",
+      "type": "integer"
+     }
+    ],
+    "missingValues": [
+     ""
+    ]
+   },
+   "licenses": [
+    {
+     "name": "other-pd",
+     "path": "https://www.usa.gov/government-works",
+     "title": "US government data (FDA, DailyMed, EPA), generally US public domain. Label text written by manufacturers may carry separate rights."
+    },
+    {
+     "name": "CC-BY-NC-4.0",
+     "path": "https://creativecommons.org/licenses/by-nc/4.0/",
+     "title": "Creative Commons Attribution-NonCommercial 4.0 (ProPublica Rx Inspector data)"
+    }
+   ],
+   "sources": [
+    {
+     "title": "ProPublica Rx Inspector",
+     "path": "https://raw.githubusercontent.com/propublica/rx-inspector-data/main/ndc_fei.csv"
+    },
+    {
+     "title": "FDA DECRS",
+     "path": "https://www.accessdata.fda.gov/cder/drls_reg.zip"
+    },
+    {
+     "title": "US EPA ECHO",
+     "path": "https://echodata.epa.gov/echo/echo_rest_services.get_facilities?p_ncs=325411,325412&output=JSON"
+    },
+    {
+     "title": "DailyMed SPL XML",
+     "path": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm"
+    },
+    {
+     "title": "BSI Antibiotic Manufacturing Standard directory",
+     "path": "https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-results/?standard=Antibiotic+Manufacturing+Standard"
+    }
+   ]
+  },
+  {
+   "name": "spl-evidence",
+   "path": "spl_evidence.json",
+   "title": "DailyMed label declarations",
+   "description": "Establishments and operations declared on current drug labels, keyed by product NDC.",
+   "format": "json",
+   "mediatype": "application/json",
+   "encoding": "utf-8",
+   "bytes": 2677132,
+   "hash": "sha256:b1df9842f69b313c46f7a556b958bbfb883da91ba3e9b4ad2de39abbe0722353",
+   "layout": "keyed by ndc",
+   "record_count": 3040,
+   "schema": {
+    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "fields": [
+     {
+      "name": "retrieved_at",
+      "type": "date"
+     },
+     {
+      "name": "source_url",
+      "type": "string"
+     },
+     {
+      "name": "effective_date",
+      "type": "date"
+     },
+     {
+      "name": "spl_version",
+      "type": "integer"
+     },
+     {
+      "name": "ndc",
+      "type": "string",
+      "description": "FDA product NDC (labeler and product segments)"
+     },
+     {
+      "name": "set_ids",
+      "type": "array"
+     },
+     {
+      "name": "direct_declarations",
+      "type": "array",
+      "description": "Operations declared on this product's own label"
+     },
+     {
+      "name": "source_traversal_status",
+      "type": "string"
+     },
+     {
+      "name": "source_declarations",
+      "type": "array",
+      "description": "Operations on the label of the repackager's source product"
+     },
+     {
+      "name": "application",
+      "type": "string"
+     },
+     {
+      "name": "sha256",
+      "type": "string"
+     },
+     {
+      "name": "package_ndcs",
+      "type": "array"
+     },
+     {
+      "name": "source_ndc",
+      "type": "string"
+     },
+     {
+      "name": "source_set_id",
+      "type": "string"
+     },
+     {
+      "name": "label_sets",
+      "type": "array"
+     },
+     {
+      "name": "package_note",
+      "type": "string"
+     },
+     {
+      "name": "source_discrepancy_note",
+      "type": "string"
+     }
+    ],
+    "missingValues": [
+     ""
+    ]
+   },
+   "licenses": [
+    {
+     "name": "other-pd",
+     "path": "https://www.usa.gov/government-works",
+     "title": "US government data (FDA, DailyMed, EPA), generally US public domain. Label text written by manufacturers may carry separate rights."
+    }
+   ],
+   "sources": [
+    {
+     "title": "FDA DECRS",
+     "path": "https://www.accessdata.fda.gov/cder/drls_reg.zip"
+    },
+    {
+     "title": "DailyMed SPL XML",
+     "path": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm"
+    }
+   ]
+  },
+  {
+   "name": "companies",
+   "path": "companies.json",
+   "title": "Companies",
+   "description": "Company-level disclosure, certificates and product link counts. Company evidence never certifies a site or product.",
+   "type": "table",
+   "format": "json",
+   "mediatype": "application/json",
+   "encoding": "utf-8",
+   "bytes": 32631,
+   "hash": "sha256:759e39535b4fc490d2349a20941805d2f5ed220e616792f358d9c6cafd541cf6",
+   "layout": "rows",
+   "record_count": 14,
+   "schema": {
+    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "fields": [
+     {
+      "name": "slug",
+      "type": "string"
+     },
+     {
+      "name": "name",
+      "type": "string"
+     },
+     {
+      "name": "hq_country",
+      "type": "string"
+     },
+     {
+      "name": "total_ndcs",
+      "type": "integer"
+     },
+     {
+      "name": "antibiotic_ndcs",
+      "type": "integer"
+     },
+     {
+      "name": "total_factories",
+      "type": "integer"
+     },
+     {
+      "name": "bsi_certified_factories",
+      "type": "integer"
+     },
+     {
+      "name": "hotspot_factories",
+      "type": "integer"
+     },
+     {
+      "name": "epa_flagged_factories",
+      "type": "integer"
+     },
+     {
+      "name": "bsi_company_has_certified_sites",
+      "type": "boolean",
+      "description": "Whether BSI's directory lists a current certificate for the company anywhere"
+     },
+     {
+      "name": "bsi_company_certificate_count",
+      "type": "integer",
+      "description": "Current BSI certificates held by the company worldwide"
+     },
+     {
+      "name": "bsi_company_sites_note",
+      "type": "string"
+     },
+     {
+      "name": "bsi_company_source",
+      "type": "object"
+     },
+     {
+      "name": "who_pqp_products",
+      "type": "integer"
+     },
+     {
+      "name": "amria_member",
+      "type": "boolean"
+     },
+     {
+      "name": "amr_benchmark_disclosure",
+      "type": "string"
+     },
+     {
+      "name": "reporting_channel",
+      "type": "string"
+     },
+     {
+      "name": "public_disclosure_note",
+      "type": "string"
+     },
+     {
+      "name": "amr_benchmark_summary",
+      "type": "string"
+     },
+     {
+      "name": "amr_benchmark_url",
+      "type": "string"
+     },
+     {
+      "name": "antibiotic_factory_links",
+      "type": "integer"
+     },
+     {
+      "name": "bsi_certified_antibiotic_links",
+      "type": "integer"
+     },
+     {
+      "name": "disclosure_gap_pct",
+      "type": "number",
+      "description": "Share of antibiotic product-to-site links without a matching BSI scope"
+     },
+     {
+      "name": "sample_antibiotics",
+      "type": "array"
+     },
+     {
+      "name": "who_source",
+      "type": "object"
+     },
+     {
+      "name": "amria_source",
+      "type": "object"
+     },
+     {
+      "name": "source_name",
+      "type": "string"
+     },
+     {
+      "name": "source_url",
+      "type": "string"
+     },
+     {
+      "name": "retrieved_at",
+      "type": "date"
+     },
+     {
+      "name": "linkage_method",
+      "type": "string"
+     },
+     {
+      "name": "amria_note",
+      "type": "string"
+     }
+    ],
+    "missingValues": [
+     ""
+    ]
+   },
+   "licenses": [
+    {
+     "name": "CC-BY-NC-4.0",
+     "path": "https://creativecommons.org/licenses/by-nc/4.0/",
+     "title": "Creative Commons Attribution-NonCommercial 4.0 (ProPublica Rx Inspector data)"
+    },
+    {
+     "name": "other-pd",
+     "path": "https://www.usa.gov/government-works",
+     "title": "US government data (FDA, DailyMed, EPA), generally US public domain. Label text written by manufacturers may carry separate rights."
+    }
+   ],
+   "sources": [
+    {
+     "title": "ProPublica Rx Inspector",
+     "path": "https://raw.githubusercontent.com/propublica/rx-inspector-data/main/ndc_fei.csv"
+    },
+    {
+     "title": "WHO Prequalification — finished products",
+     "path": "https://extranet.who.int/prequal/medicines/prequalified/finished-pharmaceutical-products/export?page&_format=csv"
+    },
+    {
+     "title": "BSI Antibiotic Manufacturing Standard directory",
+     "path": "https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-results/?standard=Antibiotic+Manufacturing+Standard"
+    },
+    {
+     "title": "Access to Medicine Foundation AMR Benchmark",
+     "path": "https://accesstomedicinefoundation.org/medialibrary/antimicrobial-resistance-benchmark-2026-1773667785.pdf#page=33"
+    },
+    {
+     "title": "AMRIA members",
+     "path": "https://www.amrindustryalliance.org/about/member-directory/"
+    }
+   ]
+  },
+  {
+   "name": "hotspots",
+   "path": "hotspots.json",
+   "title": "Regional studies",
+   "description": "Published measurements for three manufacturing regions. Regional context only, never attributed to a factory.",
+   "type": "table",
+   "format": "json",
+   "mediatype": "application/json",
+   "encoding": "utf-8",
+   "bytes": 6666,
+   "hash": "sha256:5593750469afa6eb1bb21f48b781ec580531927af06a5e4b3ef95cdbae66687c",
+   "layout": "rows",
+   "record_count": 3,
+   "schema": {
+    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "fields": [
+     {
+      "name": "id",
+      "type": "string"
+     },
+     {
+      "name": "name",
+      "type": "string"
+     },
+     {
+      "name": "region",
+      "type": "string"
+     },
+     {
+      "name": "country",
+      "type": "string"
+     },
+     {
+      "name": "lat",
+      "type": "number"
+     },
+     {
+      "name": "lng",
+      "type": "number"
+     },
+     {
+      "name": "factory_count",
+      "type": "integer"
+     },
+     {
+      "name": "ndc_count",
+      "type": "integer"
+     },
+     {
+      "name": "antibiotic_ndc_count",
+      "type": "integer"
+     },
+     {
+      "name": "summary",
+      "type": "string"
+     },
+     {
+      "name": "key_contaminants",
+      "type": "array"
+     },
+     {
+      "name": "studies",
+      "type": "array",
+      "description": "Published regional measurements"
+     },
+     {
+      "name": "source_name",
+      "type": "string"
+     },
+     {
+      "name": "source_url",
+      "type": "string"
+     },
+     {
+      "name": "retrieved_at",
+      "type": "date"
+     },
+     {
+      "name": "linkage_method",
+      "type": "string"
+     }
+    ],
+    "missingValues": [
+     ""
+    ]
+   },
+   "licenses": [
+    {
+     "name": "CC-BY-NC-SA-3.0-IGO",
+     "path": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
+     "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance)"
+    },
+    {
+     "name": "CC-BY-NC-4.0",
+     "path": "https://creativecommons.org/licenses/by-nc/4.0/",
+     "title": "Creative Commons Attribution-NonCommercial 4.0 (ProPublica Rx Inspector data)"
+    }
+   ],
+   "sources": [
+    {
+     "title": "ProPublica Rx Inspector",
+     "path": "https://raw.githubusercontent.com/propublica/rx-inspector-data/main/ndc_fei.csv"
+    },
+    {
+     "title": "FDA NDC Directory",
+     "path": "https://download.open.fda.gov/drug/ndc/drug-ndc-0001-of-0001.json.zip"
+    },
+    {
+     "title": "FDA DECRS",
+     "path": "https://www.accessdata.fda.gov/cder/drls_reg.zip"
+    },
+    {
+     "title": "FDA Orange Book",
+     "path": "https://www.fda.gov/media/76860/download"
+    },
+    {
+     "title": "WHO Prequalification — finished products",
+     "path": "https://extranet.who.int/prequal/medicines/prequalified/finished-pharmaceutical-products/export?page&_format=csv"
+    },
+    {
+     "title": "US EPA ECHO",
+     "path": "https://echodata.epa.gov/echo/echo_rest_services.get_facilities?p_ncs=325411,325412&output=JSON"
+    },
+    {
+     "title": "DailyMed SPL XML",
+     "path": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm"
+    },
+    {
+     "title": "AMR Industry Alliance Table 1",
+     "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf"
+    },
+    {
+     "title": "WHO 2024 Annex 1 Table A1.1",
+     "path": "https://www.who.int/publications/i/item/9789240097254"
+    },
+    {
+     "title": "BSI Antibiotic Manufacturing Standard directory",
+     "path": "https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-results/?standard=Antibiotic+Manufacturing+Standard"
+    },
+    {
+     "title": "Access to Medicine Foundation AMR Benchmark",
+     "path": "https://accesstomedicinefoundation.org/medialibrary/antimicrobial-resistance-benchmark-2026-1773667785.pdf#page=33"
+    },
+    {
+     "title": "AMRIA members",
+     "path": "https://www.amrindustryalliance.org/about/member-directory/"
+    },
+    {
+     "title": "ClinCalc DrugStats",
+     "path": "https://clincalc.com/DrugStats/Top300Drugs.aspx"
+    },
+    {
+     "title": "Patancheru–Bollaram Industrial Corridor",
+     "path": "https://www.pfigueiredo.org/medicamentos.pdf#page=2"
+    },
+    {
+     "title": "Baddi–Barotiwala–Nalagarh",
+     "path": "https://www.sciencedirect.com/science/article/pii/S0269749124003828"
+    },
+    {
+     "title": "Pearl River Delta",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10143516"
+    }
+   ]
+  },
+  {
+   "name": "pnec-table",
+   "path": "pnec_table.json",
+   "title": "Discharge targets",
+   "description": "Predicted no-effect concentrations (PNECs) in ng/L from WHO 2024 Annex 1 and AMR Industry Alliance Table 1.",
+   "type": "table",
+   "format": "json",
+   "mediatype": "application/json",
+   "encoding": "utf-8",
+   "bytes": 86766,
+   "hash": "sha256:ca81befacdaeaf3cf8db361bc2618487c2959e624f2ece227a8727643464a29d",
+   "layout": "rows",
+   "record_count": 134,
+   "schema": {
+    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "fields": [
+     {
+      "name": "generic_name",
+      "type": "string"
+     },
+     {
+      "name": "pnec_env_ng_l",
+      "type": "integer"
+     },
+     {
+      "name": "pnec_mic_ng_l",
+      "type": "integer"
+     },
+     {
+      "name": "lowest_pnec_ng_l",
+      "type": "integer"
+     },
+     {
+      "name": "class",
+      "type": "string"
+     },
+     {
+      "name": "mic_default",
+      "type": "boolean"
+     },
+     {
+      "name": "amria_pnec_env_ng_l",
+      "type": "integer"
+     },
+     {
+      "name": "amria_pnec_mic_ng_l",
+      "type": "integer"
+     },
+     {
+      "name": "who_pnec_res_ng_l",
+      "type": "integer",
+      "description": "WHO 2024 target for resistance selection, ng/L"
+     },
+     {
+      "name": "who_pnec_eco_ng_l",
+      "type": "integer",
+      "description": "WHO 2024 target for ecological effects, ng/L"
+     },
+     {
+      "name": "who_lowest_ng_l",
+      "type": "integer"
+     },
+     {
+      "name": "who_governing_endpoint",
+      "type": "string"
+     },
+     {
+      "name": "who_source_url",
+      "type": "string"
+     },
+     {
+      "name": "frameworks_diverge",
+      "type": "boolean"
+     },
+     {
+      "name": "divergence_note",
+      "type": "string"
+     },
+     {
+      "name": "source_name",
+      "type": "string"
+     },
+     {
+      "name": "source_url",
+      "type": "string"
+     },
+     {
+      "name": "retrieved_at",
+      "type": "date"
+     },
+     {
+      "name": "linkage_method",
+      "type": "string"
+     }
+    ],
+    "missingValues": [
+     ""
+    ]
+   },
+   "licenses": [
+    {
+     "name": "CC-BY-NC-SA-3.0-IGO",
+     "path": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
+     "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance)"
+    }
+   ],
+   "sources": [
+    {
+     "title": "AMR Industry Alliance Table 1",
+     "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf"
+    },
+    {
+     "title": "WHO 2024 Annex 1 Table A1.1",
+     "path": "https://www.who.int/publications/i/item/9789240097254"
+    }
+   ]
+  },
+  {
+   "name": "sample-formulary",
+   "path": "sample_formulary.csv",
+   "title": "Sample formulary",
+   "description": "Real product codes with illustrative annual volumes.",
+   "type": "table",
+   "format": "csv",
+   "mediatype": "text/csv",
+   "encoding": "utf-8",
+   "bytes": 1112,
+   "hash": "sha256:71d75c31fe1a90c62bf82d04f338ca5554014a53165560b6d4a2a9f8cfaafc10",
+   "layout": "rows",
+   "record_count": 25,
+   "schema": {
+    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "fields": [
+     {
+      "name": "ndc",
+      "type": "string",
+      "description": "FDA product NDC (labeler and product segments)"
+     },
+     {
+      "name": "drug_name",
+      "type": "string"
+     },
+     {
+      "name": "annual_units",
+      "type": "integer",
+      "description": "Illustrative volume, not a real purchase quantity"
+     }
+    ],
+    "missingValues": [
+     ""
+    ]
+   },
+   "licenses": [
+    {
+     "name": "other-pd",
+     "path": "https://www.usa.gov/government-works",
+     "title": "US government data (FDA, DailyMed, EPA), generally US public domain. Label text written by manufacturers may carry separate rights."
+    },
+    {
+     "name": "CC-BY-NC-4.0",
+     "path": "https://creativecommons.org/licenses/by-nc/4.0/",
+     "title": "Creative Commons Attribution-NonCommercial 4.0 (ProPublica Rx Inspector data)"
+    }
+   ],
+   "sources": [
+    {
+     "title": "ProPublica Rx Inspector",
+     "path": "https://raw.githubusercontent.com/propublica/rx-inspector-data/main/ndc_fei.csv"
+    },
+    {
+     "title": "FDA NDC Directory",
+     "path": "https://download.open.fda.gov/drug/ndc/drug-ndc-0001-of-0001.json.zip"
+    }
+   ]
+  }
+ ]
+}

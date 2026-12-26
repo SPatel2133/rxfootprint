@@ -17,3 +17,8 @@ it("sends a restrictive CSP that still lets prerendered Next.js pages run", asyn
     "frame-ancestors": "'none'",
   });
 });
+
+it("turns off the camera, microphone and location for every page", async () => {
+  const { headers } = (await config.headers!()).find((r) => r.source === "/:path*")!;
+  expect(headers).toContainEqual({ key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" });
+});

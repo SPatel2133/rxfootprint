@@ -1,16 +1,18 @@
 import { ArrowUpRight, RotateCw } from "lucide-react";
+import { useBuildMode } from "@/lib/data";
 import { number, percent, safeUrl } from "@/lib/format";
-import { LEVEL_INFO, TIER_INFO } from "@/lib/tiers";
+import { LEVEL_INFO, TIER_INFO, tierInfo } from "@/lib/tiers";
 import { ROW_TIERS, rowTierLabel, type RowTier } from "@/lib/formulary";
 import type { AttributionLevel, Tier } from "@/lib/types";
 
 const BADGE = "inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[13px] leading-5 font-medium";
 
 export function TierBadge({ tier }: { tier: RowTier }) {
+  const mode = useBuildMode();
   if (tier === "varies") {
     return <span className={`${BADGE} border-dashed border-line-strong bg-surface text-ink-2`}>{rowTierLabel(tier)}</span>;
   }
-  const t = TIER_INFO[tier];
+  const t = tierInfo(tier, mode);
   return (
     <span className={`${BADGE} ${t.badge}`}>
       <span className={`size-1.5 shrink-0 rounded-full ${t.dot}`} aria-hidden="true" />
@@ -49,7 +51,7 @@ export function Source({ href, children }: { href: string | null | undefined; ch
   );
 }
 
-export function Fact({ term, children }: { term: string; children: React.ReactNode }) {
+export function Fact({ term, children }: { term: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[110px_1fr] gap-3 py-1.5 text-sm">
       <dt className="text-ink-2">{term}</dt>
@@ -65,6 +67,7 @@ const fillOf = (t: RowTier) =>
 
 /** Share of each tier as one stacked bar, with a legend that carries the numbers. */
 export function TierBar({ counts, label }: { counts: Partial<Record<RowTier, number>>; label: string }) {
+  const mode = useBuildMode();
   const parts = ROW_TIERS.map((t) => ({ t, n: counts[t] ?? 0 })).filter((p) => p.n > 0);
   const total = parts.reduce((s, p) => s + p.n, 0);
   if (total === 0) return null;
@@ -80,7 +83,7 @@ export function TierBar({ counts, label }: { counts: Partial<Record<RowTier, num
         {parts.map(({ t, n }) => (
           <li key={t} className="flex items-center gap-1.5">
             <span className={`size-2.5 shrink-0 rounded-sm ${fillOf(t)}`} aria-hidden="true" />
-            {t === "varies" ? rowTierLabel(t) : TIER_INFO[t].short}
+            {t === "varies" ? rowTierLabel(t) : tierInfo(t, mode).short}
             <span className="font-medium text-ink">{number(n)}</span>
             <span>({percent(n, total)})</span>
           </li>

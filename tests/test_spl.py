@@ -126,6 +126,78 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(sum("MANUFACTURE" in d["operations"] for d in label["declarations"]), 1)
         self.assertEqual(spl.status(self.records["0781-2613"]), "no_operations")
 
+    def test_complete_operation_list(self):
+        # https://www.fda.gov/industry/structured-product-labeling-resources/business-operation
+        self.assertEqual(len(spl.OPERATIONS), 32)
+        self.assertEqual(len(set(spl.OPERATIONS.values())), 32)
+        for code, name in {
+            "C84732": "LABEL",
+            "C84382": "STERILIZE",
+            "C84386": "PARTICLE SIZE REDUCTION",
+            "C70827": "SALVAGE",
+            "C91403": "POSITRON EMISSION TOMOGRAPHY DRUG PRODUCTION",
+            "C112113": "HUMAN DRUG COMPOUNDING OUTSOURCING FACILITY",
+            "C73608": "DISTRIBUTES DRUG PRODUCTS UNDER OWN PRIVATE LABEL",
+        }.items():
+            self.assertEqual(spl.OPERATIONS[code], name)
+        # A business operation qualifier, not an operation.
+        self.assertNotIn("C106643", spl.OPERATIONS)
+        raw = (FIXTURES / "68180-405-v15.xml").read_bytes()
+        for code in ("C84732", "C84382", "C84386"):
+            ((_, label),) = labels_from_xml(raw.replace(b"C43360", code.encode()), self.index)
+            (site,) = label["declarations"]
+            self.assertIn(spl.OPERATIONS[code], site["operations"])
+            self.assertEqual(spl.operations([site]) & spl.FDF, set())
+            self.assertIn(code, site["operation_codes"])
+
+    def test_unknown_operation_codes_are_recorded(self):
+        raw = (FIXTURES / "68180-405-v15.xml").read_bytes()
+        info = dict(spl.header(raw), retrieved_at="2026-12-25")
+        for changed, key in [
+            (raw.replace(b"C43360", b"C999999"), ("C999999", spl.OPERATION_SYSTEM)),
+            (raw.replace(b"C43360", b"C106643"), ("C106643", spl.OPERATION_SYSTEM)),
+        ]:
+            unknown = defaultdict(set)
+            ((_, label),) = spl.parse_label(changed, self.index, info, unknown)
+            self.assertEqual({(code, system) for code, _, system in unknown}, {key})
+            self.assertEqual(set.union(*unknown.values()), {info["set_id"]})
+            self.assertNotIn(key[0], spl.operations(label["declarations"]))
+        unknown = defaultdict(set)
+        list(spl.parse_label(raw, self.index, info, unknown))
+        self.assertFalse(unknown)
+
+    def test_labeling_supports_but_never_proves_repacking(self):
+        def label(*codes):
+            return {"declarations": [{"operation_codes": list(codes)}]}
+
+        for codes, expected in [
+            (("C73606",), True),
+            (("C73606", "C84732"), True),
+            (("C73607", "C73606", "C84732"), True),
+            (("C84732",), False),
+            (("C73606", "C84382"), False),
+            (("C73606", "C43360"), False),
+            ((), False),
+        ]:
+            self.assertEqual(spl.repack_only(label(*codes)), expected, codes)
+
+    def test_refresh_fetches_missing_labels_first(self):
+        raw = (FIXTURES / "55150-208-v10.xml").read_bytes()
+        sid = spl.header(raw)["set_id"]
+        other = "00000000-0000-0000-0000-000000000001"
+        missing = "ffffffff-ffff-ffff-ffff-ffffffffffff"
+        with TemporaryDirectory() as folder, patch.object(src, "CACHE", Path(folder)):
+            cache = Path(folder) / "spl"
+            cache.mkdir()
+            info = dict(spl.header(raw), retrieved_at="2026-12-25")
+            for name in (sid, other):
+                (cache / (name + ".xml")).write_bytes(raw)
+            manifest = {sid: info, other: dict(info, retrieved_at="2026-01-01")}
+            (cache / "manifest.json").write_text(json.dumps(manifest))
+            with patch.object(src, "fetch_batch") as fetch:
+                spl.acquire([sid, other, missing], refresh=True)
+                self.assertEqual(list(fetch.call_args.args[0]), [missing, other, sid])
+
     def test_package_specific_sets(self):
         record = self.records["0409-7333"]
         self.assertEqual(len(set(record["set_ids"])), 2)
@@ -208,6 +280,9 @@ class LabelTests(unittest.TestCase):
         self.assertLessEqual(coverage["set_ids_matched"], coverage["set_ids_fetched"])
         self.assertLessEqual(coverage["set_ids_fetched"], coverage["set_ids_requested"])
         self.assertIn("CC BY-NC 4.0", meta["data_licensing"]["propublica"])
+        self.assertGreater(coverage["antibiotic_set_id_coverage_pct"], 95)
+        self.assertIsInstance(coverage["unknown_operation_codes"], list)
+        self.assertTrue({"LABEL", "STERILIZE", "PARTICLE SIZE REDUCTION"} <= coverage["operation_code_labels"].keys())
         for d in drugs:
             detail = labels.get(d["ndc"])
             self.assertEqual(d["spl_status"], spl.status(detail))

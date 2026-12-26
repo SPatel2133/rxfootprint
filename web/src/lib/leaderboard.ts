@@ -1,5 +1,5 @@
 import type { Company, ReportingChannel } from "./types";
-import { number } from "./format";
+import { number, plural } from "./format";
 
 export type SortKey = "total_ndcs" | "antibiotic_ndcs" | "bsi_certified_factories" | "hotspot_factories" | "disclosure_gap_pct";
 
@@ -32,6 +32,44 @@ export const CHANNEL_INFO: Record<ReportingChannel, { label: string; meaning: st
 };
 
 export const channelOf = (c: Company) => (c.reporting_channel ? CHANNEL_INFO[c.reporting_channel] : undefined);
+
+/**
+ * BSI certificates the company holds anywhere. Null when the build does not say.
+ * They describe the company, so they never count toward a site or product.
+ */
+export function companyCertificates(c: Company | null | undefined): { count: number | null; note: string | null } | null {
+  const n = c?.bsi_company_certificate_count;
+  const count = typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : null;
+  const note = typeof c?.bsi_company_sites_note === "string" ? c.bsi_company_sites_note.trim() || null : null;
+  const holds = c?.bsi_company_has_certified_sites ?? (count === null ? null : count > 0);
+  if (holds === null) return null;
+  return holds ? { count: count || null, note } : { count: 0, note };
+}
+
+export const holdsCertificatesAnywhere = (c: Company | null | undefined): boolean => {
+  const held = companyCertificates(c);
+  return held !== null && held.count !== 0;
+};
+
+/** For beside the count of US-linked sites. */
+export function worldwideLabel(c: Company): string | null {
+  const held = companyCertificates(c);
+  if (!held) return null;
+  return held.count === null ? "Certificates held worldwide" : held.count === 0 ? "None found worldwide" : `${plural(held.count, "certificate")} worldwide`;
+}
+
+/** The headline of the company list. It never turns "not in our set" into "not certified". */
+export function bsiHeadline(companies: Company[]): { lead: string; rest: string } {
+  const linked = companies.filter((c) => c.bsi_certified_factories > 0);
+  const elsewhere = companies.filter((c) => c.bsi_certified_factories === 0 && holdsCertificatesAnywhere(c));
+  const verb = (n: number, one: string, many: string) => (n === 1 ? one : many);
+  return {
+    lead: `${linked.length} of ${plural(companies.length, "company", "companies")} ${verb(linked.length, "has", "have")} a US-linked site in our reviewed BSI set.`,
+    rest: elsewhere.length > 0
+      ? `${elsewhere.length} more ${verb(elsewhere.length, "holds", "hold")} BSI certificates, but at no site we link to ${verb(elsewhere.length, "it", "them")}: ${elsewhere.map((c) => c.name).join(", ")}.`
+      : "Our set is not a complete list, so a company outside it may still hold certificates.",
+  };
+}
 
 export const formatGap = (pct: number | null): string => (pct === null ? "N/A" : `${pct}%`);
 

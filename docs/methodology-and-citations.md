@@ -6,7 +6,7 @@ RxFootprint follows one chain of evidence for each US drug product code:
 
 It reports what each record establishes and what it leaves open. It holds no antibiotic discharge measurements for any factory, and it does not score pollution.
 
-**Data snapshot:** sources retrieved 25 December 2026. [`meta.json`](../web/public/data/meta.json) is the authority on counts, and holds SHA-256 values for the bulk downloads. If a number here disagrees with it, trust `meta.json`. Build rules are in the [pipeline README](../pipeline/README.md).
+**Data snapshot:** sources retrieved 25 and 26 December 2026. [`meta.json`](../web/public/data/meta.json) is the authority on counts, and holds SHA-256 values for the bulk downloads. If a number here disagrees with it, trust `meta.json`. Build rules are in the [pipeline README](../pipeline/README.md).
 
 ## Contents
 
@@ -66,7 +66,7 @@ An SPL *document* ID does not work there. Operations are read by FDA's exact cod
 | `C73606` | Repack | Not manufacture |
 | `C73607` | Relabel | Not manufacture |
 
-Packing (`C84731`), labeling (`C84732`) and analysis (`C25391`) also appear on labels. They do not identify a maker.
+Packing (`C84731`), labeling (`C84732`), sterilizing (`C84382`), particle size reduction (`C84386`) and analysis (`C25391`) also appear on labels. They do not identify a maker.
 
 **Matching rule.** An operation counts only for the establishment and product code it is attached to in the XML. One label can cover several products, so joining every site to every product would invent evidence.
 
@@ -109,24 +109,24 @@ We compare the two products before using the source's declarations:
 
 The dosage forms differ, so the link is marked as a form discrepancy. The supplier has to explain it.
 
-**Coverage is partial.** We read 1,054 label sets, covering 1,371 NDCs. That includes **1,338 of the 3,018 indexed antibiotics (44.3%)**. The other **1,680 have not been checked**. Among the 1,338 that have:
+**Coverage is nearly complete for antibiotics.** We read 2,420 label sets, covering 3,040 NDCs. That includes **3,002 of the 3,018 indexed antibiotics (99.5%)**. The other **16 have not been checked**. Among the 3,002 that have:
 
 | `spl_status` | Antibiotic NDCs | Meaning |
 |---|---:|---|
-| `direct_declared` | 542 | The label declares operations for this product |
-| `source_linked` | 194 | A repackager's label leads to a source label that declares them |
-| `repack_only` | 310 | Only repacking or relabeling is declared, and no usable source declaration was found |
-| `no_operations` | 292 | We read the label. It declares nothing |
+| `direct_declared` | 1,177 | The label declares operations for this product |
+| `source_linked` | 926 | A repackager's label leads to a source label that declares them |
+| `repack_only` | 386 | Only repacking or relabeling is declared, and no usable source declaration was found |
+| `no_operations` | 513 | We read the label. It declares nothing |
 
 `not_fetched` means we have not looked. It does not mean the label is silent. Totals are under `spl_coverage` in `meta.json`.
 
-**The labels we read are not a random sample.** Each build has a four-minute download budget. Labels linked to a certified site, an EPA flag, a historical API link or many sites are fetched first. Do not project these percentages onto the labels we have not read. Running the build again resumes where it stopped.
+**A build can read fewer labels.** Each run has a four-minute download budget, and labels linked to a certified site, an EPA flag, a historical API link or many sites are fetched first. Running the build again resumes where it stopped.
 
-**Labels also added four links.** For 67184-1005, -1006, -1007 and -1008, the label declares finished-dose manufacture at Qilu Antibiotics, a site missing from ProPublica's links for those products. In the main dataset, a label adds a site only where a reviewed certificate matches the product. These links carry `source_id: dailymed_spl`.
+**Labels also added 46 links.** For example, the label of 67184-1007 declares finished-dose manufacture at Qilu Antibiotics, a site missing from ProPublica's links for that product. In the main dataset, a label adds a site only where a reviewed certificate matches the product. These links carry `source_id: dailymed_spl`.
 
 ### The historical ProPublica role field
 
-ProPublica's `api_mfr` is positive on **1,065 links covering 891 NDCs**, including **33** of the 3,018 indexed antibiotic NDCs. It is kept as a second, dated source of ingredient-maker evidence. If neither the label nor `api_mfr` names an API site, the API site is unresolved.
+`api_mfr` is positive on **1,075 links covering 896 NDCs**, including **38** of the 3,018 indexed antibiotic NDCs. It is kept as a second, dated source of ingredient-maker evidence. If neither the label nor `api_mfr` names an API site, the API site is unresolved.
 
 ### Conflicting evidence stays visible
 
@@ -196,7 +196,17 @@ The certificate stays visible as context about the site. The rule: an API-stage 
 | [KM 797870](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM+797870&productid=138798), Kundl | Sterile products, including sterile amoxicillin *sodium* | Oral amoxicillin capsules, tablets or suspensions |
 | [KM 844306](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM%20844306&productid=165322), Qilu Antibiotics, Jinan | Ceftriaxone sodium for injection | 0409-7333, where Qilu Antibiotics is declared only as the API maker. It does credit 67184-1007, whose label declares finished-dose manufacture there |
 
-### Certificates matched so far
+### BSI's directory and our reviewed set
+
+BSI's public directory lists 157 certificates under the AMRIA standard. We hold **56 of them, at 15 sites linked to a US product**. That is the *reviewed BSI set*. Another 13 are near misses: the certificate and the FDA registration look alike but differ in address or scope, so they are not matched. The remaining 88 are at sites we link to no US product.
+
+The app therefore says **"not in our reviewed BSI set,"** and never "not certified."
+
+**Company counts are separate.** `companies.json` carries `bsi_company_certificate_count`, the certificates BSI lists for a company or its subsidiaries anywhere in the world. The leaderboard shows it beside the count of US-linked sites. GSK, for example, has 43 certificates worldwide and none at a site we link to it. A company count never credits a site or a product, and never lowers the gap percentage.
+
+### Certificates reviewed for version 4
+
+The eleven below were checked one by one on BSI's certificate pages. Version 5 added 45 more. They are in `factories.json`, under `bsi_amr.certificates`, with the same fields.
 
 | Certificate | Site | Named scope | AMRIA edition | In force | Product credit |
 |---|---|---|---|---|---|
@@ -214,7 +224,7 @@ The certificate stays visible as context about the site. The rule: an API-stage 
 
 Dates are from BSI's certificate pages on 25 December 2026.
 
-**56 product links earn the top tier: 32 at Qilu Antibiotics and 24 at Sandoz.** That is eleven certificates at four sites, of which five credit any indexed product. Neither Mylan certificate credits one. A link means the certificate's product, stage and site match the record. It does not mean the site made a given vial.
+**In version 5, 70 product links earn the top tier: 34 at Qilu Antibiotics, 24 at Sandoz and 12 at ACS Dobfar.** Most of the 56 certificates credit no indexed product. Neither Mylan certificate in the table does. A link means the certificate's product, stage and site match the record. It does not mean the site made a given vial.
 
 ### When a certificate runs out
 
@@ -228,7 +238,7 @@ Each certificate carries a `lifecycle_status` and `days_until_expiry`:
 
 The browser checks the date again on the day you look, so a warning does not wait for a new build. It appears in the drug view, the audit, the P&T brief and the supplier letter, which asks whether the certificate was renewed.
 
-- **KM 788566 and KM 814095 both expire on 9 January 2027.** They are `expiring_soon` in this build, with 15 days left.
+- **KM 788566 and KM 814095 both expire on 9 January 2027.** They are `expiring_soon` in this build, with about two weeks left.
 - The warning belongs to the *site*. All 11 indexed products linked to Waluj are atorvastatin or metoprolol, which neither certificate covers, so no product's tier depends on these two.
 - **A tier changes only when the data is rebuilt.** If a crediting certificate lapses between builds, the page shows the warning beside the old tier. The first crediting certificate to expire is KM 810318, on 26 March 2028.
 - `expired` means we have no newer date on file. It does not mean the certificate was withdrawn.
@@ -236,7 +246,7 @@ The browser checks the date again on the day you look, so a warning does not wai
 - **KM 797867.** The directory does not state dosage form or strength. RxFootprint classifies the combination as finished dose. That is our classification. It does not show that Kundl made the API. One product, 0781-1943, lost the credit it had in version 2: its extended-release tablet also contains amoxicillin *sodium*, a salt the certificate does not name.
 - **KM 828850.** One FDA registration covers both Graz and Werndorf. BSI lists only Hafnerstrasse 36, Graz. The FEI cannot separate them, so no product is credited. The finished-dose stage is also provisional.
 
-**This is not a full list of certified sites.** The 2026 Benchmark says Fresenius Kabi has earned four BSI certifications. We matched one. BSI's directory holds more certificates at sites in our data than the eleven above. Each needs its own check of address, stage, salt and form, so new ones are added by hand and never automatically. The Benchmark also reports a certificate for bedaquiline at Johnson & Johnson's Geel site, which we do not hold.
+**The reviewed set is not a full list of certified sites.** Each certificate needs its own check of address, stage, salt and form, so a site is added by hand and never automatically. A certificate held under an unrelated company name would also be missed. The Benchmark reports a certificate for bedaquiline at Johnson & Johnson's Geel site, which we do not hold.
 
 ## 3. Two PNEC frameworks
 
@@ -319,7 +329,7 @@ A supplier gets a letter whenever its evidence has a gap, not only when nothing 
 
 | Opening | Used when |
 |---|---|
-| No public record | No certificate or company reporting was found |
+| No public record | The site is not in our reviewed BSI set, and no company reporting was found. If BSI lists certificates for the company elsewhere, the letter says so |
 | Company-level only | The company reports in general, but not for this product or site |
 | Certificate scope | A linked site holds a certificate. The letter names what it covers and what it leaves out |
 | EPA record | A linked US site has an EPA compliance flag |
@@ -366,7 +376,7 @@ An option is listed only if all of these hold:
 - every linked site ranks above the original product's best site
 - no linked site has an EPA flag or hotspot location
 
-**1,099** of 3,782 indexed products have at least one, down from 1,198 in version 2. Most of the drop comes from the certificate re-audit, which removed credit that some options relied on. "More documented" means more public evidence. It does not mean lower emissions and is not a recommendation to switch.
+**1,089** of 3,782 indexed products have at least one. "More documented" means more public evidence. It does not mean lower emissions and is not a recommendation to switch.
 
 **Salts and esters are not merged.** Erythromycin base and erythromycin ethylsuccinate stay separate, and so do amoxicillin and amoxicillin/clavulanate. FDA's [Orange Book preface](https://www.fda.gov/drugs/development-approval-process-drugs/orange-book-preface) treats different salts and esters of one drug as different active ingredients. Approximate spelling matches are never used to call two products equivalent.
 
@@ -376,7 +386,7 @@ Several labels can lead back to one factory. For each list of options we count t
 
 *Example.* Cefdinir 0781-2176 (Sandoz) and 63187-989 (Proficient Rx) are two labels. Both cite ANDA065330, and both link to one establishment, FEI 3002806523.
 
-This is common: for 519 of the 1,099 products with an option, every option links to a single establishment.
+This is common: for 504 of the 1,089 products with an option, every option links to a single establishment.
 
 This is a description, not a supply-independence score. Two sites could still share an ingredient supplier or an owner, and a link does not always mean manufacture. Confirm capacity with the supplier before counting two labels as two sources.
 
@@ -443,7 +453,7 @@ All reported compliance is assessed in receiving waters, after possible dilution
 
 ### Study regions
 
-Eighteen factories have a registered address in one of two regions with published measurements. **None of these findings can be attributed to a particular factory.** They are maximum or single reported values from the years shown, not current conditions.
+Twenty-five factories have a registered address in one of three regions with published measurements: 10 around Patancheru–Bollaram, 8 around Baddi and 7 in the Pearl River Delta. **None of these findings can be attributed to a particular factory.** They are maximum or single reported values from the years shown, not current conditions.
 
 | Study | Sampled | Water | Highest value cited |
 |---|---|---|---|
@@ -452,6 +462,28 @@ Eighteen factories have a registered address in one of two regions with publishe
 | Lübbert et al. 2017 | 2016 | Sewers, Patancheru–Bollaram industrial area | Moxifloxacin 694.1 µg/L |
 | Sirsa River study 2024 | July 2021 | River water, Himachal Pradesh | Ciprofloxacin 203 µg/L |
 | Panwar et al. 2025 | 2023 | None. Interviews and sales records | Not applicable |
+| Liu et al. 2023 | 2022 | Treated effluent from 15 unnamed plants, Pearl River Delta | Ciprofloxacin 4,782 ng/L |
+
+### Wider context on the methods page
+
+`/hotspots` also cites work that describes no single region or factory:
+
+- **Wilkinson et al. 2022** sampled 1,052 sites on 258 rivers in 104 countries, once each. At 25.7% of sites at least one drug was above a level considered safe for aquatic life or of concern for resistance. It covers every source of drugs, not only factories.
+- **Lambert et al. 2026** argue that numeric limits are poorly suited to controlling resistance. We show PNECs because WHO, industry and buyers use them. A result below one does not prove there is no risk.
+- **Siddique et al. 2026** is the review behind the pathway diagram. We read its abstract, not the full text. The drawing, and its notes on what this site holds, are ours.
+
+### Policy timeline
+
+Checked on 25 December 2026. Two entries are easy to overstate. The NHS requirement covers its antimicrobial *subscription* tender, not all antibiotics. India's November 2026 draft rule concerns product quality and licensing, and sets no wastewater limit.
+
+| Date | Milestone | Source |
+|---|---|---|
+| March 2024 | Denmark, Iceland and Norway award points for AMRIA certification in a joint tender. Agreements from 1 April 2025 | [Amgros](https://amgros.dk/about-amgros/news/international-standard-against-resistance-to-antibiotics-included-in-nordic-tendering-procedures/) |
+| 12 August 2024 | NHS subscription tender requires the BSI Kitemark | [AMRIA](https://www.amrindustryalliance.org/mediaroom/nhs-requires-compliance-with-bsi-kitemark-to-promote-responsible-antibiotic-manufacturing/) |
+| 6 November 2026 | India drafts G.S.R. 983(E), which would bring antimicrobials under central approval | [Hindustan Times](https://www.hindustantimes.com/india-news/antimicrobial-makers-may-need-centre-s-nod-before-seeking-licences-101795115953664.html) |
+| 23 December 2026 | Directive (EU) 2026/2649 enters into force. Member states apply it from 24 December 2028 (Article 222) | [EUR-Lex](https://eur-lex.europa.eu/eli/dir/2026/2649/oj/eng) |
+| 1 April 2028 | Next joint Nordic purchasing period is due to start | [Notice](https://app.mercell.com/tender/-534408613/Joint-Nordic-Procurement-2028) |
+| By 24 June 2029 | EMA sets up a programme of environmental risk assessments for medicines authorised before 30 October 2005 (Article 24) | [EUR-Lex](https://eur-lex.europa.eu/eli/dir/2026/2649/oj/eng) |
 
 ## 8. Sources left out on purpose
 
@@ -493,18 +525,19 @@ The published dataset mixes sources with different terms:
 | | Main dataset | `--fda-only` |
 |---|---:|---:|
 | Searchable products | 3,782 | 847, all antibiotics |
-| Product–factory links | 47,709 | 1,229 |
+| Product–factory links | 47,751 | 1,229 |
 | Rows from ProPublica | 47,705 | 0 |
-| Sites | 962 | 138 |
-| Products with a certified link | 56 | 0 |
+| Sites | 967 | 138 |
+| Products with a certified link | 70 | 0 |
 | PNEC targets, company reporting, study regions | Yes | None |
-| Products with a more-documented option | 1,099 | 0 |
+| Products with a more-documented option | 1,089 | 0 |
 
-This removes the noncommercial sources. **It is not legal clearance.** Text inside public label records may carry separate rights, so take your own advice before selling anything built on it. Three more limits:
+This removes the noncommercial sources. **It is not legal clearance.** Text inside public label records may carry separate rights, so take your own advice before selling anything built on it. Two more limits:
 
 - **The count depends on the label cache.** The run above had 887 of 2,910 label sets, all fetched earlier by the main build, which uses ProPublica links to decide what to fetch first. No ProPublica row is in the output, but the choice of labels was shaped by it. For a fully independent run, start with an empty `pipeline/.cache/spl/`. The count will differ.
 - **It covers only products whose label names a site** that resolves to one FDA establishment.
-- **Do not send supplier letters generated from this dataset.** The web app does not yet recognize this mode. It would say that no certificate was found and that no WHO or AMRIA target exists, when neither source was loaded.
+
+**The web app never reports a missing source as an empty search.** It reads `build_mode` from `meta.json`. In this mode a banner names the missing sources on every page. Certification, company reporting, discharge targets, study regions and options read "not checked" in the lookup, audit, CSV, P&T brief and letters. If `meta.json` cannot be read, the audit offers no report, brief or letter.
 
 To report an error, include the NDC or FEI, the exact words, and a link to a better source.
 
@@ -560,3 +593,7 @@ All were retrieved or reviewed on **25 December 2026**. "Edition" is the source'
 3. Lübbert C, et al. Environmental pollution with antimicrobial agents from bulk drug manufacturing industries in Hyderabad, South India, is associated with dissemination of extended-spectrum beta-lactamase and carbapenemase-producing pathogens. *Infection*. 2017;45(4):479–91. [PubMed 28444620](https://pubmed.ncbi.nlm.nih.gov/28444620/)
 4. Ecological and human health risk assessment of pharmaceutical compounds in the Sirsa River of Indian Himalayas. 2024. [doi:10.1016/j.envpol.2024.123668](https://doi.org/10.1016/j.envpol.2024.123668), [PubMed 38442820](https://pubmed.ncbi.nlm.nih.gov/38442820/)
 5. Panwar A, et al. Mapping antibiotic pollution and tracking drivers of environmental AMR in a North Indian pharmaceutical hub. *Frontiers in Microbiology*. 2025;16. [doi:10.3389/fmicb.2025.1658029](https://www.frontiersin.org/journals/microbiology/articles/10.3389/fmicb.2025.1658029/full)
+6. Liu et al. Spatial distribution and risk assessment of antibiotics in 15 pharmaceutical plants in the Pearl River Delta. *Toxics*. 2023. [PMC10143516](https://pmc.ncbi.nlm.nih.gov/articles/PMC10143516)
+7. Wilkinson JL, et al. Pharmaceutical pollution of the world's rivers. *PNAS*. 2022;119(8):e2113947119. [PMC8872717](https://pmc.ncbi.nlm.nih.gov/articles/PMC8872717/)
+8. Lambert H, Panwar A, Taneja N, Wellington E. Waste-ing antibiotics: antimicrobial resistance, environmental pollution and unsettled science in the governance of pharmaceutical manufacturing. *Social Science & Medicine*. 2026;400:119292. [doi:10.1016/j.socscimed.2026.119292](https://doi.org/10.1016/j.socscimed.2026.119292)
+9. Siddique KR, Bose D, Bhattacharya R, Rodriguez RV, Maity S. Pharmaceutical pollution in India: industrial clustering, environmental hotspots, antimicrobial resistance, and regulatory gaps. *Current Environmental Health Reports*. 2026;13(1):46. [doi:10.1007/s40572-026-00565-3](https://doi.org/10.1007/s40572-026-00565-3)

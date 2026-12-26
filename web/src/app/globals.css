@@ -59,6 +59,8 @@
   .field {
     @apply min-h-10 w-full rounded-md border border-line bg-surface px-3 text-base sm:text-sm hover:border-line-strong;
   }
+  /* A label that leads to the glossary. Dotted, so it does not compete with source links. */
+  .term { @apply underline decoration-zinc-400 decoration-dotted underline-offset-[3px] hover:decoration-ink hover:decoration-solid; }
   .link { @apply underline decoration-zinc-400 underline-offset-[3px] hover:decoration-ink; }
 }
 

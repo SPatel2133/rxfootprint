@@ -1,3 +1,4 @@
+import { isFdaOnly, type Mode } from "./buildMode";
 import { plural } from "./format";
 import { isDocumented, tierRank } from "./tiers";
 import type { Drug, Tier } from "./types";
@@ -159,13 +160,17 @@ export function supplyStatus(drug: Drug, index: EquivalenceIndex): SupplyStatus 
   return others ? "no_documented_option" : "only_product";
 }
 
+export const OPTIONS_NOT_COMPARED =
+  "This FDA-only build does not load the certification and company reporting used to compare documentation, so it cannot say whether a more-documented option exists.";
+
 export const CERTIFIED_SITE = "Certified site linked";
 
 export const PRESERVE_SUPPLY = "Preserve supply — escalate evidence at contract renewal";
 
 /** Null when an option exists. Otherwise why there is none, without implying the drug should be dropped. */
-export function supplyReason(drug: Drug, status: SupplyStatus): string | null {
+export function supplyReason(drug: Drug, status: SupplyStatus, mode?: Mode): string | null {
   if (status === "has_option") return null;
+  if (status === "no_documented_option" && isFdaOnly(mode)) return OPTIONS_NOT_COMPARED;
   if (status === "certified_site") {
     return "This product already links to a BSI certified site, the highest documented tier, so no option can rank above it. A certificate covers only the products and stages it lists.";
   }

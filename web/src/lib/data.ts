@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { validateDataset, type DatasetName, type Datasets } from "./datasets";
+import type { BuildMode } from "./types";
 
 export interface Loaded<T> {
   value: T;
@@ -97,5 +98,8 @@ export function useDataset<K extends DatasetName>(
   const retry = useCallback(() => start(name), [name]);
   return { state, retry };
 }
+
+/** Undefined while meta.json loads, and for older builds, which were all full. */
+export const useBuildMode = (): BuildMode | undefined => dataOf(useDataset("meta").state)?.build_mode;
 
 export const dataOf = <T,>(s: DataState<T>): T | null => (s.status === "ready" ? s.data : null);

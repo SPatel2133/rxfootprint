@@ -20,6 +20,8 @@ const OPERATION_NAMES = new Map([
   ["C84732", "LABEL"],
   ["C73606", "REPACK"],
   ["C73607", "RELABEL"],
+  ["C84382", "STERILIZE"],
+  ["C84386", "PARTICLE SIZE REDUCTION"],
   ["C25391", "ANALYSIS"],
 ]);
 
@@ -32,7 +34,7 @@ export const operationNames = (d: Pick<SplDeclaration, "operations" | "operation
 
 const API_OPERATIONS = new Set(["API MANUFACTURE"]);
 const FDF_OPERATIONS = new Set(["MANUFACTURE", "FDF MANUFACTURE"]);
-/** LABEL is left out: a maker labels its own product, while RELABEL means changing someone else's. */
+/** LABEL, STERILIZE and PARTICLE SIZE REDUCTION prove no making of their own, so they join neither set. LABEL is left out here too: a maker labels its own product, while RELABEL means changing someone else's. */
 const REPACK_OPERATIONS = new Set(["REPACK", "RELABEL"]);
 
 export const splFor = (map: SplMap | null | undefined, ndc: string): SplEvidence | null =>

@@ -3,19 +3,21 @@
 import { ArrowDown, ArrowUp, ChevronDown, Search } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
-import { dataOf, useDataset, type DataState } from "@/lib/data";
+import { isFdaOnly } from "@/lib/buildMode";
+import { dataOf, useBuildMode, useDataset, type DataState } from "@/lib/data";
 import { countryName, number, place, plural, siteName } from "@/lib/format";
-import { channelOf, companyCell, discloses, disclosureLabel, formatGap, sortCompanies, type SortKey } from "@/lib/leaderboard";
+import { bsiHeadline, channelOf, companyCell, companyCertificates, discloses, disclosureLabel, formatGap, sortCompanies, worldwideLabel, type SortKey } from "@/lib/leaderboard";
 import { tierRank } from "@/lib/tiers";
 import type { BenchmarkContext, Company, Factory, FactoryMap } from "@/lib/types";
+import { Term } from "./Term";
 import { LoadError, SkeletonRows, Source, TierBadge } from "./ui";
 
 const COLUMNS: { key: SortKey; label: string }[] = [
   { key: "total_ndcs", label: "Total NDCs" },
   { key: "antibiotic_ndcs", label: "Antibiotic NDCs" },
-  { key: "bsi_certified_factories", label: "BSI certified sites" },
+  { key: "bsi_certified_factories", label: "BSI sites, US-linked" },
   { key: "hotspot_factories", label: "Hotspot sites" },
-  { key: "disclosure_gap_pct", label: "BSI certification gap" },
+  { key: "disclosure_gap_pct", label: "Gap in reviewed BSI set" },
 ];
 
 type Show = "all" | "disclosing" | "silent" | "hotspot";
@@ -25,6 +27,17 @@ const SHOW: { id: Show; label: string; test: (c: Company) => boolean }[] = [
   { id: "silent", label: "No verified AMR disclosure", test: (c) => !discloses(c) },
   { id: "hotspot", label: "Has hotspot sites", test: (c) => c.hotspot_factories > 0 },
 ];
+
+/** US-linked sites first, then what the company holds anywhere, so a zero is never the whole story. */
+export function BsiCell({ c }: { c: Company }) {
+  const worldwide = worldwideLabel(c);
+  return (
+    <>
+      <span className="block">{companyCell(c, "bsi_certified_factories")}</span>
+      {worldwide && <span className="block text-[13px] text-ink-2">{worldwide}</span>}
+    </>
+  );
+}
 
 /** No bar without a value: an empty or full bar would read as 0% or 100%. */
 export function GapCell({ pct }: { pct: number | null }) {
@@ -96,6 +109,7 @@ interface SitesProps {
 
 export function Dossier({ c, sites, factories, onRetry }: { c: Company } & SitesProps) {
   const channel = channelOf(c);
+  const held = companyCertificates(c);
   return (
     <div className="grid gap-6 bg-canvas p-4 text-sm sm:p-5 md:grid-cols-2">
       <div>
@@ -113,6 +127,22 @@ export function Dossier({ c, sites, factories, onRetry }: { c: Company } & Sites
             {c.public_disclosure_note && c.public_disclosure_note !== c.amr_benchmark_summary && <p className="mt-1 text-ink-2">{c.public_disclosure_note}</p>}
           </div>
         )}
+        <div className="mt-4">
+          <h3 className="font-semibold">BSI certificates</h3>
+          {held && (
+            <p className="mt-1">
+              {held.note ?? (held.count === 0
+                ? "We found no BSI certificate for this company in BSI’s directory."
+                : `BSI’s directory lists ${held.count === null ? "certificates" : plural(held.count, "certificate")} for this company worldwide.`)}{" "}
+              {c.bsi_company_source?.source_url && <Source href={c.bsi_company_source.source_url}>{c.bsi_company_source.source_name ?? "BSI directory"}</Source>}
+            </p>
+          )}
+          <p className="mt-1 text-ink-2">
+            {c.bsi_certified_factories > 0
+              ? `${plural(c.bsi_certified_factories, "US-linked site")} of this company ${c.bsi_certified_factories === 1 ? "is" : "are"} in our reviewed BSI set.`
+              : "No US-linked site of this company is in our reviewed BSI set. That set is not a complete list."}
+          </p>
+        </div>
         <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5">
           <dt className="text-ink-2">AMR Industry Alliance</dt>
           <dd>{c.amria_member ? "Listed member" : "Not listed"}</dd>
@@ -168,6 +198,7 @@ export function Dossier({ c, sites, factories, onRetry }: { c: Company } & Sites
 
 export function Leaderboard() {
   const { state, retry } = useDataset("companies");
+  const fdaOnly = isFdaOnly(useBuildMode());
   const [query, setQuery] = useState("");
   const [show, setShow] = useState<Show>("all");
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "disclosure_gap_pct", desc: true });
@@ -209,7 +240,7 @@ export function Leaderboard() {
     sort.key,
     sort.desc,
   );
-  const uncertified = companies.filter((c) => c.bsi_certified_factories === 0).length;
+  const headline = bsiHeadline(companies);
   const sortBy = (key: SortKey) => setSort((s) => ({ key, desc: s.key === key ? !s.desc : true }));
   const toggle = (slug: string) => setOpen((o) => (o === slug ? null : slug));
   const siteProps = (slug: string): SitesProps => ({
@@ -221,7 +252,11 @@ export function Leaderboard() {
   if (companies.length === 0) {
     return (
       <div className="shell">
-        <p className="card p-5">No companies in the dataset yet. Run the pipeline to rank them.</p>
+        <p className="card p-5">
+          {fdaOnly
+            ? "This FDA-only build does not load BSI certificates, the AMR Benchmark or company disclosures, so it compares no companies. That is not a finding about any of them."
+            : "No companies in the dataset yet. Run the pipeline to rank them."}
+        </p>
       </div>
     );
   }
@@ -229,8 +264,9 @@ export function Leaderboard() {
   return (
     <div className="shell">
       {benchmark && <BenchmarkCallout b={benchmark} />}
-      <p className="text-lg font-medium">
-        {uncertified} of {plural(companies.length, "company", "companies")} have no site with verified certification.
+      <p className="text-lg font-medium">{headline.lead}</p>
+      <p className="mt-1 max-w-[80ch] text-ink-2">
+        {headline.rest} <Term id="bsi-set">What the reviewed set means</Term>
       </p>
 
       <div className="mt-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -318,6 +354,8 @@ export function Leaderboard() {
                           <td key={k.key} className="px-3 py-3 text-right">
                             {k.key === "disclosure_gap_pct" ? (
                               <GapCell pct={c.disclosure_gap_pct} />
+                            ) : k.key === "bsi_certified_factories" ? (
+                              <BsiCell c={c} />
                             ) : (
                               companyCell(c, k.key)
                             )}
@@ -375,6 +413,7 @@ export function Leaderboard() {
                           <span className="font-medium whitespace-nowrap">{companyCell(c, k.key)}</span>
                         </span>
                       ))}
+                      {worldwideLabel(c) && <span className="col-span-2 text-ink-2">BSI: {worldwideLabel(c)!.toLowerCase()}</span>}
                     </span>
                   </button>
                   {expanded && <Dossier c={c} {...siteProps(c.slug)} />}
@@ -385,9 +424,9 @@ export function Leaderboard() {
         </>
       )}
       <p className="mt-4 max-w-[75ch] text-sm text-ink-2">
-        This list covers companies we reviewed by hand, not every maker. The BSI certification gap covers only
+        This list covers companies we reviewed by hand, not every maker. The gap covers only
         antibiotic NDCs in the US index and the factories linked to them: it is the share of those product and factory
-        pairs that no verified BSI certificate covers. N/A means the index links no antibiotic NDC to the company. The site
+        pairs that no certificate in our reviewed BSI set covers. Certificates a company holds at other sites do not lower it. N/A means the index links no antibiotic NDC to the company. The site
         counts include factories that make no antibiotics.
       </p>
     </div>

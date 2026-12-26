@@ -1,11 +1,19 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { CertificateScope, EvidenceMatrix, MixedNotice } from "@/components/Evidence";
+import { CertificateScope, EvidenceMatrix, MixedNotice, PnecTargets } from "@/components/Evidence";
+import { Metrics } from "@/components/Auditor";
+import { PnecCell } from "@/components/DrugLookup";
 import { LabelDeclarations, LotNote } from "@/components/LabelDeclarations";
 import { StudyContext } from "@/components/HotspotExplorer";
 import { BenchmarkCallout } from "@/components/Leaderboard";
-import { certificatesOf, certificateStandard, declaresApi, evidenceMatrix, mixedEvidence, operationsOf } from "../evidence";
+import { supplyReason } from "../alternatives";
+import { parseCsv } from "../csv";
+import { certificatesOf, certificateStandard, declaresApi, evidenceMatrix, mixedEvidence, operationsOf, rowStatusLabel } from "../evidence";
+import { auditFormulary, auditReportCsv, parseFormulary, summarise } from "../formulary";
+import { indexesFor } from "../indexes";
+import { filtersFor } from "../search";
+import { bsiScope, productTierLabel, tierInfo } from "../tiers";
 import { FALLBACK } from "../fallbackData";
 import { declarationTexts, isRepackaged, isRepackLabel, LOT_NOTE, operationNames } from "../spl";
 import type { Drug, EvidenceKey, Factory, SplEvidence, SplMap } from "../types";
@@ -44,6 +52,79 @@ describe("evidence matrix", () => {
     expect(html).toContain("Unresolved");
     expect(html).toContain("Table A6.1");
   });
+});
+
+describe("FDA-only build", () => {
+  const bare = drug({ ndc: "0009-0760", best_tier: "undisclosed", pnec_ng_l: null, ingredient_pnecs: [], factories: [site({ fei: "1", tier: "undisclosed" })] });
+  const text = <P extends object>(type: React.FunctionComponent<P>, props: P) => renderToStaticMarkup(createElement(type, props));
+  const searched = /found no|none found|nothing public|not listed|no public|unresolved|reviewed BSI set|Neither WHO/i;
+
+  it("marks certification and company reporting as not checked, and still reports EPA and label facts", () => {
+    const rows = evidenceMatrix(bare, {}, { buildMode: "fda_only" });
+    const row = (key: EvidenceKey) => rows.find((r) => r.key === key)!;
+    for (const key of ["certificate_scope", "company_reporting"] as const) {
+      expect(rowStatusLabel(row(key))).toBe("Not checked");
+      expect(row(key).detail).toMatch(/^This FDA-only build does not load .* so this was not checked/);
+    }
+    expect(rowStatusLabel(row("regulatory_record"))).toBe("Unresolved");
+    expect(rowStatusLabel(row("fdf_identity"))).toBe("Unresolved");
+    // The pipeline writes its usual status even here. It must not win.
+    const given = { ...bare, evidence_summary: { certificate_scope: "unresolved", company_reporting: "unresolved" } as const };
+    expect(evidenceMatrix(given, {}, { buildMode: "fda_only" }).filter((r) => r.unchecked)).toHaveLength(2);
+    for (const buildMode of ["full", undefined] as const) expect(evidenceMatrix(bare, {}, { buildMode }).some((r) => r.unchecked)).toBe(false);
+  });
+
+  it("credits a declared API maker to the label, not to ProPublica, and only once", () => {
+    const api = { ...bare, factories: [site({ fei: "1", name: "Acme API", tier: "undisclosed", product_role_declaration: "api_only_declared" })] };
+    const spl: SplMap = { [bare.ndc]: { ndc: bare.ndc, set_ids: ["s"], direct_declarations: [{ fei: "1", firm_name: "Acme API", operations: ["API MANUFACTURE"], referenced_product_code: bare.ndc }] } };
+    const detail = (o: object) => evidenceMatrix(api, {}, { buildMode: "fda_only", ...o })[0]!.detail;
+    expect(detail({})).toContain("DailyMed label data declares Acme API");
+    expect(detail({ spl }).match(/Acme API/g)).toHaveLength(1);
+    expect(detail({}) + detail({ spl })).not.toContain("ProPublica");
+  });
+
+  it("says so in the badge, scope, matrix, targets, search row and audit tiles", () => {
+    expect(tierInfo("undisclosed", "fda_only").label).toBe("Disclosure not checked");
+    expect(tierInfo("undisclosed").label).toBe("Undisclosed");
+    expect(tierInfo("epa_flagged", "fda_only")).toBe(tierInfo("epa_flagged"));
+    expect(productTierLabel(bare, "undisclosed", {}, "fda_only")).toBe("Disclosure not checked");
+    expect(bsiScope(bare, {}, "fda_only")).toBe("not_checked");
+    expect(supplyReason(bare, "no_documented_option", "fda_only")).toMatch(/cannot say whether a more-documented option exists/);
+
+    const matrix = text(EvidenceMatrix, { drug: bare, factories: {}, buildMode: "fda_only" });
+    expect(matrix.match(/Not checked/g)).toHaveLength(2);
+    expect(text(PnecTargets, { drug: bare, table: [], buildMode: "fda_only" })).toContain("does not load discharge targets");
+    expect(text(PnecCell, { drug: bare, notLoaded: true })).toContain("Not in this build");
+    expect(text(PnecCell, { drug: bare, notLoaded: false })).toContain("Not listed");
+
+    const rows = auditFormulary(parseFormulary(bare.ndc), indexesFor([bare]));
+    const tiles = text(Metrics, { s: summarise(rows), epaFlagged: 0, buildMode: "fda_only" });
+    expect(tiles.match(/Not checked/g)).toHaveLength(4);
+    for (const html of [tiles, text(PnecTargets, { drug: bare, table: [], buildMode: "fda_only" })]) expect(html).not.toMatch(searched);
+    expect(text(Metrics, { s: summarise(rows), epaFlagged: 0 })).toContain("not in our reviewed BSI set");
+  });
+
+  it("does not export a blank or a zero for a source it left out", () => {
+    const rows = auditFormulary(parseFormulary(bare.ndc), indexesFor([bare]));
+    const csv = (mode?: "fda_only") => parseCsv(auditReportCsv(rows, {}, "2026-12-25", {}, mode));
+    const [head, line] = csv("fda_only");
+    const cell = (name: string) => line![head!.indexOf(name)];
+    for (const c of ["hotspot_linked", "amria_2026_lowest_pnec_ng_l", "who_2024_pnec_res_ng_l", "who_2024_pnec_eco_ng_l", "more_documented_option_count"]) expect(cell(c)).toBe("not checked in this build");
+    expect([cell("certificate_scope"), cell("company_reporting")]).toEqual(["Not checked", "Not checked"]);
+    expect([cell("accountability_tier"), cell("bsi_scope_status")]).toEqual(["Disclosure not checked", "not_checked"]);
+    expect(csv().join()).not.toMatch(/not checked/i);
+  });
+
+  it("offers no filter that could only come back empty", () => {
+    expect(filtersFor("fda_only").map((f) => f.id)).toEqual(["all", "antibiotics", "epa"]);
+    expect(filtersFor(undefined)).toHaveLength(6);
+  });
+});
+
+it("says a product is outside our reviewed BSI set, not that no certificate exists", () => {
+  const { detail } = status(drug({ ndc: "1111-1111", best_tier: "undisclosed" }), "certificate_scope");
+  expect(detail).toMatch(/Not in our reviewed BSI set.*not a complete list/);
+  expect(tierInfo("undisclosed").meaning).toMatch(/not in our reviewed BSI set/);
 });
 
 describe("mixed evidence", () => {
@@ -155,6 +236,12 @@ describe("FDA label declarations", () => {
     expect(operationNames({ operations: codes })).toEqual(all);
     expect(operationNames({ operations: all, operation_codes: codes })).toEqual(all);
     expect(operationNames({ operations: ["label"] })).toEqual(["LABEL"]);
+    // Neither step makes a product, so neither may turn into evidence of a maker or a repackager.
+    const steps = { fei: "2", firm_name: "Steris", operations: ["C84382"], operation_codes: ["C84382", "C84386"], referenced_product_code: "55150-208" };
+    expect(operationNames(steps)).toEqual(["STERILIZE", "PARTICLE SIZE REDUCTION"]);
+    const treated = label("55150-208", { direct_declarations: [steps] });
+    expect(isRepackLabel(treated["55150-208"]!)).toBe(false);
+    for (const key of ["api_identity", "fdf_identity"] as const) expect(row(meropenem, key, treated).status).toBe("unresolved");
 
     const qilu = { fei: "1", firm_name: "Qilu", operations: ["MANUFACTURE", "PACK"], operation_codes: ["C43360", "C84731", "C84732"], referenced_product_code: "55150-208" };
     const labeled = label("55150-208", { direct_declarations: [qilu] });

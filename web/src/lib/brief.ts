@@ -1,4 +1,5 @@
 import { optionsOverlap, OVERLAP_NOTICE } from "./alternatives";
+import { isFdaOnly, type Mode } from "./buildMode";
 import { dmrCounts, dmrView, epaSummary } from "./epa";
 import { expiryAsOf, expiryWarnings, isFlagged } from "./evidence";
 import { date, number, percent, place, plural, siteName } from "./format";
@@ -17,6 +18,8 @@ export interface AuditResult {
   /** ISO dates. Passed in so the same audit always gives the same memo. */
   preparedOn?: string;
   dataGeneratedAt?: string;
+  /** From meta.json. Decides which sources the memo may say were searched. */
+  buildMode?: Mode;
 }
 
 /** Caps that keep the memo near one page. Anything left out is counted in the text. */
@@ -41,6 +44,10 @@ const SUPPLY_BASIS: Partial<Record<SupplyStatus, string>> = {
   no_documented_option: "No more-documented equivalent",
   not_comparable: "Cannot be compared (no usable AB rating, form, strength or route)",
 };
+const NOT_COMPARED = "Documentation not compared in this build";
+
+const FDA_ONLY_BRIEF =
+  "**Not checked in this build.** This memo uses an FDA-only dataset. BSI certificates, the AMR Benchmark, company disclosures, WHO and AMRIA discharge targets, and regional studies were not loaded. Nothing below says whether they exist for a line.";
 
 /** Certificates behind NDC-matched lines that have expired or soon will, and what to ask. Null when there are none. */
 function renewalNote(rows: AuditRow[], factories: FactoryMap | null, asOf: string): string | null {
@@ -65,7 +72,8 @@ function renewalNote(rows: AuditRow[], factories: FactoryMap | null, asOf: strin
     .join("\n")}\n\nAsk the supplier: ${RENEWAL_QUESTION}`;
 }
 
-function summarySection({ rows, summary: s, preparedOn, dataGeneratedAt }: AuditResult, factories: FactoryMap | null): string {
+function summarySection({ rows, summary: s, preparedOn, dataGeneratedAt, buildMode }: AuditResult, factories: FactoryMap | null): string {
+  const fdaOnly = isFdaOnly(buildMode);
   const matched = rows.filter((r) => r.tier !== null);
   const undisclosed = s.counts.undisclosed + s.counts.hotspot_undisclosed;
   const epa = matched.filter((r) => r.candidates.every(hasEpaFlag)).length;
@@ -87,20 +95,23 @@ function summarySection({ rows, summary: s, preparedOn, dataGeneratedAt }: Audit
     "## 1. Summary",
     `Matched ${number(s.matched)} of ${plural(s.total, "formulary line")}.`,
     s.matched > 0 &&
-      table(["Public evidence", "Lines", "Share of matched"], [
+      table(["Public evidence", "Lines", "Share of matched"], fdaOnly ? [
+        metric("US EPA compliance flag at a linked site", epa),
+        ["Certification, company disclosure and study regions", "Not checked", "Not checked"],
+      ] : [
         metric("BSI AMR certified site linked", s.counts.bsi_certified),
         metric("Company disclosed", s.counts.company_disclosed),
-        metric("Undisclosed: nothing public found", undisclosed),
+        metric("Undisclosed: no public disclosure found, not in our reviewed BSI set", undisclosed),
         metric("US EPA compliance flag at a linked site", epa),
         metric("Site in a studied hotspot region (regional context only)", s.hotspot),
         metric("Mixed or conflicting site evidence", s.mixedEvidence),
       ]),
-    s.matched > 0 && "One line can appear in more than one row.",
+    s.matched > 0 && !fdaOnly && "One line can appear in more than one row. The BSI set is reviewed by hand and is not a complete list of certificates.",
     outside > 0 && `On ${plural(outside, "certified-site line")}, the certificate names other drugs. Do not count ${outside === 1 ? "it" : "them"} as product certification.`,
     s.counts.bsi_certified > 0 && !factories && "Certificate scope was not checked because the factory records did not load.",
     Boolean(preparedOn || dataGeneratedAt) && renewalNote(rows, factories, expiryAsOf(dataGeneratedAt, preparedOn ?? "")),
     s.nameOnly > 0 &&
-      `${plural(s.nameOnly, "line")} matched by drug name only. ${s.nameOnly === 1 ? "It counts" : "They count"} above only where every possible product agrees, and ${s.nameOnly === 1 ? "is" : "are"} left out of the mixed-evidence count and sections 2 and 3, because a name does not identify the maker.`,
+      `${plural(s.nameOnly, "line")} matched by drug name only. ${s.nameOnly === 1 ? "It counts" : "They count"} above only where every possible product agrees, and ${s.nameOnly === 1 ? "is" : "are"} left out of ${fdaOnly ? "" : "the mixed-evidence count and "}sections 2 and 3, because a name does not identify the maker.`,
     s.hotspotPossible > 0 && `${plural(s.hotspotPossible, "more line")} could have a hotspot-region site, depending on the product bought.`,
     sites.length > 0 &&
       `EPA-flagged sites:\n\n${sites
@@ -114,7 +125,8 @@ function summarySection({ rows, summary: s, preparedOn, dataGeneratedAt }: Audit
   );
 }
 
-function supplySection(rows: AuditRow[], factories: FactoryMap | null): string {
+function supplySection(rows: AuditRow[], factories: FactoryMap | null, buildMode: Mode): string {
+  const fdaOnly = isFdaOnly(buildMode);
   const lines = rows
     .flatMap((r) => (r.drug && needsEscalation(r) ? [{ line: r.line, drug: r.drug, supply: r.supply! }] : []))
     .sort(
@@ -127,17 +139,17 @@ function supplySection(rows: AuditRow[], factories: FactoryMap | null): string {
   return paragraphs(
     "## 2. Continuity of supply",
     lines.length === 0
-      ? "Every line matched by NDC links to a certified site or has a more-documented AB-rated option. No line needs evidence escalation on supply grounds."
-      : `**Preserve supply on ${plural(lines.length, "line")} and escalate the evidence request at contract renewal.** This index offers no more-documented option for ${lines.length === 1 ? "it" : "them"}. Missing evidence is not a reason to drop or restrict a product. WHO 2024, Section 6 asks buyers to weigh whether new criteria could disturb supply or raise prices.`,
+      ? `${fdaOnly ? "" : "Every line matched by NDC links to a certified site or has a more-documented AB-rated option. "}No line needs evidence escalation on supply grounds.`
+      : `**Preserve supply on ${plural(lines.length, "line")} and escalate the evidence request at contract renewal.** ${fdaOnly ? "This build does not load the sources used to compare documentation, so it offers no options." : `This index offers no more-documented option for ${lines.length === 1 ? "it" : "them"}.`} Missing evidence is not a reason to drop or restrict a product. WHO 2024, Section 6 asks buyers to weigh whether new criteria could disturb supply or raise prices.`,
     lines.length > 0 &&
       table(
         ["Line", "Product", "NDC", "Labeler", "Evidence tier", "Why it is listed"],
         lines.slice(0, MAX_LINES).map(({ line, drug: d, supply }) => [
-          String(line), product(d), md(d.ndc), md(d.labeler), productTierLabel(d, d.best_tier, factories), SUPPLY_BASIS[supply]!,
+          String(line), product(d), md(d.ndc), md(d.labeler), productTierLabel(d, d.best_tier, factories, buildMode), fdaOnly && supply === "no_documented_option" ? NOT_COMPARED : SUPPLY_BASIS[supply]!,
         ]),
       ),
     lines.length > MAX_LINES &&
-      `Showing ${MAX_LINES} of ${number(lines.length)}, those with no public disclosure first. The CSV audit report lists the rest under \`supply_action\`.`,
+      `Showing ${MAX_LINES} of ${number(lines.length)}${fdaOnly ? "" : ", those with no public disclosure first"}. The CSV audit report lists the rest under \`supply_action\`.`,
     lines.some((l) => l.supply === "only_product") && "Having no equivalent from another labeler can mean a sole-source product. Confirm with your wholesaler or GPO.",
     concentrated.length > 0 &&
       `**Shared sources on ${plural(concentrated.length, "line")} with options** (${concentrated.length === 1 ? "line" : "lines"} ${concentrated
@@ -147,7 +159,8 @@ function supplySection(rows: AuditRow[], factories: FactoryMap | null): string {
   );
 }
 
-function makerSection(rows: AuditRow[], factories: FactoryMap | null): string {
+function makerSection(rows: AuditRow[], factories: FactoryMap | null, buildMode: Mode): string {
+  const fdaOnly = isFdaOnly(buildMode);
   const linesPerNdc = new Map<string, number>();
   for (const { drug } of rows) if (drug) linesPerNdc.set(drug.ndc, (linesPerNdc.get(drug.ndc) ?? 0) + 1);
   const makers = undisclosedSuppliers(rows, factories)
@@ -158,7 +171,8 @@ function makerSection(rows: AuditRow[], factories: FactoryMap | null): string {
     }))
     .sort((a, b) => b.lines - a.lines || a.name.localeCompare(b.name));
   return paragraphs(
-    "## 3. Manufacturers with no public disclosure found",
+    fdaOnly ? "## 3. Manufacturers to ask for evidence" : "## 3. Manufacturers with no public disclosure found",
+    fdaOnly && "Certificates and company disclosures were not checked for these firms, so ask each one for them. Being listed is not a finding.",
     makers.length === 0
       ? "None among the lines matched by NDC."
       : table(
@@ -170,7 +184,13 @@ function makerSection(rows: AuditRow[], factories: FactoryMap | null): string {
   );
 }
 
-function pnecSection(rows: AuditRow[], pnecTable: Pnec[] | null): string {
+function pnecSection(rows: AuditRow[], pnecTable: Pnec[] | null, buildMode: Mode): string {
+  if (isFdaOnly(buildMode)) {
+    return paragraphs(
+      "## 4. Discharge targets",
+      `This build does not load WHO or AMRIA discharge targets (PNEC), so none are listed here. Ask suppliers to state the target they use for each antibiotic and its source. The published values are in [WHO 2024, Annex 1](${WHO_GUIDANCE_URL}) and [AMRIA Table 1](${AMRIA_PNEC_URL}).`,
+    );
+  }
   const found = new Map<string, { p: IngredientPnec; lines: number }>();
   for (const r of rows) {
     // Every candidate for a name-only line shares its ingredients, so the first one is enough.
@@ -211,20 +231,29 @@ function pnecSection(rows: AuditRow[], pnecTable: Pnec[] | null): string {
   );
 }
 
-function limitsSection(s: AuditSummary): string {
+function limitsSection(s: AuditSummary, buildMode: Mode): string {
+  const fdaOnly = isFdaOnly(buildMode);
   return `## 5. What this brief cannot say
 
 - **Disclosure is not emissions.** More documentation is not proof of lower discharge, and missing documentation is not proof of pollution.
 - **This is not clinical switching advice.** Any product change needs clinical, quality and supply review.
 - FDA data links sites to a product, but the label does not say which site made a given bottle, and often not what each site did.
 - EPA flags cover program compliance at US sites. They do not measure antibiotic discharge.
-- Hotspot studies describe a region. They are not findings about a plant.
-- BSI certification covers the stages and products each certificate lists. It is not WHO Good or WHO Stringent certification.
-- PNEC values are targets, not measurements from any factory.${
+${
+    fdaOnly
+      ? "- Certificates, company disclosures, discharge targets and regional studies are missing from this build by design. Their absence here is not a finding."
+      : `- Hotspot studies describe a region. They are not findings about a plant.
+- BSI certification covers the stages and products each certificate lists. It is not WHO Good or WHO Stringent certification. Our reviewed BSI set is not a complete list.
+- PNEC values are targets, not measurements from any factory.`
+  }${
     s.unmatched > 0 ? `\n- ${plural(s.unmatched, "line")} did not match the index and ${s.unmatched === 1 ? "is" : "are"} not assessed here.` : ""
   }
 
-Sources: [WHO 2024 guidance](${WHO_GUIDANCE_URL}), [AMRIA PNEC Table 1, 16 June 2026 revision](${AMRIA_PNEC_URL}), US FDA and EPA ECHO public records.`;
+${
+    fdaOnly
+      ? `Sources: US FDA, DailyMed and EPA ECHO public records. The supply advice cites [WHO 2024 guidance](${WHO_GUIDANCE_URL}).`
+      : `Sources: [WHO 2024 guidance](${WHO_GUIDANCE_URL}), [AMRIA PNEC Table 1, 16 June 2026 revision](${AMRIA_PNEC_URL}), US FDA and EPA ECHO public records.`
+  }`;
 }
 
 /** A one-page committee memo in Markdown, built only from the audit on screen. */
@@ -241,10 +270,11 @@ export function buildExecutiveBrief(audit: AuditResult, factories: FactoryMap | 
     escalate > 0
       ? `**For decision:** keep current supply in place, and make wastewater evidence a contract-renewal request for ${plural(escalate, "line")} (section 2).`
       : "**For information:** no line needs evidence escalation on supply grounds.",
+    isFdaOnly(audit.buildMode) && FDA_ONLY_BRIEF,
     summarySection(audit, factories),
-    supplySection(audit.rows, factories),
-    makerSection(audit.rows, factories),
-    pnecSection(audit.rows, audit.pnecTable ?? null),
-    limitsSection(audit.summary),
+    supplySection(audit.rows, factories, audit.buildMode),
+    makerSection(audit.rows, factories, audit.buildMode),
+    pnecSection(audit.rows, audit.pnecTable ?? null, audit.buildMode),
+    limitsSection(audit.summary, audit.buildMode),
   )}\n`;
 }

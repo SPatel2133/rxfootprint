@@ -1,12 +1,13 @@
 import { CERTIFIED_SITE, findAlternatives, optionsOverlap, OVERLAP_NOTICE, PRESERVE_SUPPLY, supplyStatus, type Alternative, type EquivalenceIndex, type SupplyStatus } from "./alternatives";
+import { isFdaOnly, type Mode } from "./buildMode";
 import { parseCsv, toCsv } from "./csv";
 import { matchName, type NameIndex } from "./drugNames";
-import { evidenceMatrix, mixedEvidence, STATUS_LABEL } from "./evidence";
+import { evidenceMatrix, mixedEvidence, rowStatusLabel } from "./evidence";
 import { place, plural, siteName } from "./format";
 import { pnecRow } from "./pnec";
 import { declarationTexts, directDeclarations, sourceDeclarations, splFor } from "./spl";
 import { cleanNdc, isNdc, looksLikeNdc, ndcKeys } from "./ndc";
-import { bsiScope, hasHotspotSite, productTierLabel, TIER_INFO, TIERS } from "./tiers";
+import { bsiScope, hasHotspotSite, productTierLabel, tierInfo, TIERS } from "./tiers";
 import type { Drug, EvidenceKey, FactoryMap, SplMap, Tier } from "./types";
 
 export interface FormularyLine {
@@ -22,7 +23,7 @@ export interface FormularyLine {
 /** "varies" marks a name-only line whose possible products fall in different tiers. */
 export type RowTier = Tier | "varies";
 export const ROW_TIERS: RowTier[] = [...TIERS, "varies"];
-export const rowTierLabel = (t: RowTier) => (t === "varies" ? "Varies by supplier" : TIER_INFO[t].label);
+export const rowTierLabel = (t: RowTier, mode?: Mode) => (t === "varies" ? "Varies by supplier" : tierInfo(t, mode).label);
 
 export interface AuditRow extends FormularyLine {
   match: "ndc" | "name" | "none";
@@ -231,7 +232,10 @@ export function summarise(rows: AuditRow[]): AuditSummary {
 
 const MATRIX_COLUMNS: EvidenceKey[] = ["api_identity", "fdf_identity", "certificate_scope", "company_reporting", "regulatory_record"];
 
-export function auditReportCsv(rows: AuditRow[], factories: FactoryMap | null, generatedAt: string, spl: SplMap | null = null): string {
+export function auditReportCsv(rows: AuditRow[], factories: FactoryMap | null, generatedAt: string, spl: SplMap | null = null, buildMode?: Mode): string {
+  const fdaOnly = isFdaOnly(buildMode);
+  /** A blank or a zero would read as "searched and not found". */
+  const loaded = <T,>(value: T) => (fdaOnly ? "not checked in this build" : value);
   return toCsv([
     [
       "line", "input_ndc", "input_name", "annual_units", "match", "matched_ndc", "generic_name", "strength", "dosage_form", "route",
@@ -241,7 +245,7 @@ export function auditReportCsv(rows: AuditRow[], factories: FactoryMap | null, g
     ],
     ...rows.map((r) => {
       const d = r.drug;
-      const matrix = d && evidenceMatrix(d, factories, { spl });
+      const matrix = d && evidenceMatrix(d, factories, { spl, buildMode });
       const label = d && splFor(spl, d.ndc);
       const overlap = r.alternatives.length > 0 ? optionsOverlap(r.alternatives) : null;
       const pnec = d && pnecRow(d);
@@ -249,17 +253,17 @@ export function auditReportCsv(rows: AuditRow[], factories: FactoryMap | null, g
         r.line, r.ndc && cleanNdc(r.ndc), r.name, r.units, r.match, d?.ndc,
         d?.generic_name, d?.strength, d?.dosage_form, d?.route, d?.labeler,
         d?.factories.map((f) => `${siteName(f)} (${place(f)}; FEI ${f.fei})`).join(" | "),
-        r.tier === "varies" ? rowTierLabel(r.tier) : r.tier && agreed(r.candidates.map((c) => productTierLabel(c, c.best_tier, factories))),
-        agreed(r.candidates.map((c) => bsiScope(c, factories))),
-        d?.factories.map((f) => productTierLabel(d, f.tier, factories)).join(" | "),
-        hotspotStatus(r),
-        d && mixedEvidence(d).join(" "),
+        r.tier === "varies" ? rowTierLabel(r.tier) : r.tier && agreed(r.candidates.map((c) => productTierLabel(c, c.best_tier, factories, buildMode))),
+        agreed(r.candidates.map((c) => bsiScope(c, factories, buildMode))),
+        d?.factories.map((f) => productTierLabel(d, f.tier, factories, buildMode)).join(" | "),
+        r.tier && loaded(hotspotStatus(r)),
+        d && mixedEvidence(d, buildMode).join(" "),
         label && declarationTexts(directDeclarations(label)).join(" | "),
         label?.source_ndc && `${label.source_ndc}: ${declarationTexts(sourceDeclarations(label)).join(" | ") || "no declarations held"}`,
         label?.source_discrepancy_note,
-        ...MATRIX_COLUMNS.map((k) => matrix && STATUS_LABEL[matrix.find((m) => m.key === k)!.status]),
-        pnec?.amria, pnec?.whoRes, pnec?.whoEco,
-        r.match === "ndc" ? r.alternatives.length : null,
+        ...MATRIX_COLUMNS.map((k) => matrix && rowStatusLabel(matrix.find((m) => m.key === k)!)),
+        ...[pnec?.amria, pnec?.whoRes, pnec?.whoEco].map((n) => (d?.is_antibiotic ? loaded(n) : n)),
+        r.match === "ndc" ? loaded(r.alternatives.length) : null,
         r.alternatives
           .slice(0, 5)
           .map((a) => `${a.drug.ndc} ${a.drug.labeler} [${productTierLabel(a.drug, a.drug.best_tier, factories)}; ${a.drug.te_code}-rated]`)

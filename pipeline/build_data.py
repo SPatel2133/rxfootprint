@@ -11,10 +11,12 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 if __package__:
+    from . import bsi, datapackage, spl
     from . import reference_data as ref
     from . import sources as src
-    from . import spl
 else:
+    import bsi
+    import datapackage
     import reference_data as ref
     import sources as src
     import spl
@@ -271,6 +273,7 @@ def bsi_record(fei, country, name, raw, build_date=None):
                 **reviewed("BSI", entry["url"], "BSI_SITE_ADDRESS"),
             )
         )
+    stages = {c["certified_stage"] for c in certificates if c["certified_stage"]}
     # The site reports the next renewal among current scopes, or its last lapse.
     current = [c for c in certificates if c["effective_date"] <= build_date.isoformat() <= c["valid_until"]]
     upcoming = [c for c in certificates if c["valid_until"] >= build_date.isoformat()]
@@ -286,12 +289,11 @@ def bsi_record(fei, country, name, raw, build_date=None):
         **lifecycle(renewal["valid_until"], build_date),
         standard_edition=certificates[0]["standard_edition"],
         dosage_form_scope=" ".join(dict.fromkeys(c["dosage_form_scope"] for c in certificates)),
-        stage_scope=sorted({c["stage_scope"] for c in certificates}),
+        stage_scope=sorted(stages),
         license=", ".join(c["license"] for c in certificates),
         standard_version=certificates[0]["standard_version"],
-        certified_stage="api_and_fdf"
-        if len({c["certified_stage"] for c in certificates}) > 1
-        else certificates[0]["certified_stage"],
+        # Null when BSI leaves every stage unstated.
+        certified_stage="api_and_fdf" if len(stages) > 1 else next(iter(stages), None),
         certified_products_note=" ".join(c["certified_products_note"] for c in certificates),
         not_who_certified=True,
         who_note=ref.BSI_NOTICE,
@@ -304,23 +306,27 @@ def bsi_record(fei, country, name, raw, build_date=None):
     )
 
 
-def matching_certificate(drug, site, api_only=False):
+def matching_certificates(drug, site, api_only=False):
+    """Certificates whose complete ingredient list, form and route cover the product."""
     if not site["bsi_amr"] or not drug["is_antibiotic"]:
-        return None
+        return []
     active = {" ".join(i.casefold().split()) for i in drug["_ingredients"]}
     ingredients = {ref.BSI_ALIASES.get(i, i) for i in active}
-    for c in site["bsi_amr"]["certificates"]:
-        if api_only and c["certified_stage"] == "fdf":
-            continue
-        if c.get("route") and c["route"] != drug.get("route"):
-            continue
-        if "routes" in c and drug.get("route") not in c["routes"]:
-            continue
-        if "dosage_forms" in c and drug["dosage_form"] not in c["dosage_forms"]:
-            continue
-        if any(ingredients == set(product) for product in c["products"]):
-            return c
-    return None
+    return [
+        c
+        for c in site["bsi_amr"]["certificates"]
+        if not (api_only and c["certified_stage"] == "fdf")
+        and not (c.get("route") and c["route"] != drug.get("route"))
+        and ("routes" not in c or drug.get("route") in c["routes"])
+        and ("dosage_forms" not in c or drug["dosage_form"] in c["dosage_forms"])
+        and any(ingredients == set(product) for product in c["products"])
+    ]
+
+
+def matching_certificate(drug, site, api_only=False, declared=frozenset(), as_of=None):
+    """The certificate that applies, or failing that the first covering the product at another stage."""
+    found = matching_certificates(drug, site, api_only)
+    return next((c for c in found if cert_applies(drug, c, api_only, declared, as_of)), next(iter(found), None))
 
 
 def cert_applies(drug, cert, api_only, declared, as_of=None):
@@ -340,7 +346,7 @@ def cert_applies(drug, cert, api_only, declared, as_of=None):
 
 
 def bsi_match(drug, site, api_only=False, declared=frozenset()):
-    cert = matching_certificate(drug, site, api_only)
+    cert = matching_certificate(drug, site, api_only, declared)
     return cert_applies(drug, cert, api_only, declared)
 
 
@@ -351,7 +357,7 @@ def scope_detail(cert):
         filter(
             None,
             (
-                f"{cert['license']} ({cert['standard_version']}, {cert['certified_stage'].upper()})",
+                f"{cert['license']} ({cert['standard_version']}, {(cert['certified_stage'] or 'stage not stated').upper()})",
                 cert["certified_products_note"],
                 cert["address_ambiguity_note"],
                 ref.BSI_NOTICE,
@@ -420,9 +426,9 @@ def factory(row, registration, echo, build_date=None, fda_only=False):
                 },
             )
         )
-    bsi = None if fda_only else bsi_record(fei, country, name, raw, build_date)
-    if bsi:
-        for c in bsi["certificates"]:
+    certified = None if fda_only else bsi_record(fei, country, name, raw, build_date)
+    if certified:
+        for c in certified["certificates"]:
             evidence.append(
                 dict(
                     level="facility_verified",
@@ -446,7 +452,7 @@ def factory(row, registration, echo, build_date=None, fda_only=False):
         lat=None,
         lng=None,
         tier=tier,
-        bsi_amr=bsi,
+        bsi_amr=certified,
         epa_echo=epa,
         epa_violation_flag=flagged,
         hotspot_id=hot,
@@ -604,8 +610,8 @@ def search(products, links, factories, labels, build_date=None, fda_only=False):
         for fei, row in sorted(links[ndc].items()):
             f = factories[fei]
             api = row["api_mfr"] == "TRUE"
-            cert = matching_certificate(d, f, api)
             declared = spl.operations(spl.established(label), fei)
+            cert = matching_certificate(d, f, api, declared, as_of)
             certified = cert_applies(d, cert, api, declared, as_of)
             if certified:
                 verified_stages[fei] = cert["certified_stage"]
@@ -672,8 +678,11 @@ COUNTRIES = dict(pair.split(":") for pair in COUNTRY_CODES.split())
 
 
 def add_label_links(products, labels, links, factories, supplied, registrations, epa, build_date, fda_only):
-    """Supplement the historical graph only at reviewed certificate sites.
-    In government-only mode derive the whole graph from product-specific SPL operations.
+    """Add every site the product's own label declares as an API or finished-dose maker.
+
+    A site needs a unique establishment DUNS in DECRS. Packing, labeling, testing, milling and
+    sterilizing alone never add one. Historical rows keep their original linkage. In government-only
+    mode verified source labels count too, because the whole graph comes from label operations.
     """
     added = []
     for n, product in sorted(products.items()):
@@ -684,14 +693,8 @@ def add_label_links(products, labels, links, factories, supplied, registrations,
             if fei in links.get(n, {}) or fei not in registrations:
                 continue
             ops = spl.operations(declarations, fei)
-            if not fda_only:
-                if fei not in factories or not ops & spl.FDF:
-                    continue
-                cert = matching_certificate(product, factories[fei])
-                # The label remains evidence of the site even after a certificate lapses.
-                # search() determines whether the current scope qualifies for the tier.
-                if not cert or cert["stage_scope"] != "fdf" or cert["address_ambiguity_note"]:
-                    continue
+            if not fda_only and not ops & (spl.API | spl.FDF):
+                continue
             registration = registrations[fei]
             code = re.search(r"\(([A-Z]{3})\)$", registration[1])
             row = {
@@ -699,7 +702,7 @@ def add_label_links(products, labels, links, factories, supplied, registrations,
                 "fei": fei,
                 "country": COUNTRIES.get(code[1]) if code else None,
                 "api_mfr": "TRUE" if ops & spl.API else "FALSE",
-                "linkage_method": "SPL_DUNS_FEI",
+                "linkage_method": "DAILYMED_SPL",
                 "source_id": "dailymed_spl",
             }
             if fei not in factories:
@@ -774,10 +777,55 @@ def assemble(refresh=False, *, fda_only=False, build_date=None, spl_seconds=240)
     )
 
 
-def companies(factories, supplied, ab, index, who):
+def company_presence(slug, name, build_date, matched, unconfirmed):
+    """What BSI's whole directory lists for a company. Never evidence for a site or product."""
+    everything = {r["license"] for r in ref.BSI_ROWS}
+    held = [r for r in bsi.current(ref.BSI_ROWS, build_date.isoformat()) if ref.bsi_company(r["company"]) == slug]
+    numbers = {r["license"] for r in held}
+    if held:
+        countries = sorted({bsi.site_country(r) for r in held})
+        plural = "" if len(numbers) == 1 else "s"
+        note = (
+            f"BSI's directory lists {len(numbers)} current certificate{plural} for {name} or its subsidiaries, "
+            f"covering sites in {', '.join(countries)}. "
+            f"{len(numbers & matched)} matched to a US-linked site by exact name and address. "
+            + (
+                f"{len(numbers & unconfirmed)} at a US-linked address where the match is not fully confirmed. "
+                if numbers & unconfirmed
+                else ""
+            )
+            + "This is company-level evidence and certifies no product by itself."
+        )
+    else:
+        note = (
+            f"No current certificate for {name} was found among the {len(everything)} in BSI's directory. "
+            "Certificates held under an unrelated company name would not be recognized."
+        )
+    return {
+        "bsi_company_has_certified_sites": bool(held),
+        "bsi_company_certificate_count": len(numbers),
+        "bsi_company_sites_note": note,
+        "bsi_company_source": bsi_directory_source("COMPANY_NAME"),
+    }
+
+
+def bsi_directory_source(method):
+    return {
+        "source_name": "BSI product directory",
+        "source_url": bsi.results_url(),
+        "retrieved_at": max(r["retrieved_at"] for r in ref.BSI_ROWS),
+        "linkage_method": method,
+    }
+
+
+def companies(factories, supplied, ab, index, who, build_date=None):
+    build_date = build_date or utc_today()
     products = {d["ndc"]: d for d in index}
     matches = {(d["ndc"], s["fei"]) for d in index for s in d["factories"] if s["bsi_certified"]}
     result = []
+    recorded = [c for f in factories.values() if f["bsi_amr"] for c in f["bsi_amr"]["certificates"]]
+    unconfirmed = {c["number"] for c in recorded if c["address_ambiguity_note"]}
+    matched = {c["number"] for c in recorded} - unconfirmed
     applicants = Counter(ref.company(x["Applicant"]) for x in who)
     for slug, (name, hq, _, member, channel, url, note) in ref.COMPANIES.items():
         sites = [f for f in factories.values() if f["company_slug"] == slug]
@@ -797,6 +845,7 @@ def companies(factories, supplied, ab, index, who):
                 bsi_certified_factories=certified,
                 hotspot_factories=sum(bool(s["hotspot_id"]) for s in sites),
                 epa_flagged_factories=sum(s["epa_violation_flag"] for s in sites),
+                **company_presence(slug, name, build_date, matched, unconfirmed),
                 who_pqp_products=applicants[slug],
                 amria_member=member,
                 amr_benchmark_disclosure=(
@@ -852,7 +901,7 @@ def companies(factories, supplied, ab, index, who):
 
 def hotspots(factories, supplied, ab):
     result = []
-    for slug, (name, region, lat, lng, summary, key, studies) in ref.HOTSPOTS.items():
+    for slug, (name, region, country, lat, lng, summary, key, studies) in ref.HOTSPOTS.items():
         sites = [k for k, v in factories.items() if v["hotspot_id"] == slug]
         ndcs = set().union(*(supplied[fei] for fei in sites))
         papers = [
@@ -878,7 +927,7 @@ def hotspots(factories, supplied, ab):
                 id=slug,
                 name=name,
                 region=region,
-                country="IN",
+                country=country,
                 lat=lat,
                 lng=lng,
                 factory_count=len(sites),
@@ -937,15 +986,13 @@ def reviewed_sources(hot):
             ref.WHO_URL,
             f"{len(ref.WHO_PNEC)} entries. Resistance and ecology targets in ng/L. Missing endpoints remain unknown.",
         ),
-        *(
-            (
-                "bsi_" + c["number"].split()[1],
-                "BSI product directory",
-                c["url"],
-                c["scope"],
-            )
-            for site in ref.BSI_SITES.values()
-            for c in site[3]
+        (
+            "bsi_directory",
+            "BSI Antibiotic Manufacturing Standard directory",
+            bsi.results_url(),
+            (f"{len(ref.BSI_ROWS)} listings on {len({r['license'] for r in ref.BSI_ROWS})} certificates. "
+            f"{len(ref.BSI_SITES)} sites match an FDA registration by name and address. "
+            "Other listings count at company level only."),
         ),
         (
             "amr_benchmark",
@@ -968,6 +1015,24 @@ def reviewed_sources(hot):
         *((x["id"], x["name"], x["source_url"], REGIONAL) for x in hot),
     ]:
         yield {"id": key, "name": name, "url": url, "coverage": description, "retrieved_at": ref.REVIEWED}
+
+
+def bsi_directory_review(factories):
+    """Every directory certificate is matched to an FEI, reviewed and rejected, or simply unlinked."""
+    numbers = {r["license"] for r in ref.BSI_ROWS}
+    matched = {c["number"]: fei for fei, site in ref.BSI_SITES.items() for c in site[3]}
+    rejected = {n for row in ref.BSI_NOT_MATCHED for n in row["licenses"]}
+    return {
+        "directory_rows": len(ref.BSI_ROWS),
+        "directory_certificates": len(numbers),
+        "certificates_matched_to_fei": len(matched),
+        "certificates_on_linked_sites": sum(fei in factories for fei in matched.values()),
+        "certificates_reviewed_not_matched": len(rejected),
+        "certificates_without_linked_site": len(numbers - matched.keys() - rejected),
+        "reviewed_not_matched": ref.BSI_NOT_MATCHED,
+        "sha256": bsi.digest(),
+        **bsi_directory_source("BSI_SITE_ADDRESS"),
+    }
 
 
 def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
@@ -996,7 +1061,7 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
         who = src.csv_rows("who.csv")
         if not who or not who[0].get("WHO Reference Number"):
             raise ValueError("Invalid WHO FPP export")
-        co = companies(factories, supplied, ab, index, who)
+        co = companies(factories, supplied, ab, index, who, build_date)
         hot = hotspots(factories, supplied, ab)
         pn = pnecs()
     fs = list(factories.values())
@@ -1005,6 +1070,7 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
     label_links = sum(r.get("source_id") == "dailymed_spl" for r in rows)
     counts = {
         "dailymed_links": label_links,
+        "dailymed_link_factories": len({r["fei"] for r in rows if r.get("source_id") == "dailymed_spl"}),
         "explicit_api_links": len(api_rows),
         "explicit_api_ndcs": len(api_ndcs),
         "explicit_api_antibiotic_ndcs": len(api_ndcs & ab),
@@ -1060,7 +1126,7 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
                 "name": "DailyMed SPL XML",
                 "url": spl_coverage["source_url"],
                 "retrieved_at": spl_coverage["retrieved_at"],
-                "coverage": f"{spl_coverage['set_ids_fetched']:,} SETIDs. {label_links:,} additional NDC–FEI links from product operations and unique DECRS DUNS.",
+                "coverage": f"{spl_coverage['set_ids_fetched']:,} SETIDs. {label_links:,} additional NDC–FEI links where the label declares API or finished-dose manufacture and DECRS gives one FEI for the DUNS.",
             }
         )
     if not fda_only:
@@ -1093,7 +1159,13 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
         meta.update({
             "benchmark_2026_context": ref.BENCHMARK_CONTEXT,
             "supply_note": "An empty list of more-documented options does not establish sole sourcing. Verify availability, shortages and continuity of supply before procurement changes (WHO §6).",
-            "bsi_coverage": "Only verified public certificates matched to FDA FEIs are included. "
+            "global_context_note": ref.GLOBAL_CONTEXT_NOTE,
+            "global_context_studies": [
+                dict(study, **reviewed(study["citation"], study["url"], "GLOBAL_CONTEXT"))
+                for study in ref.GLOBAL_CONTEXT_STUDIES
+            ],
+            "bsi_directory_review": bsi_directory_review(factories),
+            "bsi_coverage": "Only verified public certificates matched to FDA FEIs are included at site level. "
             "This is not an exhaustive global audit of pharmaceutical plants. "
             "A drug link requires a matching ingredient scope and location. " + ref.BSI_NOTICE,
             "disclosure_gap_basis": "Percentage of antibiotic NDC–FEI links without a verified BSI scope match. "
@@ -1121,6 +1193,7 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
         for ndc, units in sample:
             d = by_ndc[ndc]
             writer.writerow((ndc, d["generic_name"] + " " + d["strength"], units))
+    datapackage.write(out, meta)
     print(json.dumps({"counts": counts, "spl_coverage": spl_coverage}, indent=2))
 
 

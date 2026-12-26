@@ -1,3 +1,4 @@
+import { isFdaOnly, type Mode } from "./buildMode";
 import type { AttributionLevel, Drug, Factory, FactoryMap, Tier } from "./types";
 
 export interface TierInfo {
@@ -33,7 +34,7 @@ export const TIER_INFO: Record<Tier, TierInfo> = {
     label: "Company Disclosed",
     short: "Company disclosed",
     meaning:
-      "The parent company publishes some information on antibiotic wastewater. This site is not individually certified.",
+      "The parent company publishes some information on antibiotic wastewater. Our reviewed BSI set does not credit this site.",
     badge: "border-sky-200 bg-sky-50 text-sky-800",
     dot: "bg-sky-600",
     fill: "bg-sky-600",
@@ -42,7 +43,7 @@ export const TIER_INFO: Record<Tier, TierInfo> = {
     label: "Undisclosed",
     short: "Undisclosed",
     meaning:
-      "We found no public effluent disclosure or AMR certification. That is a gap in the record, not proof of pollution.",
+      "We found no public effluent disclosure, and this site is not in our reviewed BSI set, which is not a complete list of certificates. That is a gap in the record, not proof of pollution.",
     badge: "border-slate-300 bg-slate-100 text-slate-700",
     dot: "bg-slate-500",
     fill: "bg-slate-400",
@@ -60,12 +61,24 @@ export const TIER_INFO: Record<Tier, TierInfo> = {
     label: "Undisclosed · Hotspot Region",
     short: "Undisclosed, hotspot",
     meaning:
-      "We found no public disclosure, and the site’s registered address is in an industrial hub (Patancheru–Bollaram or Baddi–Barotiwala–Nalagarh) where peer-reviewed studies examined pharmaceutical residues in local water. This is regional context, not a finding about this plant.",
+      "We found no public disclosure, this site is not in our reviewed BSI set, and its registered address is in an industrial hub (Patancheru–Bollaram, Baddi–Barotiwala–Nalagarh or the Pearl River Delta) where peer-reviewed studies examined pharmaceutical residues in local water or wastewater. This is regional context, not a finding about this plant.",
     badge: "border-amber-300 bg-amber-50 text-amber-900",
     dot: "bg-amber-500",
     fill: "bg-amber-500",
   },
 };
+
+/** What an undisclosed tier can say when the sources behind it were never loaded. */
+const NOT_CHECKED: Partial<TierInfo> = {
+  label: "Disclosure not checked",
+  short: "Disclosure not checked",
+  meaning:
+    "This FDA-only build does not load certification, AMR Benchmark or regional study sources, so public disclosure for this site was not checked. No EPA compliance flag was matched to it.",
+};
+
+/** TIER_INFO for the build on screen. */
+export const tierInfo = (tier: Tier, mode?: Mode): TierInfo =>
+  isFdaOnly(mode) && isUndisclosed(tier) ? { ...TIER_INFO[tier], ...NOT_CHECKED } : TIER_INFO[tier];
 
 export const tierRank = (tier: Tier): number => TIERS.indexOf(tier);
 
@@ -124,13 +137,13 @@ export function outsideBsiScope(d: Drug, factories: FactoryMap | null): boolean 
  * - in_scope: a certificate at a linked site covers it.
  * - out_of_scope: a linked site is certified, but for other drugs.
  * - unconfirmed: a certificate names the drug, but not provably for this site or form.
- * - not_certified: no linked site holds a certificate.
- * - not_checked: factory records did not load, so the certificate text was not read.
+ * - not_certified: no linked site is in our reviewed set. Others may hold one.
+ * - not_checked: factory records did not load, or this build leaves certificates out.
  */
 export type BsiScope = "in_scope" | "out_of_scope" | "unconfirmed" | "not_certified" | "not_checked";
 
-export function bsiScope(d: Drug, factories: FactoryMap | null): BsiScope {
-  if (!factories) return "not_checked";
+export function bsiScope(d: Drug, factories: FactoryMap | null, mode?: Mode): BsiScope {
+  if (!factories || isFdaOnly(mode)) return "not_checked";
   if (d.best_tier === "bsi_certified") return outsideBsiScope(d, factories) ? "out_of_scope" : "in_scope";
   const certified = d.factories.map((f) => factories[f.fei]).filter((f) => f?.bsi_amr?.certified);
   if (certified.length === 0) return "not_certified";
@@ -138,8 +151,8 @@ export function bsiScope(d: Drug, factories: FactoryMap | null): BsiScope {
 }
 
 /** Tier label for one product. Never says "certified" for a product its certificate leaves out. */
-export function productTierLabel(d: Drug, tier: Tier, factories: FactoryMap | null): string {
-  if (tier !== "bsi_certified") return TIER_INFO[tier].label;
+export function productTierLabel(d: Drug, tier: Tier, factories: FactoryMap | null, mode?: Mode): string {
+  if (tier !== "bsi_certified") return tierInfo(tier, mode).label;
   if (!factories) return "BSI site, certificate scope not checked";
   return outsideBsiScope(d, factories) ? "BSI site, product not in certificate scope" : TIER_INFO[tier].label;
 }
