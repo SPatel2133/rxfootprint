@@ -21,7 +21,7 @@ const sitesOf = (slug: string) => Object.values(factories).filter((f) => f.compa
 
 describe("the company list", () => {
   it("gives confidential Benchmark reporting its own name, apart from no report at all", () => {
-    expect(COMPANY_FILTERS.map((f) => f.label)).toEqual(expect.arrayContaining(["Benchmark-reported (confidential)", "No public or Benchmark report"]));
+    expect(COMPANY_FILTERS.map((f) => f.label)).toEqual(expect.arrayContaining(["Benchmark-reported (confidential)", "General ESG only", "No public or Benchmark report"]));
     const sun = companies.find((c) => c.slug === "sun-pharma")!;
     const holds = (id: string) => COMPANY_FILTERS.find((f) => f.id === id)!.test(sun);
     expect([holds("benchmark_confidential"), holds("no_report"), holds("disclosing")]).toEqual([true, false, false]);

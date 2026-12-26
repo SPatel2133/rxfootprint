@@ -470,7 +470,7 @@ describe("supplier letters from the real data", () => {
   });
 
   it("sums up certificates for products that are not on the letter", () => {
-    const letter = write(find(pick("67184-1007")).find((s) => s.name.startsWith("Qilu Antibiotics"))!, "unconfirmed");
+    const letter = write(find(pick("67184-1007")).find((s) => s.items.some((i) => i.site?.fei === "3009831352"))!, "unconfirmed");
     expect([...new Set(letter.match(/KM \d+/g))]).toEqual(["KM 844306"]);
     expect(letter).toContain("lists 6 additional certificates at this address whose public entries do not name the products below");
   });

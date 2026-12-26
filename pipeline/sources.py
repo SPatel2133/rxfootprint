@@ -187,6 +187,19 @@ def registrations():
     return result
 
 
+def manufacturing_sites():
+    """Active FEIs with any registration row for manufacture. One FEI can hold several addresses with different operations."""
+    with zipfile.ZipFile(CACHE / "decrs.zip") as z:
+        rows = z.read("drls_reg.txt").decode("cp1252").splitlines()
+    table = [[v.strip() for v in line.split("\t")] for line in rows[1:]]
+    return {
+        str(int(cols[0]))
+        for cols in table
+        if len(cols) >= 14 and cols[0].isdigit() and cols[13] != "Y"
+        and "MANUFACTURE" in {op.strip() for op in cols[5].split(";")}
+    }
+
+
 def registration_expirations():
     """ISO expiration date by FEI, from the same registration row registrations() keeps."""
     with zipfile.ZipFile(CACHE / "decrs.zip") as z:
@@ -285,6 +298,9 @@ def echo_index(rows):
         key = epa_key(*(r["Fac" + k] for k in ("Name", "Street", "City", "State", "Zip")))
         if all(key):
             matches[key] = r if key not in matches else None  # ambiguous
+        # Registry IDs are strings, so they never collide with the address keys. Reviewed matches use them.
+        if registry_id := r.get("RegistryID"):
+            matches[registry_id] = r
     return matches
 
 
@@ -292,9 +308,10 @@ def echo_match(index, name, street, city, state_zip):
     if not state_zip:
         return None
     row = index.get(epa_key(name, street, city, *state_zip))
-    if not row:
-        return None
+    return echo_record(row, "EPA_ADDRESS_MATCH", "exact_city_name") if row else None
 
+
+def echo_record(row, method, confidence):
     def number(field):
         value = row[field]
         if value in ("NA", "N/A", None, ""):
@@ -302,7 +319,7 @@ def echo_match(index, name, street, city, state_zip):
         return int(str(value).replace("$", "").replace(",", ""))
 
     rid = row["RegistryID"]
-    data = provenance("echo.json", "EPA_ADDRESS_MATCH")
+    data = provenance("echo.json", method)
     data.update(
         registry_id=rid,
         fac_name=row["FacName"],
@@ -320,7 +337,7 @@ def echo_match(index, name, street, city, state_zip):
         rcra_qtrs_in_nc=number("RCRAQtrsWithNC"),
         formal_actions_5yr=number("FacFormalActionCount"),
         penalties_5yr_usd=number("FacTotalPenalties"),
-        match_confidence="exact_city_name",
+        match_confidence=confidence,
         source_url="https://echo.epa.gov/detailed-facility-report?fid=" + rid,
     )
     return data

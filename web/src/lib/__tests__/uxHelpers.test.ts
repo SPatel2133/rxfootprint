@@ -13,11 +13,12 @@ import { canadianDinIn, normalizeDin, usNdcIn } from "../canada/din";
 import { canadaIndex, searchCanada } from "../canada/search";
 import { validateDataset, type DatasetName } from "../datasets";
 import {
-  EVIDENCE_LABEL, evidenceMatrix, governingTarget, isFlagged, linkCaveat, logPosition, plainAnswer, PNEC_SCALE, pnecScale, SAFETY_LINE, targetMeaning,
+  EVIDENCE_LABEL, evidenceMatrix, evidenceVerdict, governingTarget, isFlagged, linkCaveat, logPosition, plainAnswer, PNEC_SCALE, pnecScale, SAFETY_LINE, targetMeaning,
 } from "../evidence";
 import { accountabilityFindings } from "../findings";
 import { buildSearch, searchDrugs } from "../search";
 import { fdfDeclarations, splFor } from "../spl";
+import { isLabelTextLink } from "../tiers";
 import type { Factory, IngredientPnec, RegulatoryOrder, SplMap } from "../types";
 import { DRUGS } from "./canadaFixtures";
 import { drug, site } from "./fixtures";
@@ -79,7 +80,8 @@ describe("the plain answer at the top of the drawer", () => {
       if (declared) kinds.declared++;
       else if (d.factories.length > 0) {
         kinds.linked++;
-        expect(text, d.ndc).toMatch(/^Public records link this product to /);
+        // Text on a label is not a record that links a product to a site, and the answer must not call it one.
+        expect(text, d.ndc).toMatch(d.factories.every(isLabelTextLink) ? /^Text on the label .*names a maker and place that match .+, but no facility ID confirms the link\./ : /^Public records link this product to /);
       } else {
         kinds.unlinked++;
         expect(text, d.ndc).toMatch(/^No public record we found links this product to a factory\./);
@@ -89,6 +91,15 @@ describe("the plain answer at the top of the drawer", () => {
       if (evidenceMatrix(d, factories, { spl }).find((r) => r.key === "api_identity")!.status === "documented") expect(open, `${d.ndc}: ${text}`).toBe(false);
     }
     for (const n of Object.values(kinds)) expect(n).toBeGreaterThan(100);
+  });
+
+  it("names the makers on a source label that carry no facility ID, and claims no site", () => {
+    const d = drugs.find((x) => x.ndc === "63187-320")!;
+    expect(d.factories).toEqual([]);
+    const text = answer(d);
+    expect(text).toMatch(/^No public record we found links this product to a factory\. The source product’s label names Dr\. Reddy's Laboratories .+ for manufacture, with no FDA facility ID we could match\./);
+    expect(text).toMatch(/names Beecham Pharmaceuticals \(PTE\) Limited; SmithKline Beecham Limited for the active ingredient, with no FDA facility ID we could match\.$/);
+    expect(evidenceVerdict(d, evidenceMatrix(d, factories, { spl }), spl).points).toContain("Source product’s label declares finished-dose site, with no matched facility");
   });
 
   it("keeps to the link while the label is missing", () => {
@@ -189,7 +200,8 @@ describe("plain words on the page", () => {
     const text = words(render(HeroFinding, { initial: f }));
     expect(text).toMatch(/^For [\d.]+% of the products we traced to a factory, we found no public record\./);
     expect(text).toContain(`of ${f.linked.toLocaleString("en-US")} US antibiotic products linked to a factory`);
-    expect(text).toContain(`Another ${f.unlinked.toLocaleString("en-US")} have no factory on record and are not counted.`);
+    expect(text).toContain(`Not counted: ${f.unlinked} with no factory on record (${f.leads} with a same-application lead, ${f.unlinked - f.leads} with no lead).`);
+    expect(text).toContain(`For ${f.labelText} of those, the only link is unconfirmed label text.`);
     expect(text).not.toContain((f.linked + f.unlinked).toLocaleString("en-US"));
     expect(words(render(HeroFinding, { initial: null }))).not.toMatch(/\d/);
   });

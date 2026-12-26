@@ -13,8 +13,8 @@ export const metadata = pageMetadata("/", null, HOME_DESCRIPTION);
 /** Counted at build time, so the figure is in the HTML and does not move the page when the index loads. Null when the pipeline has not run. */
 function readCounts(): HeroCounts | null {
   try {
-    const { apiUnknown, linked, unlinked } = accountabilityFindings(JSON.parse(readFileSync(path.join(process.cwd(), "public", "data", "search_index.json"), "utf8")) as Drug[]);
-    return { apiUnknown, linked, unlinked };
+    const { apiUnknown, linked, unlinked, leads, labelText } = accountabilityFindings(JSON.parse(readFileSync(path.join(process.cwd(), "public", "data", "search_index.json"), "utf8")) as Drug[]);
+    return { apiUnknown, linked, unlinked, leads, labelText };
   } catch {
     return null;
   }

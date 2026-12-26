@@ -6,9 +6,10 @@ from decimal import Decimal
 from pathlib import Path
 
 if __package__:
-    from . import bsi
+    from . import bsi, company_reports
 else:
     import bsi
+    import company_reports
 
 REVIEWED = "2026-12-25"
 PNEC_URL = "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf"
@@ -107,11 +108,11 @@ def listed(number, stage, *products, address=None, from_registration=False, form
     return dict(entry, **extra)
 
 
-def verona(number, *products):
+def verona(number, *products, **extra):
     # Vials filled with sterile powder. BSI names the active moiety, FDA the salt.
     return listed(
         number, "fdf", *products, address="Via Fleming, 2, Verona", from_registration=True,
-        forms=INJECTABLE, routes=PARENTERAL,
+        forms=INJECTABLE, routes=PARENTERAL, **extra,
     )
 
 
@@ -318,7 +319,13 @@ BSI_SITES = {
             verona("835456", "cefepime hydrochloride"),
             verona("835457", "cefotetan disodium"),
             verona("835458", "cefotaxime sodium"),
-            verona("801377", ("avibactam sodium", "ceftazidime")),
+            # Keep this last: the site summary shows the first certificate's note.
+            verona(
+                "801377",
+                ("avibactam sodium", "ceftazidime"),
+                address_ambiguity_note="BSI's product page says this product is made at Via Fleming 2, Verona. Its certificate "
+                "page lists only Viale Addetta, Tribiano. Confirm the site independently.",
+            ),
         ],
     ),
     "3006028606": (
@@ -421,6 +428,23 @@ BSI_SITES = {
                 forms=INJECTABLE,
                 routes=PARENTERAL,
                 dosage_form_scope="Rocephin brand only. Dosage form not specified by BSI.",
+            )
+        ],
+    ),
+    "3002806766": (
+        "IT",
+        "Wyeth Lederle SRL",
+        "Via Franco Gorgone, Catania,  95121, Italy (ITA)",
+        [
+            listed(
+                "819619",
+                "fdf",
+                "tigecycline",
+                address="Via Franco Gorgone, Catania",
+                from_registration=True,
+                forms=INJECTABLE,
+                routes=PARENTERAL,
+                dosage_form_scope="Tygacil brand only. BSI does not state a dosage form.",
             )
         ],
     ),
@@ -696,6 +720,8 @@ EXTRA = [
 # means a public method or public results, with the rest missing or given to the Benchmark in confidence.
 # Membership, adopting a standard, general water controls and private reports are not public reporting.
 # slug: name, HQ, registrant regex, AMRIA membership, reporting channel, citation, public disclosure note
+# "general_esg_only" means general environmental reporting with no antibiotic discharge results. It is never a
+# disclosure tier, and neither is a zero liquid discharge claim.
 PUBLIC_CHANNELS = {"public", "partial_public"}
 # Companies that publish compliance results themselves. Only these earn "company_disclosed" or can make a
 # product a more-documented option. Viatris and Fresenius Kabi publish a method but no compliance level,
@@ -830,11 +856,20 @@ COMPANIES = {
     ),
 }
 
+# The first 14 were reviewed against the AMR Benchmark. The rest were read in their own reports.
+BENCHMARKED = frozenset(COMPANIES)
+REPORTS = company_reports.REPORTS
+COMPANIES.update(
+    (slug, (r["name"], r["hq_country"], r["pattern"], False, r["channel"], r["report_url"], r["note"]))
+    for slug, r in REPORTS.items()
+)
+
 
 # Subsidiary names are anchored at the start of the legal name. For example,
 # Zydus Hospira Oncology does not match Hospira. Sources are published with the
 # facility so the ownership link can be checked separately from disclosure.
 VIATRIS_AMRIA = "https://www.viatris.com/en/About-Us/Global-Sustainability/Global-Sustainability-FAQs"
+ADDED = "2026-12-26"  # Review date of the later rows. The others were reviewed on REVIEWED.
 SUBSIDIARIES = [
     (
         "aurobindo",
@@ -892,7 +927,98 @@ SUBSIDIARIES = [
         "Viatris 2025 Form 10-K, Exhibit 21",
         "https://www.sec.gov/Archives/edgar/data/1792044/000179204426000013/ex_21xvtrsx20251231.htm",
     ),
+    # Added 2026-12-26. Left out: Sidmak Laboratories (not a Sun subsidiary), Luoxin Aurovitas Chengdu (a joint
+    # venture), Novartis Pharmaceuticals S.R.L. in Romania (Novartis, not Sandoz), Zydus Hospira Oncology (not
+    # researched), and Pharmachemie, Sicor de Mexico and SICOR S.r.l. (probably Teva, no primary proof).
+    (
+        "sun-pharma",
+        r"ohm laboratories|sun pharma canada|alkaloida vegyeszeti|taro pharmaceutical industries",
+        "Sun Pharma FY2025-26 annual report, list of subsidiaries",
+        "https://sunpharma.com/wp-content/uploads/2026/07/Sun-Pharma_AR-2025-26.pdf#page=280",
+        ADDED,
+    ),
+    (
+        "teva",
+        r"watson pharma private",
+        "Teva India contact page, which gives the FDA address",
+        "https://www.tevapharm.in/contact-us/",
+        ADDED,
+    ),
+    (
+        "aurobindo",
+        r"aurovitas pharma taizhou|auro peptides",
+        "Aurobindo Pharma FY2025-26 integrated report, subsidiaries",
+        "https://www.aurobindo.com/api/uploads/annualreports/Aurobindo-Pharma-IR-2026_For-web.pdf#page=115",
+        ADDED,
+    ),
+    (
+        "pfizer",
+        r"king pharmaceuticals",
+        "Pfizer page on its Rochester, Michigan site",
+        "https://www.pfizer.com/products/pfizer-global-supply/us-manufacturing-sites/rochester",
+        ADDED,
+    ),
+    (
+        "pfizer",
+        r"wyeth lederle|wyeth biopharma|wyeth pharmaceutical division|pharmacia hepar",
+        "Pfizer 2025 Form 10-K, Exhibit 21",
+        "https://www.sec.gov/Archives/edgar/data/78003/000007800326000026/pfe-exh21x12312025x10k.htm",
+        ADDED,
+    ),
+    (
+        "sandoz",
+        r"fougera pharmaceuticals",
+        "Sandoz 2025 integrated annual report, subsidiaries. Page 26 says closure of the site was announced in 2024",
+        "https://sandoz-com.cms.sandoz.com/sites/default/files/Media%20Documents/Sandoz%20Integrated%20Annual%20Report%202025.pdf#page=155",
+        ADDED,
+    ),
+    (
+        "viatris",
+        # DPT is a contract manufacturer. Its products can belong to unrelated labelers.
+        r"dpt laboratories|alphapharm|upjohn manufacturing ireland",
+        "Viatris 2025 Form 10-K, Exhibit 21",
+        "https://www.sec.gov/Archives/edgar/data/1792044/000179204426000013/ex_21xvtrsx20251231.htm",
+        ADDED,
+    ),
+    (
+        "cipla",
+        r"medispray laboratories",
+        "Cipla FY2025-26 annual report, indirectly held subsidiaries",
+        "https://www.cipla.com/sites/default/files/Cipla-Annual-Report-FY2025-26.pdf#page=360",
+        ADDED,
+    ),
+    (
+        "hikma",
+        r"thymoorgan",
+        "Hikma 2025 annual report, note 38",
+        "https://www.hikma.com/media/wsnfgf3v/1-2025-annual-report.pdf#page=106",
+        ADDED,
+    ),
+    (
+        "fresenius-kabi",
+        r"fenwal international",
+        "Fresenius participations in affiliated companies, 2025",
+        "https://fresenius.com/sites/default/files/2026-03/participations-in-affiliated-and-associated-companies-2025.pdf#page=56",
+        ADDED,
+    ),
 ]
+# Subsidiaries of companies that publish results, where no parent report read here names the site. Teva, for
+# example, reports on 19 of 26 sites. Ownership is shown, but these sites get no company tier until the parent
+# confirms that its results cover them.
+DISCLOSURE_UNCONFIRMED = re.compile(
+    r"(?:watson pharma private|aurovitas pharma taizhou|auro peptides|fougera pharmaceuticals|medispray laboratories)\b",
+    re.IGNORECASE,
+)
+
+
+def reports_for(site):
+    """The company publishes results against antibiotic limits, and nothing leaves open whether they cover this site."""
+    return site["company_slug"] in QUANTIFIED and not site.get("parent_disclosure_unconfirmed")
+
+
+def labeler_reports(name):
+    """The labeler belongs to a company that publishes results, by the same rules as a site."""
+    return company(name) in QUANTIFIED and not DISCLOSURE_UNCONFIRMED.match(name)
 
 
 def subsidiary(name):
@@ -904,7 +1030,7 @@ def company(name):
     if parent:
         return parent[0]
     return next(
-        (key for key, row in COMPANIES.items() if re.match("(?:" + row[2] + r")\b", name, re.IGNORECASE)),
+        (key for key, row in COMPANIES.items() if row[2] and re.match("(?:" + row[2] + r")\b", name, re.IGNORECASE)),
         None,
     )
 

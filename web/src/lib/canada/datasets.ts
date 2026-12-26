@@ -1,3 +1,5 @@
+import { DISCLOSURE_ORDER } from "../leaderboard";
+import type { ReportingChannel } from "../types";
 import type { CanadaDrugRecord, CanadaMeta } from "./types";
 
 export interface CanadaDatasets {
@@ -43,6 +45,9 @@ type Shape = Record<string, (v: unknown) => boolean>;
 const badField = (record: Record<string, unknown>, shape: Shape) => Object.keys(shape).find((k) => !shape[k]!(record[k])) ?? null;
 const shaped = (shape: Shape) => (v: unknown) => isObject(v) && badField(v, shape) === null;
 
+const orMissing = (check: (v: unknown) => boolean) => (v: unknown) => v === undefined || v === null || check(v);
+const isUrl = (v: unknown) => typeof v === "string" && /^https:\/\//.test(v);
+
 const INGREDIENT: Shape = { name: isText, strength: isText, strength_unit: isText, dosage_value: isText, dosage_unit: isText, pnec_key: orNull(isText) };
 const DRUG: Shape = {
   din: (v) => typeof v === "string" && /^\d{8}$/.test(v),
@@ -50,6 +55,12 @@ const DRUG: Shape = {
   atc_code: orNull(isText), atc_name: orNull(isText), schedule: isText, dosage_form: isText, route: isText,
   ingredients: (v) => Array.isArray(v) && v.every(shaped(INGREDIENT)),
   pnec_keys: (v) => Array.isArray(v) && v.every(isText),
+  // Both carry the sentence that keeps them from being misread, so a record without it is refused.
+  corporate_context: orMissing(shaped({ company_slug: isText, company_name: isText, reporting_channel: (v) => DISCLOSURE_ORDER.includes(v as ReportingChannel), note: (v) => isText(v) && /does not identify/.test(v as string) })),
+  literature_pnec: orMissing(shaped({
+    ingredient: isText, pnec_res_ng_l: isCount, source: isText, source_url: isUrl, uncertainty: (v) => v === "high" || v === "standard", uncertainty_note: isText,
+    method_note: (v) => isText(v) && /does not use an assessment factor/.test(v as string),
+  })),
   is_systemic_j01: isFlag, critical_vulnerable: isFlag,
   critical_vulnerable_note: (v) => v === undefined || v === null || isText(v),
   group_din_owner_count: (v) => v === undefined || v === null || isCount(v), sole_din_owner_in_group: (v) => v === undefined || v === null || isFlag(v),

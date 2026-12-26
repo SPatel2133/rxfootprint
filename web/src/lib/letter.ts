@@ -1,4 +1,4 @@
-import { dmrCounts, dmrView, epaEntries, epaSummary, exceedanceLine } from "./epa";
+import { countCaveat, dmrCounts, dmrView, epaEntries, epaSummary, exceedanceLine } from "./epa";
 import {
   certificateEdition, certificateForms, certificateGaps, certificatesOf, evidenceMatrix, isFlagged, openGaps, rowStatusLabel, siteExpiryWarnings, siteRole, siteRoleText,
   STAGE_LABEL, type EvidenceRow, type ExpiryWarning, type SiteRole,
@@ -12,7 +12,7 @@ import { date, number, oneLine, place, plural, siteName } from "./format";
 import { ORDER_CAVEAT, orderSummary, orderText } from "./orders";
 import { AMRIA_PNEC_URL, DEFAULT_PNEC_NG_L, ingredientPnecs, ngl, pnecNotes, strictest, WHO_GUIDANCE_URL } from "./pnec";
 import { isRepackaged, isRepackLabel, splFor } from "./spl";
-import { holdsBsiCertificate, isUndisclosed, namesDrug } from "./tiers";
+import { holdsBsiCertificate, isLabelTextLink, isUndisclosed, namesDrug, recordOf } from "./tiers";
 import type { BsiCertificate, BuildMode, Company, Drug, EvidenceKey, Factory, FactoryLink, FactoryMap, IngredientPnec, Pnec, SplEvidence, SplMap } from "./types";
 
 /**
@@ -83,6 +83,8 @@ export interface Supplier {
   /** The firm on the label, set when that label declares only repacking or relabeling. It gets the letter, not the maker. */
   repackager?: string | null;
   company?: Company | null;
+  /** Owns the linked site, where nothing shows that its reporting covers it. Never cited as the site's own disclosure. */
+  parent?: Company | null;
   /** Reviewed companies behind the linked sites, where a labeler buys from more than one. */
   companies?: Company[];
   /** Contracts the list names for these products. */
@@ -226,13 +228,15 @@ function groupSuppliers(rows: AuditRow[], { factories, spl, companies }: Supplie
     const total = totals.get(drug.ndc)!;
     const mixed = total.measures.size > 1;
     for (const site of labeled && drug.factories.length === 0 ? [null] : drug.factories) {
-      const factory = (site && factories?.[site.fei]) ?? null;
+      const factory = site && recordOf(site, factories);
       const item: SupplierItem = {
         drug, site, factory, units: mixed ? null : total.units, volume: total.volume, unitOfMeasure: mixed ? null : [...total.measures][0], label: splFor(spl, drug.ndc),
         role: site ? siteRole(drug, site, spl) : NO_ROLE, gaps: openGaps(evidenceMatrix(drug, factories, { site: site ?? undefined, spl })),
       };
       if (!include(item)) continue;
-      const slug = factory?.company_slug;
+      // Ownership alone is no disclosure, so such a site keeps its own name and its parent's reporting stays off the letter.
+      const owned = factory?.parent_disclosure_unconfirmed === true;
+      const slug = owned ? null : factory?.company_slug;
       if (labeled || !site) {
         const name = oneLine(drug.labeler ?? "");
         const key = `labeler:${nameKey(name, drug.ndc)}`;
@@ -246,7 +250,7 @@ function groupSuppliers(rows: AuditRow[], { factories, spl, companies }: Supplie
       const repackager = byRepackager && isRepackaged(drug, spl) ? oneLine(drug.labeler ?? "") || null : null;
       const key = `${slug || nameKey(site.name, site.fei)}${repackager ? `|via:${nameKey(repackager, drug.ndc)}` : ""}`;
       let s = suppliers.get(key);
-      if (!s) suppliers.set(key, (s = { key, name: siteName(site), groupBy, items: [], repackager, company: companies?.find((c) => c.slug === slug) ?? null }));
+      if (!s) suppliers.set(key, (s = { key, name: siteName(site), groupBy, items: [], repackager, company: companies?.find((c) => c.slug === slug) ?? null, parent: owned ? (companies?.find((c) => c.slug === factory!.company_slug) ?? null) : null }));
       else if (site.name?.trim() && !s.items.some((i) => i.site?.name?.trim())) s.name = siteName(site);
       if (!s.items.some((i) => i.drug.ndc === drug.ndc && i.site?.fei === site.fei)) s.items.push(item);
     }
@@ -258,7 +262,7 @@ function groupSuppliers(rows: AuditRow[], { factories, spl, companies }: Supplie
     const firms = certifiedFirms(factories);
     const keys = (items: LinkedItem[]) => new Set(items.map((i) => nameKey(i.site.name, i.site.fei)));
     const here = keys(linked(s.items).filter((i) => holdsBsiCertificate(i.factory)));
-    s.heldAtOtherSites = [...keys(linked(s.items))].flatMap((k) => (here.has(k) ? [] : (firms.get(k) ?? [])));
+    s.heldAtOtherSites = [...keys(linked(s.items).filter((i) => !isLabelTextLink(i.site)))].flatMap((k) => (here.has(k) ? [] : (firms.get(k) ?? [])));
   }
   const antibiotics = (s: Supplier) => s.items.filter((i) => i.drug.is_antibiotic);
   const rank = new Map([...suppliers.values()].map((s) => [s, { antibiotic: weight(antibiotics(s)), all: weight(s.items), count: antibiotics(s).length }]));
@@ -293,9 +297,9 @@ export const byPriority = (s: Supplier): SupplierItem[][] =>
       openCount(b) - openCount(a) || a[0]!.drug.generic_name.localeCompare(b[0]!.drug.generic_name) || a[0]!.drug.ndc.localeCompare(b[0]!.drug.ndc),
   );
 
-/** Makers with no public disclosure behind the NDCs in this formulary. */
+/** Makers with no public disclosure behind the NDCs in this formulary. A maker known only from label text is not confirmed, so it is left out. */
 export const undisclosedSuppliers = (rows: AuditRow[], factories: FactoryMap | null, companies: Company[] | null = null): Supplier[] =>
-  groupSuppliers(rows, { factories, companies }, { groupBy: "factory" }, (i) => i.site !== null && isUndisclosed(i.site.tier));
+  groupSuppliers(rows, { factories, companies }, { groupBy: "factory" }, (i) => i.site !== null && !isLabelTextLink(i.site) && isUndisclosed(i.site.tier));
 
 const TODAY = () => new Date().toISOString().slice(0, 10);
 
@@ -378,7 +382,7 @@ const siteLines = (lead: string, all: SupplierItem[]) => {
   const items = linked(all);
   if (items.length === 0) return [`     ${lead}: none in the public records we hold. Please name the finished-dose and API sites`];
   return [
-  ...items.slice(0, MAX_SITES).map(({ site, role }) => `     ${lead}: ${siteName(site)}, ${place(site)} (FEI ${site.fei}); ${siteRoleText(role)}${site.unconfirmed_address_match ? "; matched by address only, please confirm" : ""}`),
+  ...items.slice(0, MAX_SITES).map(({ site, role }) => `     ${lead}: ${siteName(site)}, ${place(site)} (FEI ${site.fei}); ${siteRoleText(role)}${site.unconfirmed_address_match ? "; matched by address only, please confirm" : isLabelTextLink(site) ? "; matched by label text only, please confirm" : ""}`),
   ...(items.length > MAX_SITES ? [`     And ${plural(items.length - MAX_SITES, "more linked site")}`] : []),
   ];
 };
@@ -443,7 +447,7 @@ function productSummary(products: SupplierItem[][], fdaOnly: boolean): string {
 }
 
 /** Which opening leads. A letter can need more than one, because a supplier can have several sites. */
-export type LetterOpening = "epa_flagged" | "regulatory_order" | "partial_certificate" | "company_disclosed" | "fda_only" | "undisclosed" | "unlinked";
+export type LetterOpening = "epa_flagged" | "regulatory_order" | "partial_certificate" | "company_disclosed" | "fda_only" | "undisclosed" | "label_text" | "unlinked";
 
 export const OPENING_LABEL: Record<LetterOpening, string> = {
   epa_flagged: "EPA record",
@@ -452,6 +456,7 @@ export const OPENING_LABEL: Record<LetterOpening, string> = {
   company_disclosed: "company disclosure",
   fda_only: "certification not checked",
   undisclosed: "no disclosure found",
+  label_text: "site known only from label text",
   unlinked: "no factory on record",
 };
 
@@ -462,7 +467,7 @@ const discloses = (s: Supplier) =>
   reporters(s).length > 0 ||
   s.items.some((i) => i.site?.tier === "company_disclosed" || i.factory?.evidence?.some((e) => e.level === "company_disclosed"));
 
-/** An order is never passed on to a product whose only tie to the site is an unconfirmed address. */
+/** An order is never passed on to a product whose only tie to the site is an unconfirmed address. A label-text link carries no factory record at all. */
 const ordered = (i: LinkedItem) => hasOrders(i.factory) && !i.site.unconfirmed_address_match;
 
 /** The tier alone is enough when the factory record did not load: never tell a certified site we found nothing. */
@@ -479,7 +484,9 @@ export function letterOpenings(s: Supplier, buildMode?: BuildMode | null): Lette
   ];
   const known = found.filter((o): o is LetterOpening => o !== false);
   const sites = linked(s.items).length;
-  if (known.length === 0 && sites > 0) known.push("undisclosed");
+  const byText = linked(s.items).filter((i) => isLabelTextLink(i.site)).length;
+  if (known.length === 0 && sites > byText) known.push("undisclosed");
+  if (byText > 0) known.push("label_text");
   return sites < s.items.length ? [...known, "unlinked"] : known;
 }
 
@@ -491,8 +498,9 @@ const sentenceList = (items: string[]) => (items.length < 2 ? items.join("") : `
  * Where every statement about what we hold comes from. The letter goes out under
  * the hospital's name, and the hospital searched and verified nothing itself.
  */
-const REVIEWED_COMPANIES = 14;
-export const COMPILED = `According to public records compiled in RxFootprint (reviewing ${REVIEWED_COMPANIES} benchmarked companies and selected public BSI listings)`;
+/** Companies with amr_benchmark_2026_assessed in companies.json, and never the whole file. A test holds the two together. */
+export const BENCHMARKED_COMPANIES = 14;
+export const COMPILED = `According to public records compiled in RxFootprint (reviewing ${BENCHMARKED_COMPANIES} benchmarked companies and selected public BSI listings)`;
 const COMPILED_AGAIN = "According to the same records";
 
 /** Our screening rule put the site here. EPA itself designated nothing. */
@@ -511,6 +519,7 @@ function epaParagraph(items: SupplierItem[]): string {
       counts && `    Discharge monitoring under permit ${dmr!.permits.join(", ")}: ${counts}.`,
       ...(dmr?.exceedances ?? []).slice(0, 2).map((x) => `      Exceedance: ${exceedanceLine(x)}.`),
       counts && `    ${dmr!.note}`,
+      countCaveat(echo) && `    About this record: ${countCaveat(echo)}`,
       `    Source: ${echo.source_url}`,
     ].filter(Boolean).join("\n");
   });
@@ -639,8 +648,14 @@ function openingParagraph(kind: LetterOpening, s: Supplier, today: string): stri
           ? " The AMR Benchmark reports receiving some information in confidence, which a buyer cannot check."
           : channels.includes("historical_only")
             ? " Earlier reporting is on record, but nothing current."
-            : ""
-      } That is a gap in the public record, not a finding about any site. If this has already been published, or a site holds a certificate, please send us the link or number and we will correct our record.`;
+            : channels.includes("general_esg_only")
+              ? " General environmental reporting is on record, with no antibiotic discharge results in what was read."
+              : ""
+      }${s.items.some((i) => i.factory?.parent_disclosure_unconfirmed) ? " A parent company of a site below publishes some results, but nothing in the records shows that they cover that site." : ""} That is a gap in the public record, not a finding about any site. If this has already been published, or a site holds a certificate, please send us the link or number and we will correct our record.`;
+    }
+    case "label_text": {
+      const products = byProduct(s.items.filter((i) => i.site !== null && isLabelTextLink(i.site)));
+      return `For ${products.length === productCount(s) ? (products.length === 1 ? "the product below" : "the products below") : `${number(products.length)} of the products below`}, the site shown rests only on a maker and place printed on a label. No facility ID confirms it. Please confirm or correct the finished-dose site and name the active ingredient (API) site.`;
     }
     case "unlinked": {
       const products = byProduct(s.items.filter((i) => i.site === null));

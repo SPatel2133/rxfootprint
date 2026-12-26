@@ -358,10 +358,12 @@ const smallControls = (page) =>
     .map(({ el, b }) => `${el.textContent.trim().slice(0, 30) || el.getAttribute("aria-label")} (${Math.round(b.width)}×${Math.round(b.height)})`), MIN_TARGET);
 
 /** The queries that used to find nothing, a typo, the NDC help and the worked example. */
-async function searchLikeAPerson(page) {
+async function searchLikeAPerson(page, unlinked) {
   await page.goto("/");
   check((await page.text("h1")).trim() === "Who made the active ingredient in your antibiotic?", "The headline does not ask the page's question");
   check(/For [\d.]+% of the products we traced to a factory, we found no public record/.test(await page.text("main")), "The finding is missing under the headline");
+  // The split of the unlinked products, and the label-text links inside the linked ones, read from the data.
+  includesAll(await page.text("main"), [unlinked, "the only link is unconfirmed label text"], "The home page");
   const row = "section[aria-label='Results'] li > button";
   const results = (test) => page.waitFor(`results for ${test}`, (s, t) => {
     const rows = [...document.querySelectorAll(s)].map((r) => r.textContent.toLowerCase());
@@ -630,7 +632,11 @@ async function useCanada(page) {
     "not necessarily the manufacturing site", "Not public in Canada",
   ], "The DIN drawer");
   check(!/more-documented|BSI-certified|leaderboard|safe to switch/i.test(await page.text(drawer)), "The DIN drawer makes a claim that Canadian records cannot support");
+  includesAll(await page.text("section[aria-label='Corporate-level reporting']"), ["does not identify this DIN’s factory", "Sandoz", "Partly public"], "The corporate panel");
+  check(await page.evaluate(() => document.querySelector("section[aria-label='Corporate-level reporting'] a")?.getAttribute("href") === "/leaderboard"), "The corporate panel does not link to the company list");
   await stage("DIN drawer", "drawer");
+  await page.evaluate(() => document.querySelector("section[aria-label='Corporate-level reporting']").scrollIntoView({ block: "center" }));
+  await page.shot("canada-corporate");
   await page.press("Escape");
   await page.waitFor("Escape to close the DIN drawer", () => !document.querySelector("dialog[open]") && !location.search.includes("din="));
 
@@ -640,8 +646,17 @@ async function useCanada(page) {
   await page.waitFor("the sole owner of IV ciprofloxacin", (s) => document.querySelectorAll(s).length === 1 && document.querySelector(s).textContent.includes("02304759"), row);
   includesAll(await page.text(row), ["Not on Health Canada list", "Sole DIN owner — protect supply"], "The IV ciprofloxacin row");
 
+  // Neither WHO nor AMRIA lists dalbavancin, so a research value stands apart with its method.
+  await page.settled(); // the drawer's link prefetches its page, and leaving in the middle would lose count of it
+  await page.goto("/canada?din=02480522");
+  await page.waitFor("the research value for dalbavancin", () => document.querySelector("section[aria-label='Research value']")?.textContent.includes("conversion factor 0.004 (equal to dividing by 250); does not use an assessment factor"));
+  check(!(await page.evaluate((s) => document.querySelector(`${s} table`), drawer)), "The research value sits in a table of WHO and AMRIA targets");
+  await page.evaluate(() => document.querySelector("section[aria-label='Research value']").scrollIntoView({ block: "center" }));
+  await stage("research value", "research-value");
+  await page.press("Escape");
+  await page.waitFor("Escape to close the dalbavancin drawer", () => !document.querySelector("dialog[open]"));
+
   // The same digits are a US NDC for metronidazole. In Canada they are another drug, outside this index.
-  await page.click("button", { text: "Clear search" });
   await page.type("#din-q", "02450860");
   await page.waitFor("02450860 to find nothing", (s) => !document.querySelector(s) && document.querySelector("[data-results]").textContent.includes("DIN 02450860 is not in this antibiotic index"), row);
   check(!/metronidazole/i.test(await page.text("[data-results]")), "A Canadian DIN was read as a US product code");
@@ -694,6 +709,60 @@ async function useCanada(page) {
   includesAll(await page.text("#water-evidence"), ["24.4 million antimicrobial prescriptions", "Drug and Health Product Inspections Database", "Do not divide this figure by a PNEC"], "The Canadian water evidence");
   await stage("GPO RFP insert and policy", "gpo");
   check(small.length === 0, `Controls smaller than ${MIN_TARGET}px: ${[...new Set(small)].join(", ")}`);
+}
+
+/** The company list: everyone in the file, the two kinds of review, and the filter for general reports. */
+async function readCompanies(page) {
+  const companies = readData("companies");
+  const general = companies.filter((c) => c.reporting_channel === "general_esg_only").length;
+  await page.goto("/leaderboard");
+  const shown = (n) => [...document.querySelectorAll("main tbody button[aria-expanded], main ul > li > button[aria-expanded]")].filter((b) => b.getClientRects().length > 0).length === n;
+  await page.waitFor(`all ${companies.length} companies`, shown, companies.length);
+  includesAll(await page.text("main"), ["14 of 44 companies were reviewed against the AMR Benchmark", "rests on its 2018 edition", "0 of the other 30 publish results against antibiotic limits"], "The company list");
+  await page.click("[aria-label='Filter companies'] button", { text: "General ESG only" });
+  await page.waitFor(`the ${general} companies with general reports only`, shown, general);
+  await page.type("input[aria-label='Find a company']", "J. B. Chemicals");
+  await page.waitFor("one company", shown, 1);
+  await page.click(page.size.mobile ? "main ul > li > button[aria-expanded]" : "main tbody button[aria-expanded]");
+  await page.waitFor("the coverage note", () => /merged into Torrent Pharmaceuticals on 8 July 2026/.test(document.querySelector("main").textContent) && Boolean(window.__find("h3", "Which sites this covers")));
+  includesAll(await page.text("main"), ["Claims zero liquid discharge (ZLD)", "A claim is not evidence that an antibiotic limit is met", "nothing here is a Benchmark assessment"], "The company record");
+  const small = await smallControls(page);
+  check(small.length === 0, `Controls smaller than ${MIN_TARGET}px: ${[...new Set(small)].join(", ")}`);
+  await page.clean("Company list");
+  await page.shot("companies");
+}
+
+/** The kinds of evidence that say least. Each has to carry its own limit on the page. */
+async function readWeakEvidence(page, { text, lead, several }) {
+  const site = "dialog[open] button[aria-controls^='site-']";
+  await page.goto("/?ndc=0781-1852");
+  await page.click(site);
+  await page.waitFor("the EU register archive", () => {
+    const section = document.querySelector("dialog[open] section[aria-label^='EEA E-PRTR historical archive']");
+    return section?.getClientRects().length > 0 && section.textContent.includes("Historical archive (2007–2019). Tracks general industrial pollutants only; no antibiotic APIs are reported in E-PRTR.");
+  });
+  await page.evaluate(() => document.querySelector("dialog[open] section[aria-label^='EEA E-PRTR']").scrollIntoView({ block: "center" }));
+  await page.clean("EU register archive");
+  await page.shot("eprtr");
+
+  await page.goto(`/?ndc=${text}`);
+  await page.waitFor("the label-text tag", (s) => document.querySelector(s)?.textContent.includes("Unconfirmed label-text match"), site);
+  await page.click(site);
+  await page.waitFor("what a label-text link leaves out", () => document.querySelector("dialog[open]").textContent.includes("We attach no certificate, company reporting, EPA record or regulator’s order of this site to the product"));
+  check(!/US EPA record|EPA compliance flag/.test(await page.text("dialog[open]")), "A label-text link shows an EPA record");
+  await page.clean("Label-text link");
+  await page.shot("label-text");
+
+  for (const ndc of [lead, several]) {
+    await page.goto(`/?ndc=${ndc}`);
+    await page.waitFor(`the lead for ${ndc}`, () => document.querySelector("dialog[open] section[aria-label='Same-application lead'] li")?.textContent.includes("FEI"));
+    const section = await page.text("dialog[open] section[aria-label='Same-application lead']");
+    check(section.includes("not a direct NDC site link"), `The lead for ${ndc} reads as a link`);
+    check(section.includes("names more than one finished-dose site") === (ndc === several), `The lead for ${ndc} is wrong about how many sites the application names`);
+    await page.evaluate(() => document.querySelector("dialog[open] section[aria-label='Same-application lead']").scrollIntoView({ block: "center" }));
+    await page.clean(`Same-application lead ${ndc}`);
+    await page.shot(ndc === several ? "lead-several" : "lead");
+  }
 }
 
 /** What a crawler, or a reader without JavaScript, gets. */
@@ -897,6 +966,21 @@ async function auditWithoutCompanies(page) {
   await page.shot("no-companies");
 }
 
+const readData = (n) => JSON.parse(readFileSync(path.join(WEB, `public/data/${n}.json`), "utf8"));
+
+/** One product for each kind of weak evidence, and how the home page counts the unlinked ones. */
+function weakExamples() {
+  const drugs = readData("search_index");
+  const leads = drugs.filter((d) => d.anda_leads);
+  const none = drugs.filter((d) => d.is_antibiotic && d.factories.length === 0).length;
+  return {
+    text: drugs.find((d) => d.factories.some((f) => f.prose_match_unconfirmed)).ndc,
+    lead: leads.find((d) => !d.anda_leads.multi_site).ndc,
+    several: leads.find((d) => d.anda_leads.multi_site).ndc,
+    unlinked: `${none} with no factory on record (${leads.length} with a same-application lead, ${none - leads.length} with no lead)`,
+  };
+}
+
 /** A product whose linked site holds a certificate near or past its end date. Read from the data, so a refresh cannot break the test. */
 function expiringExample() {
   const read = (n) => JSON.parse(readFileSync(path.join(WEB, `public/data/${n}.json`), "utf8"));
@@ -1017,11 +1101,14 @@ async function main() {
 
     const expiring = expiringExample();
     const warnings = warningExamples();
+    const weak = weakExamples();
     console.log(`  info  closed-card warnings with an example in the data: ${warnings.map((w) => `${w.text} (${w.ndc})`).join(", ") || "none"}`);
     for (const size of SIZES) {
       for (const route of ROUTES) await step(`visit ${route}`, size, (p) => visitRoute(p, route));
       await step("look up 50090-1648 and read its label", size, lookUpDrug);
-      await step("search the way people type", size, searchLikeAPerson);
+      await step("search the way people type", size, (p) => searchLikeAPerson(p, weak.unlinked));
+      await step("read the company list", size, readCompanies);
+      await step("see what weak evidence leaves open", size, (p) => readWeakEvidence(p, weak));
       await step("search for what is not there", size, searchMisses);
       await step("follow a code across the border", size, crossTheBorder);
       await step("see every warning on closed site cards", size, (p) => readClosedCards(p, warnings));

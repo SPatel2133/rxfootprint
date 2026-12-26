@@ -3,11 +3,12 @@
 from collections import Counter
 
 if __package__:
-    from . import bsi
+    from . import bsi, company_reports
     from . import reference_data as ref
     from . import sources as src
 else:
     import bsi
+    import company_reports
     import reference_data as ref
     import sources as src
 
@@ -30,7 +31,19 @@ def company_presence(slug, name):
         if ref.company(c.get("certificate_holder") or site[1]) == slug
     ]
     unconfirmed = sum(bool(c.get("address_ambiguity_note")) for c in certificates)
-    if count:
+    known = True
+    if slug in company_reports.CERTIFIED_NOT_COUNTED:
+        known, count = False, None
+        note = (
+            f"BSI's public directory lists current certificates for {name} on {bsi.REVIEWED}. The total was not counted. "
+            f"{len(certificates) - unconfirmed} matched to a US-linked site by exact name and address. "
+            + (f"{unconfirmed} at a US-linked address where the match is not fully confirmed. " if unconfirmed else "")
+            + "This is company-level evidence and certifies no product by itself."
+        )
+    elif slug in company_reports.BSI_NOT_SEARCHED:
+        known, count = False, None
+        note = f"BSI's public directory was not searched for {name}, so whether it holds a certificate is unknown."
+    elif count:
         note = (
             f"On {bsi.REVIEWED}, BSI's public directory listed {count} current certificate{'s'[: count > 1]} for {name} or "
             f"its subsidiaries, covering sites in {', '.join(countries)}. "
@@ -44,7 +57,8 @@ def company_presence(slug, name):
             "Certificates held under an unrelated company name would not be recognized."
         )
     return {
-        "bsi_company_has_certified_sites": bool(count),
+        # Null when the directory was not searched for the company.
+        "bsi_company_has_certified_sites": bool(count) if known else True if certificates else None,
         "bsi_company_certificate_count": count,
         "bsi_company_sites_note": note,
         "bsi_company_source": bsi_directory_source("COMPANY_NAME", query),
@@ -57,6 +71,41 @@ def bsi_directory_source(method, company=None):
         "source_url": bsi.results_url(company),
         "retrieved_at": bsi.REVIEWED,
         "linkage_method": method,
+    }
+
+
+def reported_by(slug, note, url):
+    """Where the company's reporting is described: its Benchmark card, or its own report."""
+    if slug in ref.BENCHMARKED:
+        return {
+            "amr_benchmark_disclosure": "partial"
+            if ref.COMPANIES[slug][4] in ref.PUBLIC_CHANNELS
+            else "historical_only"
+            if ref.COMPANIES[slug][4] == "historical_only"
+            else "undisclosed",
+            "amr_benchmark_2026_assessed": True,
+            "amr_benchmark_summary": note,
+            "amr_benchmark_url": url,
+            **dict.fromkeys(
+                ("report_title", "report_year", "report_url", "zld_claimed", "facility_coverage_note", "parent_company", "verification_quote")
+            ),
+            **reviewed(AMR, url, "COMPANY_NAME"),
+        }
+    report = ref.REPORTS[slug]
+    return {
+        "amr_benchmark_disclosure": "not_assessed",
+        "amr_benchmark_2026_assessed": False,
+        "amr_benchmark_summary": None,
+        "amr_benchmark_url": None,
+        **{
+            k: report[k]
+            for k in ("report_title", "report_year", "report_url", "zld_claimed", "facility_coverage_note", "parent_company", "verification_quote")
+        },
+        # With no report to cite, the source is the member directory, which lists none of these companies.
+        "source_name": report["report_title"] or "AMR Industry Alliance member directory",
+        "source_url": url or ref.MEMBERS,
+        "retrieved_at": company_reports.REVIEWED,
+        "linkage_method": "COMPANY_NAME",
     }
 
 
@@ -89,18 +138,9 @@ def companies(factories, supplied, ab, index, who):
                 **company_presence(slug, name),
                 who_pqp_products=applicants[slug],
                 amria_member=member,
-                amr_benchmark_disclosure=(
-                    "partial"
-                    if channel in ref.PUBLIC_CHANNELS
-                    else "historical_only"
-                    if channel == "historical_only"
-                    else "undisclosed"
-                ),
                 reporting_channel=channel,
                 public_quantitative_reporting=slug in ref.QUANTIFIED,
                 public_disclosure_note=note,
-                amr_benchmark_summary=note,
-                amr_benchmark_url=url,
                 antibiotic_factory_links=len(antibiotic_links),
                 bsi_certified_antibiotic_links=covered,
                 sample_antibiotics=[v for v, _ in names.most_common(5)],
@@ -119,7 +159,7 @@ def companies(factories, supplied, ab, index, who):
                     if slug == "viatris"
                     else {}
                 ),
-                **reviewed(AMR, url, "COMPANY_NAME"),
+                **reported_by(slug, note, url),
             )
         )
     return sorted(result, key=lambda x: (-x["antibiotic_ndcs"], x["slug"]))
@@ -193,7 +233,7 @@ def reviewed_sources(hot):
             "amr_benchmark",
             AMR,
             ref.BENCHMARK_CONTEXT["source_url"],
-            "Company evidence. Individual report cards and historical exceptions are linked in each company record.",
+            f"Company evidence for {len(ref.BENCHMARKED)} companies. Individual report cards and historical exceptions are linked in each company record.",
         ),
         (
             "amria_membership",
@@ -222,4 +262,17 @@ def bsi_certificate_review(factories):
         "reviewed_not_matched": ref.BSI_NOT_MATCHED,
         "note": "Only sites linked to US products were reviewed. Search BSI's directory for any other certificate.",
         **bsi_directory_source("BSI_SITE_ADDRESS"),
+    }
+
+
+def company_report_review():
+    """The companies read outside the Benchmark. Each record in companies.json links its own report."""
+    return {
+        "companies_reviewed": len(ref.REPORTS),
+        "general_reporting_only": sum(r["channel"] == "general_esg_only" for r in ref.REPORTS.values()),
+        "none_found": sum(r["channel"] == "none_found" for r in ref.REPORTS.values()),
+        "publishing_antibiotic_results": 0,
+        "reviewed_at": company_reports.REVIEWED,
+        "note": "No antibiotic discharge results were found in the material read. That does not prove none exist. "
+        "A zero liquid discharge claim is a company statement and is never evidence that an antibiotic target is met.",
     }

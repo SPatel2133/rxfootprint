@@ -1,4 +1,4 @@
-# RxFootprint v7.0.0: design and data contracts
+# RxFootprint v8.0.0: design and data contracts
 
 ## Mission
 
@@ -10,13 +10,17 @@ Five routes (`/`, `/audit`, `/leaderboard`, `/hotspots`, `/canada`), static JSON
 
 - Label declarations, ProPublica links and FDA site registrations stay separate. A registration never shows what a site did for one product, and a label never shows which site made a lot.
 - **An address match is not proof.** Unless a current label names the site by establishment ID, an `ADDRESS_MATCH` link carries `unconfirmed_address_match`. It sets no EPA or regional flag and never supports an option. It keeps a company or certificate tier only where the label's text names the registered firm as the maker.
+- **Label text is not an ID.** Where a label declares no establishment but prints a maker and place that match exactly one FDA registration, the link has `linkage_method: SPL_PROSE_UNIQUE_FEI` and `prose_match_unconfirmed`. It sets no flag, tier, certificate, company credit or order, and never supports an option. The app reads the site's record through one function, `recordOf`, which returns nothing for such a link.
+- **A lead is not a link.** `anda_leads` names sites that another labeler's product under the same FDA application declares. It appears only on unlinked products, counts in no total, and is always titled "Same-application lead — not a direct NDC site link".
+- **Ownership is not disclosure.** `parent_disclosure_unconfirmed` marks a subsidiary whose parent publishes results without saying they cover that site. The site earns no `company_disclosed` tier, and letters do not cite the parent's report for it.
 - Certificate credit needs an in-date certificate, every active ingredient, the same company and address, and the right form and stage. API credit needs an API declaration at that FEI. A certificate with no stated stage, at a site registered for both stages, certifies nothing.
 - AMRIA certification is not WHO Good or Stringent (WHO 2024, Box 5).
 - **`company_disclosed` needs published compliance results.** Aurobindo, Cipla, GSK, Sandoz, Shionogi and Teva qualify. A public method without results, or a report to the Benchmark in confidence, does not.
-- Company reporting, EPA records and regional studies never stand in for a measurement at a site. Zero exceedances is not a clean antibiotic result.
-- Tiers, strongest first: `bsi_certified`, `company_disclosed`, `undisclosed`, `epa_flagged`, `hotspot_undisclosed`. A product's headline tier is its strongest link, so conflicting sites are shown beside it.
+- A `general_esg_only` report has no results against antibiotic limits and earns nothing. A zero liquid discharge (ZLD) claim is a company statement.
+- Company reporting, EPA records, the EU register archive and regional studies never stand in for a measurement at a site. Zero exceedances is not a clean antibiotic result.
+- Tiers, strongest first: `bsi_certified`, `company_disclosed`, `undisclosed`, `epa_flagged`, `hotspot_undisclosed`. The app lists `epa_flagged` last, because a study region is only context. A product's headline tier is its strongest link, so conflicting sites are shown beside it.
 - An Indian pollution board order is a permit record. It sets no tier or EPA flag. It sets `has_regulatory_order` on linked products and stops a site from qualifying a product as an option.
-- A maker named in label text is an unverified statement. It never adds a site or raises a tier by itself. It can only corroborate or contradict an address match.
+- A maker named in label text is an unverified statement. It never raises a tier. It can corroborate or contradict an address match, or add an unconfirmed link as described above.
 - Medicaid volume ranks and weighs. It never changes evidence, and it is not hospital spending.
 - "More documented" means more public paperwork. It is not lower emissions or a switching recommendation.
 
@@ -28,7 +32,7 @@ An option must meet every condition:
 2. A **different FDA application**. Another label on the same ANDA is the same source.
 3. A shared route class. An oral product never meets an injected one.
 4. Every linked site ranks above the target's best tier and is certified or company disclosed.
-5. No linked site has an EPA flag, a study-region location, a pollution board order or an unconfirmed address match.
+5. No linked site has an EPA flag, a study-region location, a pollution board order, an unconfirmed address match or an unconfirmed label-text match.
 
 Injectable strengths are compared within one application, by amount per container or per millilitre, because the Orange Book writes "EQ 1GM BASE/VIAL" and the NDC Directory "1 g/20mL". A listing joins a group only when one Orange Book row fits.
 
@@ -41,12 +45,14 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 | `build_data.py` | Builds `web/public/data/`. `--refresh` downloads again, `--fda-only --out <DIR>` builds the government-only set |
 | `sources.py` | Downloads and parses bulk inputs, registration expiry dates, route classes and injectable strengths |
 | `equivalence.py` | Orange Book groups (`ob_group_id`), more-documented options and labelers per application |
-| `label_prose.py` | The maker named in label text (`label_prose_maker`) |
+| `label_prose.py`, `prose_sites.py` | The maker named in label text (`label_prose_maker`), and the reviewed rules that match one to a single registration |
+| `reviewed_sites.py` | Hand-reviewed EPA matches (41), the E-PRTR archive (14 sites) and wastewater routing, each pinned to one FDA registration |
+| `company_reports.py` | Public reporting by the 30 companies outside the Benchmark review |
 | `medicaid.py` | CMS State Drug Utilization Data 2025, national rows only |
 | `indian_orders.py` | Five hand-matched Polepally orders and where each unit sends its wastewater |
 | `quality.py`, `accuracy_audit.py` | Published self-checks and application counts, and the [accuracy audit](docs/accuracy-audit.md) |
 | `summaries.py` | Company, region and source summaries |
-| `spl.py` | DailyMed labels, operation codes, and one verified hop from a repackager's label to its source |
+| `spl.py` | DailyMed labels, operation codes, and up to two verified steps from a label to its source |
 | `bsi.py` | A small hand-reviewed table of certificates, each linked to BSI's own page. BSI's directory is not copied |
 | `reference_data.py` | Reviewed site matches (`BSI_SITES`), near misses (`BSI_NOT_MATCHED`), companies, subsidiaries and studies |
 | `who_rules.py` | WHO and AMRIA effluent rules |
@@ -56,20 +62,41 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 
 ## Data contracts (`web/public/data/`)
 
-`datapackage.json` is a [Data Package v2](https://datapackage.org) descriptor at version 7.0.0. It lists each published file, `canada/` included, with its fields, size, SHA-256, licenses and sources. [`CITATION.cff`](CITATION.cff) says how to cite the dataset.
+`datapackage.json` is a [Data Package v2](https://datapackage.org) descriptor at version 8.0.0. It lists each published file, `canada/` included, with its fields, size, SHA-256, licenses and sources. [`CITATION.cff`](CITATION.cff) says how to cite the dataset.
 
 | File | Contents |
 |---|---|
-| `search_index.json` | Array of products keyed by `ndc`, with `factories[]`, `best_tier`, `evidence_summary`, `evidence_flags`, `spl_status`, `te_code`, `route`, `more_documented_alternatives` and the fields below. The build fails above 7,000,000 bytes. It now holds 6,805,215 |
-| `factories.json` | Sites by FEI: address, `registered_operations`, `registration_active`, `bsi_amr.certificates[]`, `epa_echo.dmr_summary`, `hotspot_id`, `evidence[]`, `regulatory_orders[]` and `wastewater_destination` |
-| `spl_evidence.json` | Label records by NDC: `direct_declarations`, `source_declarations`, `source_traversal_status`, `source_discrepancy_note`, `label_sets` and `label_prose_maker` |
-| `companies.json` | Site counts, current registrations, reporting channel, Benchmark reporting and company-level BSI counts |
+| `search_index.json` | Array of products keyed by `ndc`, with `factories[]`, `best_tier`, `evidence_summary`, `evidence_flags`, `spl_status`, `te_code`, `route`, `more_documented_alternatives` and the fields below. The build fails above 7,000,000 bytes. It now holds 6,926,831 |
+| `factories.json` | Sites by FEI: address, `registered_operations`, `registration_active`, `bsi_amr.certificates[]`, `epa_echo.dmr_summary`, `hotspot_id`, `evidence[]`, `regulatory_orders[]`, `wastewater_destination`, `eprtr_archive` and `parent_disclosure_unconfirmed` |
+| `spl_evidence.json` | Label records by NDC: `direct_declarations`, `source_declarations`, `source_traversal_status`, `source_discrepancy_note`, `source_chain`, `repack_operation_declared`, `label_sets`, `label_prose_maker` and `prose_site_match` |
+| `companies.json` | 44 companies: site counts, current registrations, reporting channel, Benchmark review or own report, and company-level BSI counts |
 | `hotspots.json` | Three study regions and their studies |
 | `pnec_table.json` | 134 targets (125 WHO, 126 AMRIA) in ng/L |
 | `meta.json` | Build mode, counts, sources, `data_licensing`, `spl_coverage`, `application_counts`, `bsi_certificate_review`, `global_context_studies`, `medicaid_summary` and `quality_metrics` |
 | `sample_formulary.csv` | 25 real NDCs, 16 of them injectables, with made-up quantities |
 
 `spl_status` is `direct_declared`, `source_linked`, `repack_only`, `no_operations` or `not_fetched`. Product equivalence uses `ob_group_id` alone.
+
+### Fields added in version 8
+
+| Field | Where | Meaning |
+|---|---|---|
+| `prose_match_unconfirmed`, `prose_via_source_ndc` | Site link | The site is known only from text on a label, and the source product whose label prints it |
+| `anda_leads` | Product | `application_number`, `feis[]`, `donor_ndcs[]`, `multi_site`, `evidence_method` and `note`. Only on unlinked products |
+| `source_chain`, `repack_operation_declared` | Label | The source products followed, in order, and whether this label itself declares repacking |
+| `prose_site_match` | Label | The one registration the printed maker and place match, with the statement and the basis |
+| `epa_echo.epa_caveat_note` | Factory | What a reader must know before using the counts. 24 of the 120 matched sites carry one |
+| `eprtr_archive` | Factory | EU pollutant register, 2007–2019: latest water releases and wastewater transfers, years and `caveat`. An empty list means nothing above the threshold, not zero |
+| `parent_disclosure_unconfirmed` | Factory | Ownership only, as above. 5 sites |
+| `wastewater_destination.type` | Factory | Also `industrial_park_wwtp`, with `source_url` |
+| `amr_benchmark_2026_assessed` | Company | True for the 14 reviewed against the AMR Benchmark. Lupin and Dr. Reddy's rest on its 2018 edition. For the other 30, `amr_benchmark_disclosure` is `not_assessed` |
+| `reporting_channel` | Company | Also `general_esg_only` (23 companies) |
+| `report_title`, `report_year`, `report_url`, `verification_quote` | Company | The report read, and a quotation from it |
+| `zld_claimed`, `facility_coverage_note`, `parent_company` | Company | A ZLD claim (null where nothing is recorded), and which linked sites the claims leave out |
+| `corporate_context` | Canadian product | The DIN owner's group and its reporting channel. It never identifies the factory |
+| `literature_pnec` | Canadian product | A Kneis et al. (2025) resistance value, with its method and uncertainty |
+
+`bsi_company_certificate_count` and `bsi_company_has_certified_sites` can be null. The directory was not searched for that company, or the total was not counted.
 
 ### Fields added in version 7
 
@@ -89,7 +116,7 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 | `undisclosed_rx_share_factory_only_pct`, `undisclosed_rx_share_with_labeler_pct` | `medicaid_summary` | 68.0 and 54.0. The second also gives credit for the labeler's own reporting |
 | `sole_din_owner_in_group`, `group_din_owner_count` | Canadian product | DIN owners with the same ingredients, strength, form and route |
 
-`linkage_method` can also be `DAILYMED_SPL_SOURCE`, for a site named by a repackager's verified source label.
+`linkage_method` can also be `DAILYMED_SPL_SOURCE`, for a site named by a verified source label, `DAILYMED_SPL_SOURCE_2HOP`, for one named by the source's own source, or `SPL_PROSE_UNIQUE_FEI`.
 
 ### Fields kept from version 6
 
@@ -108,30 +135,36 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 **Left out when false or null**, to keep the file small:
 
 - on a product: `has_more_documented_option`, `has_regulatory_order`, `hotspot_linked`, `api_site_declared`, `options_overlap`, `brand_name`, `medicaid_rx_2025` and `medicaid_spend_2025`
-- on a site link: `api_mfr`, `bsi_certified`, `unconfirmed_address_match` and `address_match_contradicted`
+- on a product, too: `anda_leads`
+- on a site link: `api_mfr`, `bsi_certified`, `unconfirmed_address_match`, `address_match_contradicted` and `prose_match_unconfirmed`
+- on a factory: `eprtr_archive`, `wastewater_destination`, `regulatory_orders` and `parent_disclosure_unconfirmed`
 - in `evidence_flags`: every false flag
 
 Read a missing flag as false. Read missing Medicaid volume as unknown, not zero, because CMS withholds small counts. `ob_group_id: null` is always sent, and means FDA gives no single rating.
 
-### Version 7 coverage
+### Version 8 coverage
 
-- **Products:** 5,235, of which 4,471 are antibiotics. 3,525 antibiotics link to a site and 946 are unlinked. No public record names the API maker for 96.6% of the linked ones.
-- **By application:** the 4,471 antibiotics sit under 1,034 applications (856 ANDA, 178 NDA), and 137 list no application number. The API maker is missing for 93.9% of applications and 97.3% of NDCs. 206 applications have no linked site. Repackagers account for 1,737 NDCs but 0.03% of Medicaid prescriptions.
-- **Labels:** 3,556 label sets. 4,437 of 4,471 antibiotic NDCs have a label read (99.2%). 3,785 antibiotics name a maker in label text.
-- **Label links:** 693 links at 170 sites come from labels: 398 from the product's own label and 295 from a verified source label. Each needs a declaration of API or finished-dose manufacture and one DECRS match. Packing, labeling and testing never add one.
+- **Products:** 5,235, of which 4,471 are antibiotics. 3,835 antibiotics link to a site, 194 of them only by label text. 636 are unlinked: 88 have a same-application lead and 548 have none. No public record names the API maker for 96.9% of the linked ones.
+- **By application:** the 4,471 antibiotics sit under 1,034 applications (856 ANDA, 178 NDA), and 137 list no application number. The API maker is missing for 93.8% of applications and 97.3% of NDCs. 154 applications have no linked site. Repackagers account for 1,835 NDCs but 0.03% of Medicaid prescriptions.
+- **Labels:** 3,577 label sets. 4,456 of 4,471 antibiotic NDCs have a label read (99.7%). 3,801 antibiotics name a maker in label text.
+- **Label links:** 834 links at 176 sites come from label declarations: 409 from the product's own label and 425 from a verified source label, 18 of them two steps away. Each needs a declaration of API or finished-dose manufacture and one DECRS match. Packing, labeling and testing never add one.
 - **Address matches:** 987 links in the index stay unconfirmed. The label's text contradicts 73 of them.
 - **Equivalence:** 3,922 products fall in 266 Orange Book groups. 876 have a more-documented option, 810 rated AB and 66 rated AP. No product is wrongly called the only one.
 - **Injectables:** 714 AP-rated products have a group, and 705 have an equivalent under another application.
-- **BSI:** 56 reviewed certificates at 15 US-linked sites. 13 more were reviewed and not matched. 76 products earn credit.
+- **BSI:** 57 reviewed certificates at 16 US-linked sites. 13 more were reviewed and not matched. 79 products earn credit.
 - **Medicaid:** 1,531 antibiotic NDCs, 57.3 million prescriptions, $1.705 billion before rebates.
-- **Indian orders:** 5 factories. 166 antibiotics are tied to one by ID. All 166 carry both product flags, and none is offered as an option.
+- **Companies:** 44. Six publish results against antibiotic limits, all of them among the 14 reviewed against the Benchmark. 0 of the other 30 do.
+- **EPA:** 120 US sites matched, 36 flagged. 41 were matched by hand through a permit record that names the FDA firm. Of 76 US sites linked to an antibiotic, 63 have a record.
+- **EU register archive:** 14 sites. **Wastewater destinations:** 9 sites.
+- **Indian orders:** 5 factories. 172 antibiotics are tied to one by ID. All 172 carry both product flags, and none is offered as an option.
 - **Company-level BSI:** `bsi_company_certificate_count`, `bsi_company_has_certified_sites` and `bsi_company_sites_note` describe a company. They never certify a site or product.
+- **O.A. 24/2023:** listed for final hearing on 19 August 2026. No later final order, stay or dismissal was found through 24 December 2026.
 - **Certificate expiry:** `lifecycle_status` is `expiring_soon` at 30 days or fewer and `expired` after the date. The browser rechecks on the day.
 - **Regions:** Patancheru–Bollaram, Baddi–Barotiwala–Nalagarh and the Pearl River Delta. Global context studies change no tier.
 
 ## Licensing contract
 
-The root [`LICENSE`](LICENSE) puts the code under MIT and lists the third-party terms that apply to the data. `meta.data_licensing` and `datapackage.json` carry the same terms for software to read, and the app shows them on `/hotspots`. WHO (CC BY-NC-SA 3.0 IGO) and AMRIA (all rights reserved) are always listed apart, although `pnec_table.json` holds both. So are Health Canada's DPD (Open Government Licence – Canada) and its Critical and Vulnerable Drug List (Canada.ca terms). The combined data is not cleared for commercial use. The full matrix is in the [methodology](docs/methodology-and-citations.md#licensing).
+The root [`LICENSE`](LICENSE) puts the code under MIT and lists the third-party terms that apply to the data. `meta.data_licensing` and `datapackage.json` carry the same terms for software to read, and the app shows them on `/hotspots`. WHO (CC BY-NC-SA 3.0 IGO) and AMRIA (all rights reserved) are always listed apart, although `pnec_table.json` holds both. So are the two CC BY 4.0 sources, the EEA's E-PRTR archive and Kneis et al. (2025), and Health Canada's DPD (Open Government Licence – Canada) and its Critical and Vulnerable Drug List (Canada.ca terms). The combined data is not cleared for commercial use. The full matrix is in the [methodology](docs/methodology-and-citations.md#licensing).
 
 ## Canada (`/canada`)
 
@@ -139,13 +172,15 @@ The root [`LICENSE`](LICENSE) puts the code under MIT and lists the third-party 
 
 | File in `canada/` | Contents |
 |---|---|
-| `drugs.json` | 569 marketed human DINs for antibiotics and tuberculosis drugs: `din` (eight-digit text), `din_owner` and address, `ingredients[]`, `pnec_keys[]`, `is_systemic_j01` (455, of which 445 or 97.8% match a PNEC), `critical_vulnerable` (225), `sole_din_owner_in_group` (126) and `site_link_status`, always `not_public_in_canada`. 69 DIN owners |
+| `drugs.json` | 569 marketed human DINs for antibiotics and tuberculosis drugs: `din` (eight-digit text), `din_owner` and address, `ingredients[]`, `pnec_keys[]`, `is_systemic_j01` (455, of which 445 or 97.8% match a PNEC), `critical_vulnerable` (225), `sole_din_owner_in_group` (126), `corporate_context` (247), `literature_pnec` (5) and `site_link_status`, always `not_public_in_canada`. 69 DIN owners |
 | `meta.json` | Extract date, sources, counts, license notes, list-matching method and `transparency_status` |
 | `sample_formulary.csv` | 18 real DINs with made-up quantities. Two lack their leading zeros on purpose |
 
 Rules:
 
-- **No US evidence crosses over.** The build and the browser both reject a record with a factory, FEI, certificate, tier or manufacturer field. No corporate BSI certificate is credited to a DIN.
+- **No US site evidence crosses over.** The build and the browser both reject a record with a factory, FEI, certificate, tier or manufacturer field. No corporate BSI certificate is credited to a DIN.
+- **Corporate context is a separate panel.** For 247 DINs whose owner matches a reviewed company by name, the drawer shows that company's reporting channel under "Corporate-level reporting (does not identify this DIN's factory)". The browser rejects a record whose note does not say so.
+- **A research PNEC never joins the framework tables.** The five Kneis values stand in a block of their own with the method: conversion factor 0.004 (equal to dividing by 250), with no assessment factor. Rifabutin and pyrazinamide carry a high-uncertainty warning.
 - **A DIN is never read as an NDC.** `02450860` is quetiapine in Canada, and the same digits are a US metronidazole NDC. The Canadian search returns nothing for it.
 - **Zeros are restored, digits are never guessed.** `2292270` becomes `02292270`, and `15547` becomes `00015547`. NPNs and PINs are set apart.
 - **The DIN owner is never called the manufacturer**, and its address is never shown as a site.
@@ -159,17 +194,18 @@ The `--fda-only` build and its descriptor leave Canada out. The quarterly refres
 
 ## US government-only build (`--fda-only`)
 
-Reads the FDA NDC Directory, DailyMed, DECRS, the Orange Book, EPA ECHO and CMS Medicaid data. It loads no ProPublica rows, WHO product export, Indian orders, BSI, company, region or PNEC data. It leaves out `medicaid_summary` and `quality_metrics`, and sets `meta.build_mode` to `fda_only`. The web app then shows a banner and says "not checked" wherever a source is missing. It removes the noncommercial sources but is not legal clearance.
+Reads the FDA NDC Directory, DailyMed, DECRS, the Orange Book, EPA ECHO and CMS Medicaid data. It loads no ProPublica rows, WHO product export, Indian orders, BSI, company, region, E-PRTR or PNEC data. It leaves out `medicaid_summary` and `quality_metrics`, and sets `meta.build_mode` to `fda_only`. The web app then shows a banner and says "not checked" wherever a source is missing. It removes the noncommercial sources but is not legal clearance.
 
 ## Web app (`web/`)
 
-- **`/`:** search by name, brand or NDC, including drug strings pasted from an EHR or wholesaler export, such as `CEFAZOLIN SOD 1GM VL 25`. Shows headline findings, evidence matrix, label declarations, labels that share an application, EPA numeric exceedances, overdue reports and action levels, certificate warnings, Indian orders and more-documented AB- and AP-rated options.
+- **`/`:** search by name, brand or NDC, including drug strings pasted from an EHR or wholesaler export, such as `CEFAZOLIN SOD 1GM VL 25`. Shows headline findings, evidence matrix, label declarations, labels that share an application, EPA numeric exceedances, overdue reports and action levels, certificate warnings, Indian orders and more-documented AB- and AP-rated options. Unconfirmed label-text matches, same-application leads, EPA notes and the EU register archive each carry their own limit.
 - **`/audit`:** column mapping, five optional contract columns (`contract_number`, `award_tier`, `contract_expiry`, `unit_price`, `unit_of_measure`), a CSV report and a P&T brief.
   - A contract with fewer than 180 days left is in its renewal window, and its letter comes first. Quantities in different units are never added.
-  - Letters go to the **awarded labeler** by default, and a toggle groups them by **linked factory**. Labeler mode also covers products with no linked factory. In the full index that is all 946 unlinked antibiotics, 253 of them injectables.
+  - Letters go to the **awarded labeler** by default, and a toggle groups them by **linked factory**. Labeler mode also covers products with no linked factory. In the full index that is all 636 unlinked antibiotics, 184 of them injectables.
+  - A site known only from label text gets its own opening, which asks the labeler to confirm it. Letters say that 14 companies were benchmarked, never 44, and a test ties that number to `amr_benchmark_2026_assessed`.
   - The recipient is a contract supplier, a repackager or unconfirmed. A contract number in the list settles it as a contract supplier, unless every product is repackaged.
 - **Follow-Up Register** (`/audit` and `/canada`): saved in `localStorage`, under a separate key for each market. It can be exported as CSV or JSON. A request is `not_contacted`, `sent`, `no_response`, `refused`, `claimed_confidential` or `replied`. Each of five subjects is `not_answered`, `refused`, `claimed_confidential`, `claimed_not_evidenced` or `evidenced`.
-- **`/leaderboard`:** reporting by company, linked and currently registered sites, worldwide certificates, and the 2026 AMR Benchmark figures.
+- **`/leaderboard`:** reporting by 44 companies, with a `General ESG only` filter, the split between Benchmark reviews and own reports, coverage notes and ZLD claims, linked and currently registered sites, worldwide certificates, and the 2026 AMR Benchmark figures.
 - **`/hotspots`:** study regions, global river and policy explainers, pathway diagram, policy timeline, glossary, methodology, WHO Good and Stringent levels, sources, license terms, data package download and BibTeX.
 - **`/canada`:** DIN lookup, DIN formulary audit with register, and GPO RFP insert with a Canada, US and EU comparison and Canadian water evidence.
 
@@ -177,4 +213,4 @@ The audit's "Hotspot-linked" count and its `hotspot_linked` CSV column use a fac
 
 ## Verification
 
-`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. At version 7.0.0 that is 137 Python tests, 569 web tests, 28,638 fuzzer trials over three seeds with 0 failures, and 31 browser journey steps. CI omits the journey. A quarterly workflow refreshes the data and opens a pull request.
+`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. At version 8.0.0 that is 154 Python tests, 655 web tests, 28,638 fuzzer trials over three seeds with 0 failures, and 39 browser journey steps. CI omits the journey. A quarterly workflow refreshes the data and opens a pull request.

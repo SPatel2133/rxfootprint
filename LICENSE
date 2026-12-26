@@ -54,6 +54,18 @@ file are listed in web/public/data/datapackage.json.
   set of certificates are included, each linked to BSI's own page.
 - Access to Medicine Foundation AMR Benchmark: subject to the Foundation's terms.
   Only short factual summaries with links are included.
+- European Environment Agency (EEA) E-PRTR v4 archive (Industrial Reporting
+  under the Industrial Emissions Directive and E-PRTR, version 4, March 2021):
+  CC BY 4.0. Attribute the EEA. An extract for 14 sites is included, and the
+  figures are historical (2007-2019).
+  https://www.eea.europa.eu/en/legal-notice
+- Kneis et al. (2025), The ISME Journal, doi:10.1093/ismejo/wraf172: CC BY 4.0.
+  Resistance targets for four antibiotics, in canada/drugs.json only.
+  https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/
+- Company sustainability reports: rights reserved by each company. Only short
+  factual summaries and a few short quotations are included, each with a link.
+- Indian tribunal filings and Indian and Chinese environmental documents: facts
+  are summarized and the documents are linked, not redistributed.
 
 Because some of these terms forbid commercial use, the combined datasets are not
 cleared for commercial use. Ask each rights holder first.

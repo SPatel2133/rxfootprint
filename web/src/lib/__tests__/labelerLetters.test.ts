@@ -13,9 +13,9 @@ import { evidenceMatrix } from "../evidence";
 import { auditFormulary, certifiedElsewhere, parseFormulary, summarise } from "../formulary";
 import { indexesFor } from "../indexes";
 import {
-  COMPILED, disclosureLetter, letterCoverage, letterOpenings, openQuestionSuppliers, productScheduleCsv, RECORDED, technicalAnnex, undisclosedSuppliers, type GroupBy, type RecipientMode,
+  BENCHMARKED_COMPANIES, COMPILED, disclosureLetter, letterCoverage, letterOpenings, openQuestionSuppliers, productScheduleCsv, RECORDED, technicalAnnex, undisclosedSuppliers, type GroupBy, type RecipientMode,
 } from "../letter";
-import { CERTIFIED_ELSEWHERE, holdsBsiCertificate, siteTierMeaning, TIERS } from "../tiers";
+import { CERTIFIED_ELSEWHERE, holdsBsiCertificate, isLabelTextLink, siteTierMeaning, TIERS } from "../tiers";
 import type { Drug } from "../types";
 import { drug, site } from "./fixtures";
 
@@ -55,7 +55,14 @@ describe("letters to the awarded labeler", () => {
     expect(injected.length).toBeGreaterThan(100);
     const written = new Set(byLabeler.flatMap((s) => s.items.map((i) => i.drug.ndc)));
     expect(unlinked.filter((d) => !written.has(d.ndc)).map((d) => d.ndc)).toEqual([]);
-    for (const firm of [/^Baxter/, /^B\. ?Braun/]) {
+    // Baxter's own labels now name its plant by ID, so its vancomycin bags have a site, and still get a letter.
+    const baxter = drugs.filter((d) => /^Baxter/.test(d.labeler) && isInjected(d) && /vancomycin/.test(d.generic_name));
+    expect(baxter.length).toBeGreaterThan(0);
+    for (const d of baxter) {
+      expect(d.factories.map((f) => [f.fei, f.linkage_method]), d.ndc).toEqual([["1416980", "DAILYMED_SPL"]]);
+      expect(written.has(d.ndc)).toBe(true);
+    }
+    for (const firm of [/^Sagent/, /^B\. ?Braun/]) {
       const own = injected.filter((d) => firm.test(d.labeler));
       expect(own.length, String(firm)).toBeGreaterThan(0);
       const [first] = write(audit(own));
@@ -103,8 +110,11 @@ describe("letters to the awarded labeler", () => {
       }
     }
     expect(cited).toBeGreaterThan(0);
-    // The count in that sentence is the number of companies in the file.
-    expect(COMPILED).toContain(`reviewing ${companies.length} benchmarked companies`);
+    // The count in that sentence is the companies reviewed against the Benchmark, and never everyone in the file.
+    const benchmarked = companies.filter((c) => c.amr_benchmark_2026_assessed === true).length;
+    expect(benchmarked).toBeLessThan(companies.length);
+    expect(BENCHMARKED_COMPANIES).toBe(benchmarked);
+    expect(COMPILED).toContain(`reviewing ${benchmarked} benchmarked companies`);
   });
 
   it("state no WHO threshold in an FDA-only build", () => {
@@ -118,7 +128,7 @@ describe("letters to the awarded labeler", () => {
 });
 
 describe("sites that hold BSI certificates", () => {
-  const holders = drugs.flatMap((d) => d.factories.filter((f) => holdsBsiCertificate(factories[f.fei]) && f.tier !== "bsi_certified").map((link) => ({ d, link, factory: factories[link.fei]! })));
+  const holders = drugs.flatMap((d) => d.factories.filter((f) => holdsBsiCertificate(factories[f.fei]) && f.tier !== "bsi_certified" && !isLabelTextLink(f)).map((link) => ({ d, link, factory: factories[link.fei]! })));
 
   it("are never told that they are outside our set, in the site card, the badge text or the matrix", () => {
     expect(holders.length).toBeGreaterThan(40);

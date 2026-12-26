@@ -19,6 +19,8 @@ export function disclosureLabel(c: Company): string {
       return "Historical only";
     case "unverified":
       return "Unverified";
+    case "not_assessed":
+      return "Not in our Benchmark review";
     default:
       return NO_REPORT;
   }
@@ -30,10 +32,11 @@ export const CHANNEL_INFO: Record<ReportingChannel, { label: string; meaning: st
   partial_public: { label: "Partly public", meaning: "Some of this is published. The rest was reported confidentially to the Benchmark or is missing." },
   benchmark_only: { label: "Benchmark-reported (confidential)", meaning: "Results were reported to the AMR Benchmark in confidence. The company answered, but a buyer cannot check the figures in public." },
   historical_only: { label: "Historical only", meaning: "Last assessed in an earlier Benchmark. Current reporting is not verified." },
+  general_esg_only: { label: "General ESG only", meaning: "General ESG only — no antibiotic limits. The company publishes environmental information, with no results against antibiotic discharge limits." },
   none_found: { label: NO_REPORT, meaning: "No reporting against antibiotic limits was identified, in public or through the Benchmark." },
 };
 
-export type CompanyFilter = "all" | "disclosing" | "benchmark_confidential" | "historical" | "no_report" | "hotspot";
+export type CompanyFilter = "all" | "disclosing" | "benchmark_confidential" | "historical" | "general_esg" | "no_report" | "hotspot";
 
 const channelIs = (c: Company, channel: ReportingChannel) => c.reporting_channel === channel;
 
@@ -43,6 +46,7 @@ export const COMPANY_FILTERS: { id: CompanyFilter; label: string; test: (c: Comp
   { id: "disclosing", label: "Discloses at company level", test: (c) => discloses(c) },
   { id: "benchmark_confidential", label: "Benchmark-reported (confidential)", test: (c) => !discloses(c) && channelIs(c, "benchmark_only") },
   { id: "historical", label: "Historical report only", test: (c) => !discloses(c) && (channelIs(c, "historical_only") || (!c.reporting_channel && c.amr_benchmark_disclosure === "historical_only")) },
+  { id: "general_esg", label: CHANNEL_INFO.general_esg_only.label, test: (c) => !discloses(c) && channelIs(c, "general_esg_only") },
   {
     id: "no_report", label: NO_REPORT,
     test: (c) => !discloses(c) && (c.reporting_channel ? channelIs(c, "none_found") : c.amr_benchmark_disclosure !== "historical_only"),
@@ -77,6 +81,39 @@ export const registrationText = (r: SiteRegistrations): string =>
       ? `${plural(r.total, "linked site")}, current FDA registration not in this build`
       : `${number(r.active)} of ${plural(r.total, "linked site")} currently FDA-registered`;
 
+/** Older builds held only companies reviewed against the Benchmark, and did not say so. */
+export const isBenchmarked = (c: Company): boolean => c.amr_benchmark_2026_assessed !== false;
+
+/** The edition behind a Benchmark review. Lupin and Dr. Reddy's were last assessed in 2018, and their own summaries say so. */
+export const benchmarkYear = (c: Company): string | null =>
+  !isBenchmarked(c) ? null : c.reporting_channel === "historical_only" ? (/\b(20\d\d) Benchmark/.exec(`${c.amr_benchmark_summary ?? ""} ${c.public_disclosure_note ?? ""}`)?.[1] ?? "earlier") : "2026";
+
+/** What the review of a company rests on, in a few words. */
+export const reviewBasis = (c: Company): string => {
+  const year = benchmarkYear(c);
+  return year ? `Reviewed against the ${year} AMR Benchmark` : c.report_title ? "Own published reports read" : "Searched for reports of its own";
+};
+
+export interface CompanyGroups {
+  total: number;
+  benchmarked: number;
+  /** Benchmarked companies whose review rests on an earlier edition. */
+  earlier: { name: string; year: string }[];
+  ownReports: number;
+  /** Of those, how many publish results against antibiotic limits. */
+  ownReportsWithResults: number;
+}
+
+export function companyGroups(companies: Company[]): CompanyGroups {
+  const benchmarked = companies.filter(isBenchmarked);
+  const own = companies.filter((c) => !isBenchmarked(c));
+  return {
+    total: companies.length, benchmarked: benchmarked.length, ownReports: own.length,
+    earlier: benchmarked.flatMap((c) => (benchmarkYear(c) === "2026" ? [] : [{ name: c.name, year: benchmarkYear(c)! }])),
+    ownReportsWithResults: own.filter((c) => c.public_quantitative_reporting).length,
+  };
+}
+
 export const channelOf = (c: Company) => (c.reporting_channel ? CHANNEL_INFO[c.reporting_channel] : undefined);
 
 /**
@@ -100,7 +137,8 @@ export const holdsCertificatesAnywhere = (c: Company | null | undefined): boolea
 /** For beside the count of US-linked sites. */
 export function worldwideLabel(c: Company): string | null {
   const held = companyCertificates(c);
-  if (!held) return null;
+  // A directory nobody searched is not the same as one that lists nothing.
+  if (!held) return c.bsi_company_sites_note ? "BSI directory not searched" : null;
   return held.count === null ? "Certificates held worldwide" : held.count === 0 ? "None found worldwide" : `${plural(held.count, "certificate")} worldwide`;
 }
 
@@ -118,7 +156,7 @@ export function bsiHeadline(companies: Company[]): { lead: string; rest: string 
 }
 
 /** Most open first. A result given to the Benchmark in confidence ranks below anything a buyer can read. */
-export const DISCLOSURE_ORDER: ReportingChannel[] = ["public", "partial_public", "benchmark_only", "historical_only", "none_found"];
+export const DISCLOSURE_ORDER: ReportingChannel[] = ["public", "partial_public", "benchmark_only", "historical_only", "general_esg_only", "none_found"];
 
 /** An older build without channels falls back to what the Benchmark assessment verified. */
 export const disclosureRank = (c: Company): number =>

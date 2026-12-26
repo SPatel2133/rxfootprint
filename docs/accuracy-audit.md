@@ -1,6 +1,6 @@
 # Accuracy audit
 
-This audit checks the v6 dataset against raw inputs. It uses separate code from the build, and one person's reading of 100 labels. **The sample below is the v6 sample, and its figures are unchanged.** What was rerun for v7.0.0 is [listed separately](#what-was-rerun-for-v700). The [correction log](#corrections-v3-to-v7) runs to v7. It covers how well the data repeats its sources. It says nothing about how much antibiotic any site discharges.
+This audit checks the v6 dataset against raw inputs. It uses separate code from the build, and one person's reading of 100 labels. **The sample below is the v6 sample, and its figures are unchanged.** What was rerun for v8.0.0 is [listed separately](#what-was-rerun-for-v800). The [correction log](#corrections-v3-to-v8) runs to v8. It covers how well the data repeats its sources. It says nothing about how much antibiotic any site discharges.
 
 Rerun it after a build, with the source cache present:
 
@@ -67,7 +67,7 @@ Grouping needs an exact application and strength match. Products whose NDC stren
 
 ### 3. Maker statements in label text
 
-`label_prose_maker` holds the label's own words, such as "Manufactured by: Lupin Limited, Goa 403722, India". It is never matched to a factory and never earns certification credit.
+`label_prose_maker` holds the label's own words, such as "Manufactured by: Lupin Limited, Goa 403722, India". In v6 and v7 it was never matched to a factory. In v8 it can add an [unconfirmed link](#new-in-v8-not-audited-by-a-person). It still never earns certification credit.
 
 One reader recorded the role, company and country for all 100 labels from the label text, before seeing the parser's answers for them. The readings are in [`accuracy_review.csv`](../pipeline/accuracy_review.csv). "Manufactured by" outranks "Manufactured for", which outranks "Distributed by". A repackager's own statement does not count. A label naming two unrelated makers should give no answer. A wrong role or company counts against both precision and recall.
 
@@ -94,25 +94,38 @@ The audit reads each raw label with regular expressions and compares FDA's opera
 
 Five API labels are too few to be sure of that row (95% interval 56.6 to 100%). This tests how we read the label, not whether the label is right.
 
-## What was rerun for v7.0.0
+## What was rerun for v8.0.0
 
-`python3 pipeline/accuracy_audit.py` was run on the v7.0.0 dataset on 26 December 2026. These checks are done by machine, on the whole index:
+`python3 pipeline/accuracy_audit.py` was run on the v8.0.0 dataset on 26 December 2026. These checks are done by machine, on the whole index:
 
-| Check | v6 | v7.0.0 |
-| --- | ---: | ---: |
-| Site links: at least one site in common | 2,067/2,085 = 99.1% | 2,067/2,085 = 99.1% (98.6 to 99.5%) |
-| Site links: every historical site is on the label | 2,055/2,085 = 98.6% | 2,055/2,085 = 98.6% (98.0 to 99.0%) |
-| Orange Book group belongs to the product's own application | 3,570/3,570 = 100% | 3,922/3,922 = 100% (99.9 to 100%) |
-| "Only product" claims contradicted by the Orange Book | 0 | 0 |
-| Products offered an option from a site with an Indian order | 0 | 0 |
+| Check | v6 | v7.0.0 | v8.0.0 |
+| --- | ---: | ---: | ---: |
+| Site links: at least one site in common | 2,067/2,085 = 99.1% | 2,067/2,085 = 99.1% | 2,095/2,113 = 99.1% (98.7 to 99.5%) |
+| Site links: every historical site is on the label | 2,055/2,085 = 98.6% | 2,055/2,085 = 98.6% | 2,083/2,113 = 98.6% (98.0 to 99.0%) |
+| Orange Book group belongs to the product's own application | 3,570/3,570 = 100% | 3,922/3,922 = 100% | 3,922/3,922 = 100% (99.9 to 100%) |
+| "Only product" claims contradicted by the Orange Book | 0 | 0 | 0 |
+| Products offered an option from a site with an Indian order | 0 | 0 | 0 |
 
-**The label reading was not repeated.** The same seed draws a different sample from the v7 index, because the groups changed size. The script lists 74 newly drawn labels that no one has read. Checks 3 and 4 therefore stand for v6 only, and no v7 rate is given for them.
+**The label reading was not repeated.** The same seed draws a different sample from each new index, because the groups change size. For v8 the script lists 95 newly drawn labels that no one has read. Checks 3 and 4 therefore stand for v6 only, and no v7 or v8 rate is given for them.
 
-**One v7 sample row fails the strength check, 69/70.** `72485-418` is ampicillin and sulbactam, listed as "10 g/15g + 5 g/15g". The Orange Book lists "EQ 10GM BASE/VIAL;EQ 5GM BASE/VIAL". The amounts agree, but the audit's own strength reader cannot read a denominator in grams. Its group does belong to its own application. We count the row as a failure of the check until the script handles that form.
+**One v7 sample row failed the strength check, 69/70.** The v8 sample passes 68 of 68, but only because it did not draw this product. The script has not changed. `72485-418` is ampicillin and sulbactam, listed as "10 g/15g + 5 g/15g". The Orange Book lists "EQ 10GM BASE/VIAL;EQ 5GM BASE/VIAL". The amounts agree, but the audit's own strength reader cannot read a denominator in grams. Its group does belong to its own application. We count the row as a failure of the check until the script handles that form.
 
 This says nothing new about AP-rated strength matching in general. No person has compared the 354 newly grouped injectables with their package labels.
 
-## Corrections, v3 to v7
+## New in v8, not audited by a person
+
+Version 8 adds evidence that this audit does not cover. Treat each figure as untested unless it says otherwise.
+
+| Addition | Count | What was checked, and what was not |
+| --- | ---: | --- |
+| Links from a maker and place printed on a label | 194 products | Each rule in `prose_sites.py` was reviewed by hand against FDA's registrations. No second reader has checked them, and no error rate is known. Every link is marked unconfirmed and passes on no site record |
+| Same-application leads | 88 products | Tested by machine on labels that name their own maker: 9 of 589 single-site leads were wrong (1.5%). Those labels may be easier than the 88, so that is a guide and not their error rate. 8 leads name more than one site |
+| Links two steps from the label | 14 products | Every step must have the same application, ingredients, strength, route and form. Not read by a person |
+| EPA matches made by hand | 41 sites | Each rests on a permit record that names the FDA firm at the FDA address. 24 of the 120 matched sites carry a note about what the counts mean |
+| E-PRTR archive | 14 sites | Matched by hand on name, street, city and postal code. Figures end in 2019 |
+| Company reports | 30 companies | Read once, some only in part, as each entry says. No antibiotic result was found in any. That does not prove none exists |
+
+## Corrections, v3 to v8
 
 | Version | What was wrong | Effect |
 | --- | --- | --- |
@@ -132,9 +145,15 @@ This says nothing new about AP-rated strength matching in general. No person has
 | v7 | Companies were credited with public reporting without publishing results | Pfizer, Viatris and Fresenius Kabi no longer earn `company_disclosed` |
 | v7 | Certificates were credited through an address match that no label text supports | 6 amoxicillin/clavulanate products lost Kundl's KM 797867. Total credits 80 → 76, after 2 new ones from source labels |
 | v7 | Sites closed or no longer registered looked like current ones | `registration_active` uses FDA's expiration date. 10 of Teva's 19 linked sites are current |
-| v7 | A copy of BSI's directory was published with the code | Removed. 56 reviewed certificates remain, each linked to BSI's own page |
+| v7 | A copy of BSI's directory was published with the code | Removed. 56 reviewed certificates remained, each linked to BSI's own page |
+| v8 | EPA records were matched only where EPA's display name equals FDA's. EPA often shows a former occupant, so 41 US sites looked as if they had no record | 78 → 120 sites matched, and 25 → 36 flagged. 149 products moved from `undisclosed` to `epa_flagged` |
+| v8 | Counts from EPA were shown without what qualifies them. Cerovene's 3 formal actions are one case recorded in two systems | `epa_caveat_note` stands beside the counts, in letters and in the brief |
+| v8 | A site card said "Below our threshold" for a flagged EPA site when only an unconfirmed address tied the product to it | 30 products. The card now says that the site meets the threshold and the product does not carry the flag |
+| v8 | 63187-320 has makers on its source's label, but the page said only that a declaration was "on record" | The names are shown, with a note that they carry no facility ID |
+| v8 | We followed a repackager's source for one step only, and only where the label declared repacking | 106 more products reach a label that names the maker by ID |
+| v8 | The page said that O.A. 24/2023 was pending in November 2025, and nothing later | Listed for final hearing on 19 August 2026. No later order, stay or dismissal found through 24 December 2026 |
 
-The v7 counts compare the committed v6.1.0 dataset with the v7.0.0 dataset, product by product. Each "→ 0" row counts products that had at least one such case, so one product can appear in several rows.
+The v7 counts compare the committed v6.1.0 dataset with the v7.0.0 dataset, product by product. Each "→ 0" row counts products that had at least one such case, so one product can appear in several rows. The v8 counts compare v7.0.0 with v8.0.0 in the same way.
 
 ## Indian orders: what the filing supports
 
@@ -144,4 +163,4 @@ The five matches were read against the 92-page Telangana State Pollution Control
 - **The filing contradicts itself on Aurobindo Unit VII's payment.** It says every unit paid (p. 8, 12). The unit's own table says the compensation was not deposited (p. 75).
 - **The filing does not list who appealed.** It names "Aurobindo Pharma Limited & others", so the other four records say their part in the appeals is not stated.
 
-A 2023 document cannot show that the later case is still open. That comes from a ministry [affidavit of November 2025](https://www.greentribunal.gov.in/sites/default/files/news_updates/OA%20No.%2024%20of%202023%20Additional%20Affidavit%20of%20R-1.pdf). Its status after that date was not checked. Two Hetero sites at the same address were left out because the filing and FDA use different unit numbers.
+A 2023 document cannot show that the later case is still open. That comes from a ministry [affidavit of November 2025](https://www.greentribunal.gov.in/sites/default/files/news_updates/OA%20No.%2024%20of%202023%20Additional%20Affidavit%20of%20R-1.pdf). The tribunal's [cause list](https://www.greentribunal.gov.in/sites/default/files/cause_list_documents/Cause%20list%2019.08.2026.pdf) puts it down for final hearing on 19 August 2026. We found no later final order, stay or dismissal in the Southern Zone lists through 24 December 2026. Not every date had a list, so that is not proof that there was none. Two Hetero sites at the same address were left out because the filing and FDA use different unit numbers.

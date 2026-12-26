@@ -20,13 +20,16 @@ These are facts about permits. They never set a tier, an EPA flag or a regional 
 
 import re
 
-LAST_CHECKED = "2026-12-25"
+LAST_CHECKED = "2026-12-26"
 SOURCE_ID = "ngt_oa_24_2023"
 SOURCE_NAME = "TSPCB report of 11 October 2023, NGT O.A. 24/2023 (Southern Zone)"
 SOURCE_URL = "https://www.greentribunal.gov.in/sites/default/files/news_updates/2423_2.pdf"
 DOCUMENT_SHA256 = "c529ac0475410a09060fa1feb163a2be58daf7dcc12d4828bafd2e251ffa24ae"
-# The environment ministry's affidavit of 5 November 2025 shows O.A. 24/2023 still being heard. Its
-# site report of 13 August 2025 lists the units by plot, which confirms the addresses below.
+# The tribunal's cause list for 19 August 2026 puts O.A. 24/2023 down for final hearing. The later Southern
+# Zone lists found, up to 24 December 2026, do not mention it. Not every date had a list.
+STATUS_URL = "https://www.greentribunal.gov.in/sites/default/files/cause_list_documents/Cause%20list%2019.08.2026.pdf"
+# The environment ministry's affidavit of 5 November 2025. Its site report of 13 August 2025 lists the
+# units by plot, which confirms the addresses below.
 PENDING_URL = (
     "https://www.greentribunal.gov.in/sites/default/files/news_updates/"
     "OA%20No.%2024%20of%202023%20Additional%20Affidavit%20of%20R-1.pdf"
@@ -45,7 +48,10 @@ UNPAID = (
     "The filing is inconsistent on payment: it says all units paid (p. 8, 12), but this unit's table says "
     "the compensation was not deposited while the company went to the High Court (p. 75)."
 )
-PENDING = " A later application on the same area, O.A. 24/2023, was still pending in November 2025."
+CASE_STATUS = (
+    "Listed for final hearing 19 August 2026; no subsequent final order, stay, or dismissal found through 24 December 2026"
+)
+PENDING = f" A later application on the same area, O.A. 24/2023: {CASE_STATUS[0].lower()}{CASE_STATUS[1:]}."
 APPEALED = (
     "Appeals 6 to 9 of 2021 by Aurobindo Pharma Limited and others were dismissed on 4 February 2022, "
     "and the compensation was confirmed."
@@ -163,7 +169,8 @@ def records(fei, name, address):
                 "match_basis": basis,
                 "source_url": SOURCE_URL,
                 "document_sha256": DOCUMENT_SHA256,
-                "status_source_url": PENDING_URL,
+                "case_status_note": CASE_STATUS + ".",
+                "status_source_url": STATUS_URL,
                 "last_checked": LAST_CHECKED,
             }
         ],

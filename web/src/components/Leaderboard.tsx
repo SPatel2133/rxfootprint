@@ -7,10 +7,10 @@ import { isFdaOnly } from "@/lib/buildMode";
 import { dataOf, useBuildMode, useDataset, type DataState } from "@/lib/data";
 import { countryName, date, number, place, plural, siteName } from "@/lib/format";
 import {
-  bsiHeadline, channelOf, COMPANY_FILTERS, companyCell, companyCertificates, companyRegistrations, discloses, disclosureLabel, formatGap, isRegistered, publicNote, registrationText, siteRegistrations, sortCompanies, worldwideLabel,
+  bsiHeadline, channelOf, COMPANY_FILTERS, companyCell, companyCertificates, companyGroups, companyRegistrations, discloses, disclosureLabel, formatGap, isBenchmarked, isRegistered, publicNote, reviewBasis, registrationText, siteRegistrations, sortCompanies, worldwideLabel,
   type CompanyFilter, type SortKey,
 } from "@/lib/leaderboard";
-import { tierRank } from "@/lib/tiers";
+import { PARENT_ONLY_TAG, parentOnlyText, tierRank } from "@/lib/tiers";
 import type { BenchmarkContext, Company, Factory, FactoryMap, ReportingChannel } from "@/lib/types";
 import { Term } from "./Term";
 import { LoadError, SkeletonRows, Source, TierBadge } from "./ui";
@@ -55,6 +55,7 @@ const CHANNEL_STYLE: Record<ReportingChannel, string> = {
   partial_public: "border-ink text-ink",
   benchmark_only: "border-dashed border-ink text-ink",
   historical_only: "border-dashed border-line-strong text-ink-2",
+  general_esg_only: "border-line-strong text-ink-2",
   none_found: "border-line-strong text-ink-2",
 };
 
@@ -66,7 +67,11 @@ export function ChannelCell({ c }: { c: Company }) {
       <span title={channel?.meaning} className={`inline-block rounded border px-1.5 text-[13px] leading-5 font-medium whitespace-nowrap ${CHANNEL_STYLE[c.reporting_channel ?? "none_found"]}`}>
         {channel?.label ?? disclosureLabel(c)}
       </span>
-      {discloses(c) && channel && <span className="mt-0.5 block text-[13px] text-ink-2">Benchmark: {disclosureLabel(c).toLowerCase()} disclosure</span>}
+      {channel && (
+        <span className="mt-0.5 block text-[13px] text-ink-2">
+          {discloses(c) ? `Benchmark: ${disclosureLabel(c).toLowerCase()} disclosure` : `${c.reporting_channel === "general_esg_only" ? "No antibiotic limits. " : ""}${reviewBasis(c)}`}
+        </span>
+      )}
     </>
   );
 }
@@ -104,6 +109,48 @@ export function BenchmarkCallout({ b }: { b: BenchmarkContext }) {
   );
 }
 
+/** Two kinds of review sit in one list, so the page says which is which, and what the newer one found. */
+export function ReviewGroups({ companies }: { companies: Company[] }) {
+  const g = companyGroups(companies);
+  if (g.ownReports === 0) return null;
+  const years = [...new Set(g.earlier.map((e) => e.year))];
+  return (
+    <section aria-label="How these companies were reviewed" className="mt-4 grid gap-x-8 gap-y-2 border-l-2 border-ink pl-4 text-sm md:grid-cols-2">
+      <p>
+        <strong className="font-semibold">{g.benchmarked} of {plural(g.total, "company", "companies")}</strong> were reviewed against the AMR Benchmark.
+        {g.earlier.length > 0 && ` For ${g.earlier.map((e) => e.name).join(" and ")} that rests on its ${years.join(" and ")} edition, not the 2026 one.`}
+      </p>
+      <p>
+        <strong className="font-semibold">{g.ownReportsWithResults} of the other {number(g.ownReports)}</strong> publish results against antibiotic limits (PNEC) in what we read of their own reports. The Benchmark
+        did not inform those entries, and other results may exist.
+      </p>
+    </section>
+  );
+}
+
+/** What a company's own report says, for those outside the Benchmark review. */
+function OwnReport({ c }: { c: Company }) {
+  return (
+    <>
+      <h3 className="font-semibold">Its own reporting</h3>
+      {c.report_title ? (
+        <p className="mt-1">
+          <Source href={c.report_url}>{c.report_title}</Source>
+          {c.report_year && !c.report_title.includes(c.report_year) && <span className="text-ink-2">, {c.report_year}</span>}
+        </p>
+      ) : (
+        <p className="mt-1 text-ink-2">We found no sustainability or environmental report by this company.</p>
+      )}
+      {c.verification_quote && (
+        <blockquote className="mt-2 border-l-2 border-line-strong pl-3">
+          “{c.verification_quote.text.replace(/\.$/, "")}” <Source href={c.verification_quote.source_url}>Source</Source>
+        </blockquote>
+      )}
+      <p className="mt-2 text-[13px] text-ink-2">This company is outside our AMR Benchmark review, so nothing here is a Benchmark assessment.</p>
+    </>
+  );
+}
+
 interface SitesProps {
   /** Null until the factory records load. */
   sites: Factory[] | null;
@@ -119,22 +166,35 @@ export function Dossier({ c, sites, factories, onRetry }: { c: Company } & Sites
   return (
     <div className="grid gap-6 bg-canvas p-4 text-sm sm:p-5 md:grid-cols-2">
       <div>
-        <h3 className="font-semibold">AMR Benchmark</h3>
-        <p className="mt-1 text-ink-2">{summary ?? "No assessment found."}</p>
-        {c.amr_benchmark_url && (
-          <p className="mt-1">
-            <Source href={c.amr_benchmark_url}>Read the assessment</Source>
-          </p>
+        {isBenchmarked(c) ? (
+          <>
+            <h3 className="font-semibold">AMR Benchmark</h3>
+            <p className="mt-1 text-ink-2">{summary ?? "No assessment found."}</p>
+            {c.amr_benchmark_url && (
+              <p className="mt-1">
+                <Source href={c.amr_benchmark_url}>Read the assessment</Source>
+              </p>
+            )}
+          </>
+        ) : (
+          <OwnReport c={c} />
         )}
         {channel && (
           <div className="mt-4">
-            <h3 className="font-semibold">Where it reports: {channel.label.toLowerCase()}</h3>
+            <h3 className="font-semibold">Where it reports: {channel.label.toLowerCase().replace("esg", "ESG").replace("benchmark", "Benchmark")}</h3>
             <p className="mt-1 text-ink-2">{channel.meaning}</p>
             {note && note !== summary && <p className="mt-1 text-ink-2">{note}</p>}
           </div>
         )}
+        {c.facility_coverage_note && (
+          <div className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-950">
+            <h3 className="font-semibold">Which sites this covers</h3>
+            <p className="mt-0.5">{c.facility_coverage_note}</p>
+          </div>
+        )}
         <div className="mt-4">
           <h3 className="font-semibold">BSI certificates</h3>
+          {!held && c.bsi_company_sites_note && <p className="mt-1">{c.bsi_company_sites_note}</p>}
           {held && (
             <p className="mt-1">
               {held.note ?? (held.count === 0
@@ -159,6 +219,18 @@ export function Dossier({ c, sites, factories, onRetry }: { c: Company } & Sites
           </div>
         )}
         <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5">
+          {c.parent_company && c.parent_company !== c.name && (
+            <>
+              <dt className="text-ink-2">Parent company</dt>
+              <dd>{c.parent_company}</dd>
+            </>
+          )}
+          {typeof c.zld_claimed === "boolean" && (
+            <>
+              <dt className="text-ink-2">Claims zero liquid discharge (ZLD)</dt>
+              <dd>{c.zld_claimed ? "Yes, in its own words. A claim is not evidence that an antibiotic limit is met" : "No such claim found"}</dd>
+            </>
+          )}
           <dt className="text-ink-2">AMR Industry Alliance</dt>
           <dd>{c.amria_member ? "Listed member" : "Not listed"}</dd>
           {c.disclosure_gap_pct !== undefined && (
@@ -212,6 +284,11 @@ export function Dossier({ c, sites, factories, onRetry }: { c: Company } & Sites
                   <span className="block text-ink-2">
                     {place(f)}, {plural(f.ndc_count, "product")}
                   </span>
+                  {f.parent_disclosure_unconfirmed && (
+                    <span className="block text-[13px]">
+                      <span className="font-medium">{PARENT_ONLY_TAG}.</span> {parentOnlyText(c.name)}
+                    </span>
+                  )}
                   {isRegistered(f) === false && <span className="block text-[13px] font-medium">Not currently FDA-registered. Historical link only</span>}
                   {isRegistered(f) === true && f.registration_expiration_date && <span className="block text-[13px] text-ink-2">FDA registration runs to {date(f.registration_expiration_date)}</span>}
                 </span>
@@ -318,6 +395,8 @@ export function Leaderboard() {
           ))}
         </select>
       </label>
+
+      <ReviewGroups companies={companies} />
 
       {rows.length === 0 ? (
         <div className="card mt-4 flex flex-col items-start gap-3 p-5">
@@ -455,7 +534,7 @@ export function Leaderboard() {
       </p>
       <p className="mt-4 max-w-[75ch] text-sm text-ink-2">
         This list covers companies we reviewed by hand, not every maker. It starts with companies that publish their results, then those that
-        report to the Benchmark alone, then the rest. Within each group, verified BSI certificates at US-linked sites come first, then
+        report to the Benchmark alone, then those with an old assessment, then those with general environmental reports only, then the rest. Within each group, verified BSI certificates at US-linked sites come first, then
         certificates held worldwide, then the name. The order describes openness, not emissions. Site counts include factories
         that make no antibiotics and historical links. The line under each name says how many sites FDA registers today.
       </p>

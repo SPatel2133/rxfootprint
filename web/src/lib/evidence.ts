@@ -2,8 +2,8 @@ import { isFdaOnly, type Mode } from "./buildMode";
 import { date, isoDay, place, plural, siteName } from "./format";
 import { orderedSites, orderDate } from "./orders";
 import { strictest } from "./pnec";
-import { apiDeclarations, declarationName, declaredNames, declaredOnLabel, directDeclarations, fdfDeclarations, isRepackLabel, labelCited, operationNames, sourceDeclarations, splFor } from "./spl";
-import { bsiScope, CERTIFIED_ELSEWHERE, holdsBsiCertificate, isDocumented, namesDrug } from "./tiers";
+import { apiDeclarations, declarationName, declaredNames, declaredOnLabel, directDeclarations, fdfDeclarations, isRepackLabel, labelCited, operationNames, sourceChain, sourceDeclarations, splFor } from "./spl";
+import { bsiScope, CERTIFIED_ELSEWHERE, holdsBsiCertificate, isDocumented, isLabelTextLink, namesDrug, recordOf } from "./tiers";
 import type { BsiCertificate, CertifiedStage, Drug, EvidenceKey, EvidenceStatus, Factory, FactoryLink, FactoryMap, IngredientPnec, LifecycleStatus, Pnec, SplDeclaration, SplMap } from "./types";
 
 export const STATUS_LABEL: Record<EvidenceStatus, string> = {
@@ -187,7 +187,7 @@ export const siteExpiryWarnings = (site: FactoryLink, factory: Factory | null | 
 /** The same across every site linked to a product. `coversDrug` keeps a site's certificate from passing as the product's. */
 export const expiryWarnings = (drug: Drug, factories: FactoryMap | null, asOf: string): (ExpiryWarning & { coversDrug: boolean })[] =>
   drug.factories.flatMap((site) =>
-    siteExpiryWarnings(site, factories?.[site.fei], asOf).map((w) => ({
+    siteExpiryWarnings(site, recordOf(site, factories), asOf).map((w) => ({
       ...w, coversDrug: namesDrug(drug, `${w.certificate.scope} ${w.certificate.certified_products_note ?? ""}`),
     })),
   );
@@ -209,11 +209,24 @@ export const certificateStandard = (c: BsiCertificate): string =>
 
 /** An EPA flag replaces the tier, so a flagged site needs its evidence list read too. A site certificate is not company reporting. */
 const reportsPublicly = (f: FactoryLink, factories: FactoryMap | null) =>
-  f.tier === "company_disclosed" || Boolean(factories?.[f.fei]?.evidence.some((e) => e.level === "company_disclosed"));
+  f.tier === "company_disclosed" || Boolean(recordOf(f, factories)?.evidence.some((e) => e.level === "company_disclosed"));
 export const isFlagged = (f: FactoryLink): boolean => f.epa_violation_flag === true || f.tier === "epa_flagged";
 
 const of = (n: number, total: number) => (total === 1 ? "The linked site" : `${n} of ${total} linked sites`);
 const names = (sites: FactoryLink[]) => [...new Set(sites.map(siteName))].join("; ");
+/** Links that rest on text printed on a label. No row may read one as a record of the site. */
+const textOnly = (sites: FactoryLink[]) => sites.length > 0 && sites.every(isLabelTextLink);
+const TEXT_ONLY = "The only tie to a site is text printed on a label, which no facility ID confirms";
+const NOT_CREDITED: Partial<Record<EvidenceKey, string>> = {
+  certificate_scope: `${TEXT_ONLY}, so we credit no certificate of that site to this product.`,
+  company_reporting: `${TEXT_ONLY}, so we credit no company reporting to this product.`,
+  regulatory_record: `${TEXT_ONLY}, so we pass on no EPA record or regulator’s order of that site.`,
+};
+/** Where the text is printed: on this label, or on the one it was sourced from. */
+const textLabel = (sites: FactoryLink[]) => {
+  const via = sites.find((f) => f.prose_via_source_ndc)?.prose_via_source_ndc;
+  return via ? `the label of source product ${via}` : "the label";
+};
 /** Ends a sentence with the names, without doubling the period in "Inc." */
 const namesEnd = (sites: FactoryLink[]) => names(sites).replace(/\.?$/, ".");
 
@@ -268,17 +281,21 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
     const status = stronger(drug.evidence_summary?.[key] ?? fromLink, fromLabel);
     return { key, label: EVIDENCE_LABEL[key], status, detail: detail(status) };
   };
-  const viaSource = (found: typeof sourceFdf, role: string) =>
-    oneLine(
-      `The label of source product ${label!.source_ndc} declares ${declaredNames(found)} as ${role}. This product’s own label does not.`,
+  const viaSource = (found: typeof sourceFdf, role: string) => {
+    const chain = sourceChain(label!);
+    return oneLine(
+      `The label of source product ${label!.source_ndc} declares ${declaredNames(found)} as ${role}${found.every((d) => !d.fei) ? ", with no FDA facility ID we could match" : ""}. This product’s own label does not.`,
+      chain.length > 1 && `We reached it in ${chain.length} steps: ${chain.join(", then ")}.`,
       label!.source_discrepancy_note,
     );
+  };
   const scope = bsiScope(site ? { ...drug, factories: sites, best_tier: site.tier } : drug, factories);
   const certified = sites.filter((f) => f.tier === "bsi_certified");
   const isPublic = sites.some((f) => reportsPublicly(f, factories)) || (!site && drug.evidence_flags?.has_company_disclosed === true);
   const flagged = sites.filter(isFlagged);
   const ordered = orderedSites(sites, factories);
-  const epaMatched = sites.filter((f) => factories?.[f.fei]?.epa_echo).length;
+  // "Matches every site and shows nothing" is only true of a site the product is surely tied to.
+  const epaMatched = sites.filter((f) => !f.unconfirmed_address_match && recordOf(f, factories)?.epa_echo).length;
 
   const regulatory = (): EvidenceRow => {
     const found = [
@@ -300,7 +317,7 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
 
   /** These three are questions about a site, so without one there was nothing to look up. */
   const noSite = (r: EvidenceRow): EvidenceRow =>
-    total > 0 || r.unchecked || r.status !== "unresolved" || r.key.endsWith("_identity") ? r : { ...r, detail: "No factory is linked to this product, so there is no site to check." };
+    textOnly(sites) && !r.unchecked && r.status === "unresolved" && NOT_CREDITED[r.key] ? { ...r, detail: NOT_CREDITED[r.key]! } : total > 0 || r.unchecked || r.status !== "unresolved" || r.key.endsWith("_identity") ? r : { ...r, detail: "No factory is linked to this product, so there is no site to check." };
 
   const rows = [
     identity("api_identity", labelApi.length > 0, sourceApi.length > 0, (status) => {
@@ -325,6 +342,7 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
       const named = unmatched.filter((d) => fdfDeclarations(label!).includes(d));
       if (named.length > 0) return noFacility(named);
       if (status !== "unresolved") return "Our data records a manufacturing declaration on the FDA label, but its detail has not loaded.";
+      if (textOnly(sites)) return `Text on ${textLabel(sites)} names a maker and place that match ${namesEnd(sites)} No facility ID confirms it, so the finished-dose site stays open.`;
       if (label && isRepackLabel(label)) return "The FDA label declares repacking or relabeling, and names no manufacturing site.";
       if (label && declaredOnLabel(label)) return "The FDA label declares operations for this NDC, but none of them is manufacture.";
       return unstated.length > 0
@@ -338,7 +356,7 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
       }
       if (scope === "unconfirmed") {
         const cited = sites.map((f) => f.bsi_scope_detail).filter(Boolean).join(" ");
-        const stages = new Set(sites.flatMap((f) => certificatesOf(factories?.[f.fei]).map((c) => c.certified_stage)));
+        const stages = new Set(sites.flatMap((f) => certificatesOf(recordOf(f, factories)).map((c) => c.certified_stage)));
         return oneLine(
           cited || "A BSI certificate at a linked site names this drug.",
           stages.size === 1 && stages.has("api")
@@ -348,13 +366,16 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
       }
       if (scope === "out_of_scope") return `${total === 1 ? "" : "At a linked site: "}${CERTIFIED_ELSEWHERE} No certificate on record names this drug.`;
       if (scope === "not_checked") return "Certificate scope is not checked until the factory records load.";
-      if (sites.some((f) => holdsBsiCertificate(factories?.[f.fei]))) return CERTIFIED_ELSEWHERE;
+      if (sites.some((f) => holdsBsiCertificate(recordOf(f, factories)))) return CERTIFIED_ELSEWHERE;
       return "Not in our reviewed BSI set for this product and stage. The set is not a complete list of certificates.";
     }),
     fdaOnly ? unchecked("company_reporting", "the AMR Benchmark or company disclosures") : row("company_reporting", isPublic ? "partially_documented" : "unresolved", (status) => {
       if (isPublic) return "A company behind the linked sites publishes some information. It covers the company, not this site or product.";
       if (status !== "unresolved") return "A company behind a linked site publishes general information without results against antibiotic limits, or reported confidentially to the AMR Benchmark. A buyer cannot check it in public.";
-      return "We found no public reporting on antibiotic wastewater by the companies behind the linked sites.";
+      return oneLine(
+        "We found no public results on antibiotic wastewater by the companies behind the linked sites.",
+        sites.some((f) => recordOf(f, factories)?.parent_disclosure_unconfirmed) && "A parent company publishes some, but nothing we read shows that they cover the linked site.",
+      );
     }),
     regulatory(),
   ];
@@ -381,11 +402,13 @@ export function evidenceVerdict(drug: Drug, rows: EvidenceRow[], spl: SplMap | n
   const documented = checked.filter((r) => r.status === "documented").length;
   const [fdf, api, certificate] = [status("fdf_identity"), status("api_identity"), status("certificate_scope")];
   const own = label && fdfDeclarations(label).some((d) => d.fei);
+  const sourceMatched = label && fdfDeclarations(label, "source").some((d) => d.fei);
   const unmatched = (list: SplDeclaration[]) => list.some((d) => !d.fei);
   const points = [
     drug.factories.length === 0 && "No source links this product to a factory",
+    textOnly(drug.factories) && "Linked only by unconfirmed label text",
     fdf === "documented"
-      ? own ? "Label declares finished-dose site" : label ? "Source product’s label declares finished-dose site" : "Finished-dose site documented"
+      ? own ? "Label declares finished-dose site" : label ? (sourceMatched || !unmatched(fdfDeclarations(label, "source")) ? "Source product’s label declares finished-dose site" : "Source product’s label declares finished-dose site, with no matched facility") : "Finished-dose site documented"
       : fdf === "partially_documented" ? "Finished-dose site partly documented"
         : label && isRepackLabel(label) ? "Label declares repacking only"
           : label && unmatched(fdfDeclarations(label)) ? "Label names a finished-dose maker with no matched facility" : "Finished-dose site unresolved",
@@ -423,20 +446,28 @@ export function plainAnswer(drug: Drug, rows: EvidenceRow[], spl: SplMap | null 
     })).values()]);
   const found = (list: SplDeclaration[]) => ({ matched: list.filter((d) => d.fei), unmatched: list.filter((d) => !d.fei) });
   const own = { fdf: found(label ? fdfDeclarations(label) : []), api: found(label ? apiDeclarations(label) : []) };
-  const source = { fdf: found(label ? fdfDeclarations(label, "source") : []).matched, api: found(label ? apiDeclarations(label, "source") : []).matched };
+  const source = { fdf: found(label ? fdfDeclarations(label, "source") : []), api: found(label ? apiDeclarations(label, "source") : []) };
+  const steps = label ? sourceChain(label).length : 0;
   const history = drug.factories.filter(declaresApi);
   const sentences: string[] = [];
 
   let makerKnown = true;
   if (own.fdf.matched.length > 0) {
     sentences.push(`The FDA label names ${declared(own.fdf.matched)}, for the manufacture of this product`);
-  } else if (source.fdf.length > 0) {
-    sentences.push(`This label names the product it was repacked from, and that product’s label names ${declared(source.fdf)}, for manufacture`);
+  } else if (source.fdf.matched.length > 0) {
+    sentences.push(
+      steps > 1
+        ? `This label names a source product, which names a source of its own. The last label in that chain names ${declared(source.fdf.matched)}, for manufacture`
+        : `This label names the product it was repacked from, and that product’s label names ${declared(source.fdf.matched)}, for manufacture`,
+    );
   } else {
-    if (drug.factories.length > 0) sentences.push(`Public records link this product to ${linked(drug.factories)}`);
+    if (textOnly(drug.factories)) sentences.push(`Text on ${textLabel(drug.factories)} names a maker and place that match ${linked(drug.factories)}, but no facility ID confirms the link`);
+    else if (drug.factories.length > 0) sentences.push(`Public records link this product to ${linked(drug.factories)}`);
     else sentences.push("No public record we found links this product to a factory");
     makerKnown = status("fdf_identity") !== "unresolved";
-    if (makerKnown) sentences.push("An FDA label declaration of its manufacturer is on record, but we do not hold its detail");
+    // A firm with no facility ID is still a name, and the reader should get it.
+    if (makerKnown && source.fdf.unmatched.length > 0) sentences.push(`The source product’s label names ${declaredNames(source.fdf.unmatched)} for manufacture, with no FDA facility ID we could match`);
+    else if (makerKnown) sentences.push("An FDA label declaration of its manufacturer is on record, but we do not hold its detail");
     else if (own.fdf.unmatched.length > 0) {
       sentences.push(`The FDA label names ${declaredNames(own.fdf.unmatched)} for manufacture, with no FDA facility ID we could match`);
       makerKnown = true;
@@ -449,10 +480,11 @@ export function plainAnswer(drug: Drug, rows: EvidenceRow[], spl: SplMap | null 
     const names = same ? (new Set(own.api.matched.map((d) => d.fei)).size === 1 ? "the same site" : "the same sites") : `${declared(own.api.matched)},`;
     sentences.push(`${own.fdf.matched.length > 0 ? "It also" : "The FDA label"} names ${names} for the active ingredient`);
   }
-  else if (source.api.length > 0) sentences.push(`The source product’s label names ${declared(source.api)}, for the active ingredient`);
+  else if (source.api.matched.length > 0) sentences.push(`The source product’s label names ${declared(source.api.matched)}, for the active ingredient`);
   else if (history.length > 0) {
     sentences.push(`Older FDA label data names ${linked(history)}, for the active ingredient${status("api_identity") === "unresolved" ? ", and no current label we hold confirms it" : ""}`);
-  } else if (status("api_identity") !== "unresolved") sentences.push("A record of who made the active ingredient exists, but we do not hold its detail");
+  } else if (source.api.unmatched.length > 0) sentences.push(`The source product’s label names ${declaredNames(source.api.unmatched)} for the active ingredient, with no FDA facility ID we could match`);
+  else if (status("api_identity") !== "unresolved") sentences.push("A record of who made the active ingredient exists, but we do not hold its detail");
   else if (own.api.unmatched.length > 0) sentences.push(`The FDA label names ${declaredNames(own.api.unmatched)} for the active ingredient, with no FDA facility ID we could match`);
   else apiKnown = false;
 
@@ -462,7 +494,7 @@ export function plainAnswer(drug: Drug, rows: EvidenceRow[], spl: SplMap | null 
     sentences.push(
       label && isRepackLabel(label) ? "The FDA label declares only repacking or relabeling, so we do not know who made the product or its active ingredient"
         : label && declaredOnLabel(label) ? "The FDA label declares other work but no manufacture, so we do not know who made the product or its active ingredient"
-          : drug.factories.length === 0 ? "We do not know who made it, or who made the active ingredient"
+          : drug.factories.length === 0 || textOnly(drug.factories) ? "We do not know who made it, or who made the active ingredient"
             : `They do not say what ${drug.factories.length === 1 ? "that site" : "each site"} did, or who made the active ingredient`,
     );
   }
@@ -471,6 +503,7 @@ export function plainAnswer(drug: Drug, rows: EvidenceRow[], spl: SplMap | null 
 
 /** The first thing to doubt about the answer above. Null when every link rests on an ID, or the label itself declares the site. */
 export function linkCaveat(drug: Drug): string | null {
+  if (textOnly(drug.factories)) return "This link rests on label text that nobody has confirmed. It brings no certificate, company reporting, EPA record or order with it.";
   const weak = drug.factories.filter((f) => f.unconfirmed_address_match);
   if (weak.length === 0) return null;
   const which = drug.factories.length === 1 ? "This link rests" : weak.length === drug.factories.length ? "These links rest" : `${weak.length} of these ${drug.factories.length} links ${weak.length === 1 ? "rests" : "rest"}`;

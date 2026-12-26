@@ -18,7 +18,7 @@ import type { ColumnMap } from "@/lib/formularyColumns";
 import { indexesFor } from "@/lib/indexes";
 import { letterCoverage, openQuestionSuppliers, type GroupBy } from "@/lib/letter";
 import { leaveDrawerEntry, onDrawerEntry, pushDrawerEntry } from "@/lib/drawerHistory";
-import { outsideBsiScope } from "@/lib/tiers";
+import { isLabelTextLink, LABEL_TEXT_TAG, outsideBsiScope, recordOf } from "@/lib/tiers";
 import type { Drug, FactoryMap, Meta, SplMap } from "@/lib/types";
 import { ColumnMapping, FilterChip, KpiTile } from "./ColumnMapping";
 import { AlternativeList, DrugDrawer } from "./DrugDrawer";
@@ -249,7 +249,8 @@ const AuditLine = memo(function AuditLine({ row, factories, spl, meta, equivalen
     const record = factories?.[f.fei];
     return isFlagged(f) && record?.epa_echo ? [{ site: f, record, echo: record.epa_echo }] : [];
   });
-  const orderSites = (d?.factories ?? []).filter((f) => hasOrders(factories?.[f.fei]) || factories?.[f.fei]?.wastewater_destination);
+  // Text on a label ties nothing of a site's record to the product.
+  const orderSites = (d?.factories ?? []).filter((f) => hasOrders(recordOf(f, factories)) || recordOf(f, factories)?.wastewater_destination);
   return (
     <li>
       <button
@@ -294,6 +295,7 @@ const AuditLine = memo(function AuditLine({ row, factories, spl, meta, equivalen
                   <>
                     <span className="font-medium">{siteName(site)}</span>, {place(site)}
                     {d.factories.length > 1 && <span className="text-ink-2">, and {plural(d.factories.length - 1, "other site")}</span>}
+                    {isLabelTextLink(site) && <span className="block text-[13px] font-medium text-amber-900">{LABEL_TEXT_TAG}</span>}
                   </>
                 ) : (
                   "no factory link found"

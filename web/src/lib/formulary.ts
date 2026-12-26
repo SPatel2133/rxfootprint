@@ -10,7 +10,7 @@ import { destinationText, orderedSites, orderText } from "./orders";
 import { pnecRow } from "./pnec";
 import { declarationTexts, directDeclarations, sourceDeclarations, splFor } from "./spl";
 import { cleanNdc, isScientific, ndcKeys, RESTORED_ZERO_NOTE, resolveNdc, restoredZeroKeys } from "./ndc";
-import { bsiScope, hasEpaFlag, hasHotspotSite, holdsBsiCertificate, isUndisclosed, productTierLabel, tierInfo, TIERS } from "./tiers";
+import { bsiScope, hasEpaFlag, hasHotspotSite, holdsBsiCertificate, isLabelTextLink, isUndisclosed, LABEL_TEXT_TAG, productTierLabel, recordOf, tierInfo, TIERS } from "./tiers";
 import type { Drug, EvidenceKey, FactoryMap, SplMap, Tier } from "./types";
 
 export interface FormularyLine extends ContractTerms {
@@ -252,7 +252,7 @@ export function mixedUnits(rows: AuditRow[]): string[] {
 
 /** Matched lines at an undisclosed site that nevertheless holds BSI certificates, for other products or stages. */
 export const certifiedElsewhere = (r: AuditRow, factories: FactoryMap | null): boolean =>
-  r.tier !== null && r.tier !== "varies" && isUndisclosed(r.tier) && r.candidates.every((d) => d.factories.some((f) => holdsBsiCertificate(factories?.[f.fei])));
+  r.tier !== null && r.tier !== "varies" && isUndisclosed(r.tier) && r.candidates.every((d) => d.factories.some((f) => holdsBsiCertificate(recordOf(f, factories))));
 
 /** Null when no line carries a quantity, and when the quantities are in different units: a carton plus a vial is not a volume. */
 export function formularyVolume(rows: AuditRow[]): FormularyVolume | null {
@@ -322,7 +322,7 @@ export function auditReportCsv(rows: AuditRow[], factories: FactoryMap | null, g
       return [
         r.line, r.ndc && cleanNdc(r.ndc), r.name, r.units, r.match, d?.ndc,
         d?.generic_name, d?.strength, d?.dosage_form, d?.route, d?.labeler,
-        d?.factories.map((f) => `${siteName(f)} (${place(f)}; FEI ${f.fei})`).join(" | "),
+        d?.factories.map((f) => `${siteName(f)} (${place(f)}; FEI ${f.fei}${isLabelTextLink(f) ? `; ${LABEL_TEXT_TAG.toLowerCase()}` : ""})`).join(" | "),
         r.tier === "varies" ? rowTierLabel(r.tier) : r.tier && agreed(r.candidates.map((c) => productTierLabel(c, c.best_tier, factories, buildMode))),
         agreed(r.candidates.map((c) => bsiScope(c, factories, buildMode))),
         d?.factories.map((f) => productTierLabel(d, f.tier, factories, buildMode)).join(" | "),
@@ -342,7 +342,7 @@ export function auditReportCsv(rows: AuditRow[], factories: FactoryMap | null, g
         needsEscalation(r) ? PRESERVE_SUPPLY : null,
         exportNote(r),
         d && orderedSites(d.factories, factories).flatMap((f) => (factories?.[f.fei]?.regulatory_orders ?? []).map((o) => `FEI ${f.fei}: ${orderText(o)}`)).join(" | "),
-        d?.factories.flatMap((f) => destinationText(factories?.[f.fei]) ?? []).join(" | "),
+        d?.factories.flatMap((f) => destinationText(recordOf(f, factories)) ?? []).join(" | "),
         d?.medicaid_rx_2025, d?.medicaid_spend_2025, d && applicationText(d), d && (r.sharedLabelers ?? 1), ...contract.map(([, get]) => get(r, today)),
         generatedAt,
       ];

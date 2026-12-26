@@ -3,8 +3,8 @@
 Run ``python3 -m pipeline.canada`` (add ``--refresh`` to download both sources again).
 
 Canada publishes who holds each Drug Identification Number (DIN), never where the
-drug is made. These files therefore carry a DIN owner and no factory, inspection
-or certification field. ``FORBIDDEN`` is checked on every build.
+drug is made. These files therefore carry a DIN owner, sometimes that owner's
+company-level reporting, and no factory, inspection or certification field. ``FORBIDDEN`` is checked on every build.
 """
 
 import argparse
@@ -132,6 +132,42 @@ CURATED_CVDL = [
     ("tigecycline", "parenteral"),
     ("vancomycin", "parenteral"),
 ]
+
+
+# DIN owner as Health Canada writes it, matched exactly, to a company in companies.json. Checked 2026-12-26
+# against each parent's subsidiary list, or because the owner carries the company's own name. Other owners
+# stay unmatched. Novartis Canada is Novartis, not Sandoz.
+CORPORATE_OWNERS = {
+    "SANDOZ CANADA INCORPORATED": "sandoz",
+    "TEVA CANADA LIMITED": "teva",
+    "AURO PHARMA INC": "aurobindo",
+    "EUGIA PHARMA INC.": "aurobindo",
+    "FRESENIUS KABI CANADA LTD": "fresenius-kabi",
+    "TARO PHARMACEUTICALS INC": "sun-pharma",  # Renamed Sun Pharma Canada Inc. on 1 April 2025.
+    "SUN PHARMA CANADA INC": "sun-pharma",
+    "HIKMA CANADA LIMITED": "hikma",
+    "PFIZER CANADA ULC": "pfizer",
+    "BGP PHARMA ULC": "viatris",
+    "GLAXOSMITHKLINE INC": "gsk",
+    "LUPIN PHARMA CANADA LIMITED": "lupin",
+    "DR REDDY'S LABORATORIES LTD": "dr-reddys",
+}
+CORPORATE_NOTE = "Company-level reporting only — does not identify this DIN's factory."
+
+# Kneis et al. (2025) targets for ingredients that have neither a WHO nor an AMRIA value. The method uses a much
+# smaller factor than either, so these never join pnec_keys, a comparison or a ranking.
+LITERATURE_PNEC = {
+    "dalbavancin": (4.4, "standard", "Based on 23 species."),
+    "delafloxacin": (
+        0.94, "standard", "Based on 29 species. The lowest MIC sat at the bottom of the test scale and was extrapolated.",
+    ),
+    "rifabutin": (17, "high", "High uncertainty: only 2 organisms were tested, counted as 1 valid species."),
+    "pyrazinamide": (1100, "high", "High uncertainty: only 1 organism, M. tuberculosis, was tested."),
+}
+LITERATURE_METHOD = (
+    "Derived via Kneis et al. (2025) conversion factor 0.004 (equal to dividing by 250); does not use an assessment "
+    "factor and is not directly comparable to WHO 2024 or AMRIA targets."
+)
 
 
 def warn(message):
@@ -277,6 +313,36 @@ def critical_match(ingredients, routes, index, keys):
 # --- Records ---------------------------------------------------------------
 
 
+def corporate_context(owner):
+    slug = CORPORATE_OWNERS.get(owner)
+    if not slug:
+        return None
+    return {
+        "company_slug": slug,
+        "company_name": ref.COMPANIES[slug][0],
+        "reporting_channel": ref.COMPANIES[slug][4],
+        "public_quantitative_reporting": slug in ref.QUANTIFIED,
+        "note": CORPORATE_NOTE,
+    }
+
+
+def literature_pnec(ingredients, keys):
+    """The Kneis value for a single-ingredient product with no WHO or AMRIA target."""
+    name = canonical(ingredients[0]["name"], keys) if len(ingredients) == 1 else None
+    if name not in LITERATURE_PNEC or name in keys:
+        return None
+    value, uncertainty, note = LITERATURE_PNEC[name]
+    return {
+        "ingredient": name,
+        "pnec_res_ng_l": value,
+        "source": datapackage.KNEIS_SOURCE,
+        "source_url": datapackage.KNEIS_URL,
+        "uncertainty": uncertainty,
+        "uncertainty_note": note,
+        "method_note": LITERATURE_METHOD,
+    }
+
+
 def marketed_human(tables):
     """{drug_code: drug row} for human products whose current status is MARKETED."""
     current = {r[0] for r in tables["status"] if r[1] == "Y" and r[2].upper() == "MARKETED"}
@@ -350,6 +416,8 @@ def build_records(tables, keys, entries):
                 "route": "; ".join(routes),
                 "ingredients": ingredients,
                 "pnec_keys": matched,
+                "literature_pnec": literature_pnec(ingredients, keys),
+                "corporate_context": corporate_context(owner[3]),
                 "is_systemic_j01": systemic,
                 "critical_vulnerable": bool(critical),
                 "critical_vulnerable_note": (
@@ -412,7 +480,8 @@ def check_records(records, keys):
     if len({r["din"] for r in records}) != len(records):
         raise ValueError("Duplicate DIN in the Canadian index")
     for r in records:
-        leaked = FORBIDDEN & (set(r) | {k for i in r["ingredients"] for k in i})
+        nested = [*r["ingredients"], r["corporate_context"] or {}, r["literature_pnec"] or {}]
+        leaked = FORBIDDEN & (set(r) | {k for part in nested for k in part})
         if leaked:
             raise ValueError(f"DIN {r['din']} carries a field Canada does not publish: {sorted(leaked)}")
         if not valid_din(r["din"]) or r["site_link_status"] != SITE_LINK_STATUS:
@@ -454,7 +523,22 @@ def build_meta(tables, records, extract_date, critical, now=None):
             "unique_din_owners": len({r["din_owner"] for r in records}),
             "critical_vulnerable_dins": len(flagged),
             "sole_din_owner_dins": sum(r["sole_din_owner_in_group"] for r in records),
+            "corporate_context_dins": sum(bool(r["corporate_context"]) for r in records),
+            "corporate_context_owners": len({r["din_owner"] for r in records if r["corporate_context"]}),
+            "literature_pnec_dins": sum(bool(r["literature_pnec"]) for r in records),
             "leading_zero_dins": sum(r["din"].startswith("0") for r in records),
+        },
+        "corporate_context_note": (
+            "13 DIN owners are matched by exact name to a company in companies.json. " + CORPORATE_NOTE + " "
+            "Owner counts use Health Canada's own names. Taro and Sun Pharma Canada are now one company, and Auro and Eugia "
+            "share a parent, so the counts can overstate independent suppliers."
+        ),
+        "literature_pnec_source": {
+            "name": datapackage.KNEIS_SOURCE,
+            "url": datapackage.KNEIS_URL,
+            "doi": "10.1093/ismejo/wraf172",
+            "license": "CC BY 4.0",
+            "method_note": LITERATURE_METHOD,
         },
         # Reviewed by hand. These notices have no machine-readable source.
         "transparency_status": {

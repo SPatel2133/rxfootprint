@@ -1,5 +1,5 @@
 import { isFdaOnly, type Mode } from "./buildMode";
-import type { AttributionLevel, Drug, Factory, FactoryMap, Tier } from "./types";
+import type { AttributionLevel, Drug, Factory, FactoryLink, FactoryMap, Tier } from "./types";
 
 export interface TierInfo {
   label: string;
@@ -83,6 +83,26 @@ const NOT_CHECKED: Partial<TierInfo> = {
 /** TIER_INFO for the build on screen. */
 export const tierInfo = (tier: Tier, mode?: Mode): TierInfo =>
   isFdaOnly(mode) && isUndisclosed(tier) ? { ...TIER_INFO[tier], ...NOT_CHECKED } : TIER_INFO[tier];
+
+/** The only tie is a maker and place printed on the label, with no facility ID to confirm it. */
+export const isLabelTextLink = (f: Pick<FactoryLink, "prose_match_unconfirmed" | "linkage_method">): boolean =>
+  f.prose_match_unconfirmed === true || f.linkage_method === "SPL_PROSE_UNIQUE_FEI";
+
+/**
+ * The site record a link may lend to its product. A label-text link lends
+ * nothing: no certificate, order, EPA entry or company report. Read the record
+ * through this wherever it says something about a product.
+ */
+export const recordOf = (link: FactoryLink, factories: FactoryMap | null | undefined): Factory | null =>
+  isLabelTextLink(link) ? null : (factories?.[link.fei] ?? null);
+
+export const LABEL_TEXT_TAG = "Unconfirmed label-text match";
+export const LABEL_TEXT_MEANING =
+  "The label prints a maker and place that match only this FDA-registered factory. No facility ID confirms it. We attach no certificate, company reporting, EPA record or regulator’s order of this site to the product, and the link never supports an option.";
+
+export const PARENT_ONLY_TAG = "Parent ownership only";
+export const parentOnlyText = (parent?: string | null): string =>
+  `${parent ?? "The parent company"} publishes results on antibiotic wastewater, but nothing we read shows that they cover this site. We record who owns it and credit it with no disclosure.`;
 
 /** For a site whose certificates do not reach the product on screen. It must never be told that it holds none. */
 export const CERTIFIED_ELSEWHERE =
@@ -169,9 +189,9 @@ export type BsiScope = "in_scope" | "out_of_scope" | "unconfirmed" | "not_certif
 export function bsiScope(d: Drug, factories: FactoryMap | null, mode?: Mode): BsiScope {
   if (!factories || isFdaOnly(mode)) return "not_checked";
   if (d.best_tier === "bsi_certified") return outsideBsiScope(d, factories) ? "out_of_scope" : "in_scope";
-  const certified = d.factories.map((f) => factories[f.fei]).filter((f) => f?.bsi_amr?.certified);
+  const certified = d.factories.map((f) => recordOf(f, factories)).filter((f) => f?.bsi_amr?.certified);
   if (certified.length === 0) return "not_certified";
-  return certified.some((f) => certificateNames(d, f)) ? "unconfirmed" : "out_of_scope";
+  return certified.some((f) => certificateNames(d, f ?? undefined)) ? "unconfirmed" : "out_of_scope";
 }
 
 /** Tier label for one product. Never says "certified" for a product its certificate leaves out. */

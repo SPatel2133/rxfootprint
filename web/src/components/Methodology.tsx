@@ -20,7 +20,7 @@ const LEVELS: { level: AttributionLevel; examples: string }[] = [
   },
   {
     level: "company_disclosed",
-    examples: "A company’s assessment in the Access to Medicine Foundation AMR Benchmark.",
+    examples: "A company’s assessment in the Access to Medicine Foundation AMR Benchmark, or its own published report. A subsidiary earns nothing from a parent’s report that does not say it covers the site.",
   },
   {
     level: "regional_hotspot_context",
@@ -44,7 +44,11 @@ const LIMITS = [
   ],
   [
     "EPA flags are our screen, and they are not about antibiotics.",
-    "We flag a site when its public EPA ECHO entries pass a threshold we set. EPA designates nothing by it. The entries cover water and waste rules in general, and only US sites. Where we show discharge monitoring, a measured limit exceedance, a late report and an action-level result are listed separately. No comparable open record exists for most other countries.",
+    "We flag a site when its public EPA ECHO entries pass a threshold we set. EPA designates nothing by it. The entries cover water and waste rules in general, and only US sites. Notes beside the counts say where one case was filed twice or a record covers a shared campus. Where we show discharge monitoring, a measured limit exceedance, a late report and an action-level result are listed separately. No comparable open record exists for most other countries.",
+  ],
+  [
+    "The EU register is old, and it is not about antibiotics.",
+    "For a few European sites we show the archive of the E-PRTR, from 2007 to 2019. It tracks general industrial pollutants above a reporting threshold and has no antibiotic on its list. It sets no badge.",
   ],
   [
     "PNEC is a target, not a measurement.",
@@ -105,9 +109,21 @@ export function Methodology({ buildMode }: { buildMode?: Mode }) {
         never tells us what it did for a given product.
       </p>
       <p className="mt-3 max-w-[75ch]">
-        When a label declares only repacking and names its source product, we read that source’s label too. We follow the
-        link one step and show any mismatch, such as a different dosage form. {LOT_NOTE}
+        When a label names its source product, we read that source’s label too. Where nothing else links the product and the source names a source
+        of its own, we read that one as well, and stop there. We show any mismatch, such as a different dosage form. {LOT_NOTE}
       </p>
+      {!fdaOnly && (
+        <>
+          <p className="mt-3 max-w-[75ch]">
+            Some labels declare no establishment and only print a maker and place. Where those match exactly one FDA-registered factory, we show it as an
+            <strong className="font-semibold"> unconfirmed label-text match</strong>. Nothing on that site’s record reaches the product: no certificate, company report, EPA entry or order.
+          </p>
+          <p className="mt-3 max-w-[75ch]">
+            Where nothing links a product, another label under the same FDA application may name a site. We show that as a <strong className="font-semibold">same-application lead</strong>. It is
+            not a link and counts in no total, because one application can use several factories.
+          </p>
+        </>
+      )}
       {meta?.spl_coverage && (
         <p className="mt-3 max-w-[75ch] text-ink-2">
           We have read {plural(meta.spl_coverage.set_ids_fetched, "DailyMed label")} covering{" "}
@@ -140,7 +156,7 @@ export function Methodology({ buildMode }: { buildMode?: Mode }) {
         another label on the same FDA application is never offered at all, because it is the same source. We make no suggestion when the group or code is missing, or when the Orange Book lists
         the product as discontinued. Every factory linked to the option must be BSI certified or belong to a company
         that discloses, and all of them must rank above the original. One undisclosed or hotspot-linked site rules it out, and so does an EPA flag or an
-        Indian regulator’s order at any site, or a site matched by address alone. More documented does not mean lower emissions, and it is not advice to
+        Indian regulator’s order at any site, or a site matched by address or label text alone. More documented does not mean lower emissions, and it is not advice to
         switch. When no option exists, we say to preserve supply and ask for evidence at contract renewal. We count the applications and sites behind the
         options, and say so when they all rest on one. We do not score how independent they are.
       </p>

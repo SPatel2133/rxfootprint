@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ShieldAlert, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCanadaDataset } from "@/lib/canada/data";
@@ -8,9 +9,10 @@ import { isSoleOwner, NOT_LISTED_LABEL, SOLE_OWNER_LABEL, SOLE_OWNER_NOTE } from
 import {
   brandName, canadaPnecs, CRITICAL_NOTE, formText, ingredientList, ingredientName, OWNER_NOTE, ownerAddress, ownerName, routeText, strengthList, strengthOf, TRANSPARENCY_HEADLINE, withoutPnec,
 } from "@/lib/canada/product";
-import type { CanadaDrugRecord, CanadaMeta, Lang } from "@/lib/canada/types";
+import type { CanadaDrugRecord, CanadaMeta, CorporateContext, Lang, LiteraturePnec } from "@/lib/canada/types";
 import { dataOf, useDataset } from "@/lib/data";
-import { date, isoDay, titleCase } from "@/lib/format";
+import { date, isoDay, number, titleCase } from "@/lib/format";
+import { CHANNEL_INFO } from "@/lib/leaderboard";
 import { CanadaLetter } from "./CanadaLetter";
 import { PnecSection } from "./Evidence";
 import { Term } from "./Term";
@@ -59,6 +61,56 @@ export function DisclosureBanner() {
       </p>
       <p className="mt-1.5 text-[13px] text-ink-2">
         To ask for that file by name: <Source href={REQUEST_REFERENCES.cpid.en}>CPID sections 2.3.S.2.1 &amp; 2.3.P.3.1</Source>, for the active ingredient (API) and the finished dose.
+      </p>
+    </section>
+  );
+}
+
+export const CORPORATE_TITLE = "Corporate-level reporting (does not identify this DIN’s factory)";
+
+/** What the owner's group reports as a company. Dashed and apart from the Health Canada record, because it is not evidence for the DIN. */
+export function CorporateReporting({ context: c }: { context: CorporateContext | null | undefined }) {
+  if (!c) return null;
+  const channel = CHANNEL_INFO[c.reporting_channel];
+  return (
+    <section aria-label="Corporate-level reporting" className="rounded-card border border-dashed border-line-strong p-4 text-sm">
+      <h3 className="font-semibold">{CORPORATE_TITLE}</h3>
+      <dl className="mt-2">
+        <Fact term="Company">{c.company_name}</Fact>
+        <Fact term="Reporting">
+          <span className="font-medium">{channel.label}</span>
+          <span className="block text-ink-2">{channel.meaning}</span>
+        </Fact>
+      </dl>
+      <p className="mt-2 text-ink-2">We matched the DIN owner’s name to this company. {c.note}</p>
+      <p className="mt-1">
+        <Link href="/leaderboard" className="link inline-flex min-h-8 items-center font-medium">
+          Compare how open companies are
+        </Link>
+      </p>
+    </section>
+  );
+}
+
+export const LITERATURE_TITLE = "Research value, not a WHO or AMRIA target";
+
+/** A published value for an ingredient neither framework lists. It never enters the framework tables or the scale above them. */
+export function LiteratureTarget({ pnec: p }: { pnec: LiteraturePnec | null | undefined }) {
+  if (!p) return null;
+  return (
+    <section aria-label="Research value" className="mt-4 rounded-card border border-dashed border-line-strong p-4 text-sm">
+      <h4 className="font-semibold">{LITERATURE_TITLE}</h4>
+      <p className="mt-1 text-base font-semibold">
+        <span className="inline-block first-letter:uppercase">{p.ingredient}</span>: {number(p.pnec_res_ng_l)} ng/L <span className="font-normal text-ink-2">for resistance</span>
+      </p>
+      {p.uncertainty === "high" ? (
+        <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2.5 font-medium text-amber-950">{p.uncertainty_note}</p>
+      ) : (
+        <p className="mt-1 text-ink-2">{p.uncertainty_note}</p>
+      )}
+      <p className="mt-2">{p.method_note}</p>
+      <p className="mt-1 text-ink-2">
+        <Source href={p.source_url}>{p.source}</Source>, CC BY 4.0. A target from published data, not a measurement from any factory.
       </p>
     </section>
   );
@@ -155,9 +207,12 @@ export function CanadaDrugDetails({ drug: d, meta }: { drug: CanadaDrugRecord; m
                 No WHO 2024 or AMRIA 2026 target for {missing.join(", ")} in our table.
               </p>
             )}
+            <LiteratureTarget pnec={d.literature_pnec} />
           </>
         )}
       </section>
+
+      <CorporateReporting context={d.corporate_context} />
 
       <section>
         <h3 className="text-lg font-semibold">Ask the DIN owner</h3>

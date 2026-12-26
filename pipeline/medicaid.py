@@ -177,7 +177,7 @@ def summary(index, source):
     documented = {"has_bsi_certified", "has_company_disclosed"}
     silent = [d for d in rows if not documented & d["evidence_flags"].keys()]
     # The labeler may report publicly even where no source names the factory.
-    unreported = [d for d in silent if ref.company(d["labeler"]) not in ref.QUANTIFIED]
+    unreported = [d for d in silent if not ref.labeler_reports(d["labeler"])]
     total = sum(d["medicaid_rx_2025"] for d in rows)
     api = sum(d["medicaid_rx_2025"] for d in rows if d["evidence_summary"]["api_identity"] == "documented")
     return {

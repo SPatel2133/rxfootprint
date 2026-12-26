@@ -7,7 +7,9 @@ import re
 
 PROFILE = "https://datapackage.org/profiles/2.0/datapackage.json"
 TABLE_SCHEMA = "https://datapackage.org/profiles/2.0/tableschema.json"
-VERSION = "7.0.0"
+VERSION = "8.0.0"
+KNEIS_SOURCE = "Kneis et al. (2025), ISME Journal"
+KNEIS_URL = "https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/"
 FILENAME = "datapackage.json"
 
 GOVERNMENT = {
@@ -56,6 +58,17 @@ ATMF = {
     "title": "Access to Medicine Foundation AMR Benchmark: subject to the Foundation's terms. Short factual summaries "
     "with links to each report card.",
 }
+EEA = {
+    "name": "CC-BY-4.0",
+    "path": "https://www.eea.europa.eu/en/legal-notice",
+    "title": "Creative Commons Attribution 4.0. European Environment Agency, Industrial Reporting (E-PRTR) version 4, March "
+    "2021, from an archived copy. Extract for 14 sites.",
+}
+KNEIS = {
+    "name": "CC-BY-4.0",
+    "path": KNEIS_URL,
+    "title": "Creative Commons Attribution 4.0 (Kneis et al. 2025, The ISME Journal, doi:10.1093/ismejo/wraf172)",
+}
 LICENSES = {
     "government": GOVERNMENT,
     "propublica": PROPUBLICA,
@@ -63,10 +76,12 @@ LICENSES = {
     "amria": AMRIA,
     "bsi": BSI,
     "atmf": ATMF,
+    "eea": EEA,
     "canada": CANADA,
     "canada_web": CANADA_WEB,
+    "kneis": KNEIS,
 }
-CANADIAN = {"canada", "canada_web"}
+CANADIAN = {"canada", "canada_web", "kneis"}
 # Published in meta.json as data_licensing, beside the US government entry. None of it is covered by the MIT licence.
 THIRD_PARTY_TERMS = {
     "propublica": "ProPublica rx-inspector-data, CC BY-NC 4.0. Noncommercial use with attribution to ProPublica and "
@@ -77,6 +92,13 @@ THIRD_PARTY_TERMS = {
     "bsi": BSI["title"],
     "atmf": ATMF["title"],
     "indian_orders": "Facts summarized from a public National Green Tribunal filing. The document is linked, not redistributed.",
+    "wastewater_destinations": "Routing facts from public documents of Indian and Chinese authorities. The documents are "
+    "linked, not redistributed.",
+    "company_reports": "Company sustainability reports: rights reserved by each company. Short factual summaries, and a few "
+    "short quotations with links.",
+    "eea_eprtr": "European Environment Agency, Industrial Reporting (E-PRTR) version 4, March 2021, archived copy. CC BY 4.0. "
+    "Attribute the EEA. The figures are historical (2007–2019).",
+    "kneis_2025": "Kneis et al. (2025), The ISME Journal, doi:10.1093/ismejo/wraf172. CC BY 4.0. Used in canada/drugs.json only.",
     "health_canada_dpd": "Health Canada Drug Product Database. Contains information licensed under the Open Government "
     "Licence – Canada.",
     "health_canada_critical_list": "Health Canada Critical and Vulnerable Drug List web page. Canada.ca default terms: "
@@ -106,11 +128,14 @@ FILES = {
         "Factories",
         (
             "Establishments keyed by FDA Establishment Identifier (FEI), with registration status, EPA, BSI and regional evidence, "
-            "and Indian pollution board orders."
+            "Indian pollution board orders, reviewed wastewater routing and the EU pollutant register's archive (2007–2019)."
         ),
         "keyed by fei",
-        ("government", "propublica", "bsi", "atmf", "who", "amria"),
-        ("fda_decrs", "propublica_rx_inspector", "dailymed_spl", "epa_echo", "bsi_directory", "ngt_oa_24_2023"),
+        ("government", "propublica", "bsi", "atmf", "who", "amria", "eea"),
+        (
+            "fda_decrs", "propublica_rx_inspector", "dailymed_spl", "epa_echo", "bsi_directory", "ngt_oa_24_2023", "eea_eprtr",
+            "wastewater_3005430968", "wastewater_3003802432", "wastewater_3009831352", "wastewater_2000021110",
+        ),
     ),
     "spl_evidence.json": (
         "DailyMed label declarations",
@@ -121,7 +146,8 @@ FILES = {
     ),
     "companies.json": (
         "Companies",
-        "Company-level disclosure, certificates and product link counts. Company evidence never certifies a site or product.",
+        ("Company-level disclosure, certificates and product link counts for 44 companies, 14 of them reviewed against the AMR "
+        "Benchmark. Company evidence never certifies a site or product."),
         "rows",
         ("propublica", "government", "atmf", "bsi", "amria", "who"),
         ("amr_benchmark", "amria_membership", "bsi_directory", "who_pqp", "propublica_rx_inspector"),
@@ -160,19 +186,20 @@ CANADA_FILES = {
         (
             "Marketed human antibiotics in Health Canada's Drug Product Database, keyed by DIN, with the DIN owner, "
             "ingredients, Critical and Vulnerable Drug List flag, matching names in pnec_table.json, and how many DIN "
-            "owners hold the same ingredient, strength, form and route. "
+            "owners hold the same ingredient, strength, form and route. Some carry the owner's company-level reporting, and four "
+            "ingredients a separate target from Kneis et al. (2025). "
             "Canada publishes no factory for a DIN, so there is none here."
         ),
         "rows",
-        ("canada", "canada_web"),
-        ("hc_dpd", "hc_cvdl"),
+        ("canada", "canada_web", "kneis", "atmf"),
+        ("hc_dpd", "hc_cvdl", "kneis_2025"),
     ),
     "canada/meta.json": (
         "Canadian build metadata",
         "Extract date, counts, list-matching method, sources and hand-reviewed transparency notices.",
         "object",
-        ("canada", "canada_web"),
-        ("hc_dpd", "hc_cvdl"),
+        ("canada", "canada_web", "kneis"),
+        ("hc_dpd", "hc_cvdl", "kneis_2025"),
     ),
     "canada/sample_formulary.csv": (
         "Sample Canadian formulary",
@@ -191,10 +218,13 @@ DESCRIPTIONS = {
     "tier": "Evidence tier for this establishment",
     "factories": (
         "Linked establishments. DAILYMED_SPL marks sites the current label names by ID, DAILYMED_SPL_SOURCE those its "
-        "verified source label names. unconfirmed_address_match marks a site known only from an address match, which sets no "
-        "EPA or regional flag"
+        "verified source label names, and DAILYMED_SPL_SOURCE_2HOP those the source's own source names. "
+        "unconfirmed_address_match marks a site known only from an address match, and prose_match_unconfirmed one known only "
+        "from the maker and place printed on the label. Neither sets an EPA or regional flag"
     ),
     "has_more_documented_option": "Whether more_documented_alternatives lists anything. Missing means no",
+    "anda_leads": "For products with no linked site: finished-dose sites that another labeler's product under the same FDA "
+    "application declares. Not this product's site, and never counted as a link",
     "has_regulatory_order": "A site tied to the product by ID has an Indian tribunal or board order. Missing means none matched",
     "hotspot_linked": "A site tied to the product by ID is in a studied region, or a filing says it sends wastewater to a shared plant in one",
     "shared_anda_labeler_count": "Labelers in this index selling this product's exact FDA application, its own labeler included",
@@ -203,6 +233,22 @@ DESCRIPTIONS = {
     "registered_factories": "Linked sites with a current FDA registration",
     "unregistered_factories": "Linked sites without one, known from historical links",
     "public_quantitative_reporting": "Whether the company itself publishes compliance results against antibiotic limits",
+    "reporting_channel": "Where the company describes antibiotic wastewater controls. general_esg_only means general "
+    "environmental reporting with no antibiotic discharge results",
+    "amr_benchmark_2026_assessed": "True for the 14 companies reviewed against the Access to Medicine Foundation's AMR "
+    "Benchmark. Lupin and Dr. Reddy's rest on its 2018 edition",
+    "zld_claimed": "Whether the company claims zero liquid discharge at any site. Never evidence that an antibiotic target is "
+    "met. Null where not recorded",
+    "facility_coverage_note": "Which linked sites the company's statements do or do not cover",
+    "verification_quote": "Text copied word for word from the company's report. Null where only a summary exists",
+    "parent_disclosure_unconfirmed": "The parent publishes results, but nothing read shows they cover this site, so it gets "
+    "no company tier. Missing means not applicable",
+    "eprtr_archive": "EU pollutant register archive, 2007–2019. General industrial pollutants only, no antibiotics. Sets no "
+    "tier or flag",
+    "epa_echo": "EPA compliance record. epa_caveat_note explains matches that need care. The programs do not measure "
+    "antibiotic discharge",
+    "source_chain": "Source products followed to reach the label that names the maker, in order",
+    "prose_site_match": "The one FDA-registered factory the label's printed maker and place match. Not a declaration by ID",
     "spl_status": "What the current DailyMed label declares",
     "pnec_ng_l": "Lowest AMR Industry Alliance target among the ingredients, ng/L",
     "who_pnec_res_ng_l": "WHO 2024 target for resistance selection, ng/L",
@@ -219,7 +265,7 @@ DESCRIPTIONS = {
     "more_documented_alternatives": "AB- or AP-rated equivalents under another FDA application, with the same route, whose every linked site is tied by ID and better documented",
     "label_prose_maker": "Maker named in the label text. An unverified statement, never a site link",
     "regulatory_orders": "Orders matched by hand from Indian tribunal filings. Permit compliance, not antibiotic measurements",
-    "wastewater_destination": "Where a filing says the site sends its wastewater",
+    "wastewater_destination": "Where a public document says the site sends its wastewater",
     "direct_declarations": "Operations declared on this product's own label",
     "source_declarations": "Operations on the label of the repackager's source product",
     "studies": "Published regional measurements",
@@ -234,6 +280,9 @@ CANADA_DESCRIPTIONS = {
     "din_owner_country": "Address of the DIN owner. Not a manufacturing site",
     "ingredients": "Active ingredients with strength. pnec_key is null when neither WHO nor AMRIA gives a target",
     "pnec_keys": "Matching generic_name values in pnec_table.json",
+    "literature_pnec": "Kneis et al. (2025) resistance target for four ingredients with no WHO or AMRIA value. Not comparable "
+    "with either",
+    "corporate_context": "Company-level reporting of the DIN owner's group. Never identifies the factory",
     "is_systemic_j01": "Whether the product has an ATC J01 code (antibacterials for systemic use)",
     "critical_vulnerable": "Ingredient and route match Health Canada's Critical and Vulnerable Drug List. Not a sign of a current shortage",
     "group_din_owner_count": "DIN owners with a marketed product of the same ingredients, strength, dosage form and route",
@@ -279,6 +328,7 @@ def canada_sources(folder):
             "name": "Health Canada Critical and Vulnerable Drug List",
             "url": meta["critical_list_source_url"],
         },
+        {"id": "kneis_2025", "name": KNEIS_SOURCE, "url": KNEIS_URL},
     ]
 
 
@@ -334,7 +384,7 @@ def descriptor(folder, meta):
         canadian = canada_sources(folder)
         resources += [resource(folder, name, canadian, fda_only) for name in CANADA_FILES]
         sources += canadian
-        licenses += ["canada", "canada_web"]
+        licenses += ["canada", "canada_web", "kneis"]
     return {
         "$schema": PROFILE,
         "profile": PROFILE,  # The v1 name for $schema, kept for older readers.

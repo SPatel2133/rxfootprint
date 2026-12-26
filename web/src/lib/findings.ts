@@ -1,4 +1,6 @@
 import { declaresApi } from "./evidence";
+import { number } from "./format";
+import { isLabelTextLink } from "./tiers";
 import type { Drug, EvidenceKey, EvidenceStatus } from "./types";
 
 /** What the index says about accountability, over every antibiotic it links to a factory. */
@@ -6,6 +8,10 @@ export interface Findings {
   /** Antibiotics linked to at least one site. FDA-listed products with no link are counted apart, not mixed in. */
   linked: number;
   unlinked: number;
+  /** Unlinked products where another label under the same application names a site. A lead, never a link. */
+  leads: number;
+  /** Linked products whose every link rests on text printed on a label. */
+  labelText: number;
   /** No record of any kind names the maker of the active ingredient. */
   apiUnknown: number;
   doseSiteUnknown: number;
@@ -25,6 +31,8 @@ export function accountabilityFindings(drugs: Drug[]): Findings {
   return {
     linked: linked.length,
     unlinked: antibiotics.length - linked.length,
+    leads: antibiotics.filter((d) => d.factories.length === 0 && d.anda_leads).length,
+    labelText: linked.filter((d) => d.factories.every(isLabelTextLink)).length,
     // A historical record that no current label confirms still names a maker.
     apiUnknown: linked.filter((d) => (statusOf(d, "api_identity") ?? "unresolved") === "unresolved" && !d.factories.some(declaresApi)).length,
     doseSiteUnknown: count("fdf_identity", "unresolved"),
@@ -33,6 +41,10 @@ export function accountabilityFindings(drugs: Drug[]): Findings {
     flagged: count("regulatory_record", "compliance_flag"),
   };
 }
+
+/** "636 with no factory on record (88 with a same-application lead, 548 with no lead)". A build without leads says only the first part. */
+export const unlinkedText = (unlinked: number, leads: number): string =>
+  `${number(unlinked)} with no factory on record${leads > 0 ? ` (${number(leads)} with a same-application lead, ${number(unlinked - leads)} with no lead)` : ""}`;
 
 /** One decimal, because the headline turns on a few percent. Never rounds a real remainder away. */
 export function sharePct(part: number, whole: number): string {

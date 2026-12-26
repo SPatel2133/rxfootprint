@@ -9,10 +9,11 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 
 if __package__:
-    from . import label_prose
+    from . import label_prose, prose_sites
     from . import sources as src
 else:
     import label_prose
+    import prose_sites
     import sources as src
 
 NS = {"": "urn:hl7-org:v3"}
@@ -30,6 +31,36 @@ REGRESSION = {
     "63323-284",
     "0781-2176",
     "63187-989",
+}
+# Current DailyMed labels that openFDA's NDC directory gives no set ID for, found by NDC on 2026-12-26. Used
+# only while the directory gives none, and fetched like any other label.
+KNOWN_SETS = {
+    "0187-5198": "66ab38ea-5cea-47be-97f2-486517999fb0",
+    **dict.fromkeys(
+        ("0338-0122", "0338-0124", "0338-3551", "0338-3552", "0338-3580", "0338-3581", "0338-3582", "0338-3583"),
+        "99e523d8-9bde-43cb-8434-497015e5dcbd",
+    ),
+    **dict.fromkeys(("0781-3431", "0781-3433"), "a287cdf4-47a8-459f-8890-86181af5e836"),
+    "50090-8228": "929535f9-0e9d-41bb-a091-91568e8ecb13",
+    "50090-8229": "2c3d750b-bcc2-4b9d-bc9f-47cc043d4bb6",
+    "70518-2735": "c4249216-b919-488f-b925-a0cbd680c564",
+    "70518-4890": "b96f6b74-2a68-4a1e-bf67-663653e27827",
+    "99207-300": "78c329f9-f0c9-486d-9e54-0123699fb9e1",
+    # Source products that repackagers name. Most have left the directory.
+    "0009-0728": "05a75685-0af5-407c-ac57-e380c882b49d",
+    "69452-171": "859bb02c-a4bc-46fa-9fc9-def1219b5dfb",
+    "10135-691": "ab4e9054-348c-4e7b-ae04-1163ac9a15f9",
+    "17478-070": "a0353c10-48c9-4d2a-8047-56ea68ace956",
+    "17478-283": "877ab1fd-6c0e-42f6-9522-f5efaa96018d",
+    "17478-284": "a357d23d-1f10-44ce-a2fa-a6a5e03e7739",
+    "17478-290": "c91db5e0-f6b8-40d7-b307-b24073b9705e",
+    "17478-519": "7ae6355d-aaa3-48e4-a3d5-50f7ca8dfe08",
+    "17478-703": "507c7308-6526-40d7-b8aa-3ca7b5d8cc17",
+    **dict.fromkeys(("43547-688", "43547-689"), "b6dcfcef-d4ec-4463-a6b5-192cd8c7c0c3"),
+    "43598-208": "58a20183-4eb6-438e-bd1e-a74f4645bb0d",
+    "70518-2190": "102c62ca-da20-4866-84a8-e3513824af4a",
+    "72603-192": "7c98c671-aefa-48c3-971a-001f16aa72a8",
+    "80005-161": "91479d92-3bf3-4eb3-81bd-8ce4956d4347",
 }
 # FDA's complete SPL business operation list, checked 2026-12-25. Codes are NCI
 # Thesaurus concepts. FDA business operation *qualifiers* (for example C106643,
@@ -86,7 +117,8 @@ LOT_NOTE = (
 def prioritized(products, links, flagged, bsi, sample, volume=None):
     """Label order when time is short: regression checks, linked products, then unlinked by Medicaid volume."""
     volume = volume or {}
-    required = REGRESSION | set(sample)
+    # Known sets come early, so a short first build still reads the labels the directory misses.
+    required = REGRESSION | set(sample) | (KNOWN_SETS.keys() & products.keys())
     ids = dict.fromkeys(sorted({sid for n in required for sid in products[n]["_sets"]}))
     if missing := sorted(n for n in required if not products[n]["_sets"]):
         raise ValueError(f"Missing required DailyMed SETIDs for {missing}")
@@ -258,7 +290,9 @@ def product_identity(wrapper, product):
 def parse_label(raw, duns_index, info, unknown=None):
     root = ET.fromstring(raw)
     by_ndc = declarations(root, duns_index, info["set_id"], unknown)
-    prose = label_prose.maker(root)
+    statements = label_prose.sections(root)
+    prose = label_prose.best(statements)
+    makers = sorted({s["text"] for s in statements if s["role"] == "manufactured_by"})
     for wrapper in root.findall(".//subject/manufacturedProduct", NS):
         for product in wrapper.findall("manufacturedProduct", NS):
             for ndc in sorted(codes(product, "code")):
@@ -271,6 +305,7 @@ def parse_label(raw, duns_index, info, unknown=None):
                         sources=sorted(codes(product, "asEquivalentEntity/definingMaterialKind/code")),
                         declarations=by_ndc[ndc],
                         prose=prose,
+                        makers=makers,
                     ),
                 )
 
@@ -289,6 +324,86 @@ def repack_only(label):
     return bool(found & REPACK) and found <= REPACK_SUPPORT
 
 
+def makes(label):
+    return any(MAKING & set(d["operation_codes"]) for d in label["declarations"])
+
+
+def amounts(ingredients):
+    """Ingredient identity with "1 g/1" and "1.0 g/1" read as one amount. None when a number does not parse."""
+    try:
+        return sorted(
+            (unii, round(float(value) / float(per), 8), unit.lower(), per_unit.lower())
+            for unii, (value, unit, per, per_unit) in ingredients
+        )
+    except (ValueError, ZeroDivisionError):
+        return None
+
+
+def same_product(a, b):
+    """Application, ingredients with strength, route and dosage form all present and equal."""
+    return bool(
+        all(a[k] and a[k] == b[k] for k in ("application", "routes", "form"))
+        and a["ingredients"]
+        and b["ingredients"]
+        and amounts(a["ingredients"])
+        and amounts(a["ingredients"]) == amounts(b["ingredients"])
+    )
+
+
+MAX_HOPS = 2
+
+
+def trace(ndc, labels, all_labels):
+    """Follow a label with no making operation to its source, and that source to its own, two hops at most.
+
+    Returns the source NDCs in order and the last label reached, or None when any step has several labels or
+    sources, a missing label, a loop or a different product. The last label may still name no maker.
+    """
+    chain = []
+    while True:
+        if len(labels) != 1:
+            return None
+        label = labels[0]
+        sources = set(label["sources"])
+        if makes(label) or not sources:
+            return (chain, label) if chain else None
+        if len(sources) != 1 or len(chain) == MAX_HOPS:
+            return None
+        source = next(iter(sources))
+        labels = all_labels.get(source, [])
+        if source in {ndc, *chain} or len(labels) != 1 or not same_product(label["identity"], labels[0]["identity"]):
+            return None
+        chain.append(source)
+
+
+def recovered(ndc, labels, all_labels):
+    """Fields for a product with no other link: its source's makers, or the one factory its label text names."""
+    found = trace(ndc, labels, all_labels)
+    if found and makes(found[1]):
+        chain, target = found
+        declared = {code for label in labels for d in label["declarations"] for code in d["operation_codes"]}
+        return {
+            # The product whose label names the maker. The chain shows how it was reached.
+            "source_ndc": chain[-1],
+            "source_chain": chain,
+            "source_set_id": target["set_id"],
+            "source_declarations": target["declarations"],
+            "source_traversal_status": "verified",
+            "source_discrepancy_note": None,
+            "repack_operation_declared": bool(declared & REPACK),
+        }
+    if any(map(makes, labels)):
+        return {}
+    for source in [None, *(found[0] if found else ())]:
+        group = all_labels[source] if source else labels
+        site = prose_sites.match(
+            label_prose.agreed([label["prose"] for label in group]), [text for label in group for text in label["makers"]]
+        )
+        if site:
+            return {"prose_site_match": dict(site, via_source_ndc=source)}
+    return {}
+
+
 def evidence(ndc, labels, all_labels, application=None):
     # SETIDs are independent, even when version numbers look consecutive.
     first = labels[0]
@@ -301,7 +416,7 @@ def evidence(ndc, labels, all_labels, application=None):
         direct_declarations=direct,
         label_sets=[
             dict(
-                {k: v for k, v in label.items() if k not in {"identity", "sources", "prose"}},
+                {k: v for k, v in label.items() if k not in {"identity", "sources", "prose", "makers"}},
                 application=label["identity"]["application"],
             )
             for label in labels
@@ -445,20 +560,35 @@ def collect(products, links, factories, sample, refresh=False, seconds=240, volu
             manifest[sid] = info
             raw = (src.CACHE / "spl" / (sid + ".xml")).read_bytes()
             for n, label in parse_label(raw, duns_index, info, unknown):
-                if sid in sets.get(n, ()):
+                if sid in sets.get(n, ()) and all(sid != x["set_id"] for x in labels[n]):
                     labels[n].append(label)
 
     load(ids)
-    sources = {
-        s for group in labels.values() for label in group if repack_only(label) for s in label["sources"]
-    }
-    if sources - sets.keys():
-        for row in src.ndc_directory():
-            if (n := row["product_ndc"]) in sources and n not in products:
-                sets.setdefault(n, set()).update(row.get("openfda", {}).get("spl_set_id", []))
-    extra = {sid for n in sources for sid in sets.get(n, ())} - set(ids)
-    if extra:
-        load(sorted(extra))
+    # Antibiotics that nothing links yet. Their labels are followed further than a declared repackager's.
+    unlinked = {n for n, d in products.items() if d["is_antibiotic"] and not links.get(n)}
+    requested, frontier = set(ids), unlinked
+    for hop in range(MAX_HOPS):
+        frontier = {
+            s for n in frontier for label in labels.get(n, ()) if not makes(label) for s in label["sources"]
+        }
+        sources = frontier | (
+            {s for group in labels.values() for label in group if repack_only(label) for s in label["sources"]}
+            if hop == 0
+            else set()
+        )
+        if sources - sets.keys():
+            listed = defaultdict(set)
+            for row in src.ndc_directory():
+                if (n := row["product_ndc"]) in sources and n not in products:
+                    listed[n].update(row.get("openfda", {}).get("spl_set_id", []))
+            for n in sources - sets.keys():
+                if found := listed[n] or ({KNOWN_SETS[n]} if n in KNOWN_SETS else set()):
+                    sets[n] = found
+        # A set already read for another product is read again, since its label for this one was passed over.
+        extra = {sid for n in sources if n not in labels for sid in sets.get(n, ())}
+        requested |= extra
+        if extra:
+            load(sorted(extra))
     # Never treat an incomplete set of source labels as unambiguous.
     complete = {n: group for n, group in labels.items() if sets[n] == {x["set_id"] for x in group}}
     records = {}
@@ -471,11 +601,14 @@ def collect(products, links, factories, sample, refresh=False, seconds=240, volu
             complete if n in complete else {},
             application.replace("-", "") if application else None,
         )
+        # A maker already declared by ID needs no recovery.
+        if n in unlinked and n in complete and not operations(established(records[n])) & MAKING:
+            records[n].update(recovered(n, group, complete))
     antibiotics = {n for n, d in products.items() if d["is_antibiotic"]}
     targets = {sid for n in antibiotics for sid in sets[n]}
     covered = len(antibiotics & records.keys())
     return records, {
-        "set_ids_requested": len(ids) + len(extra),
+        "set_ids_requested": len(requested),
         "set_ids_fetched": len(manifest),
         "set_ids_matched": len({s for d in records.values() for s in d["set_ids"]}),
         "antibiotic_set_ids": len(targets),

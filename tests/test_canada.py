@@ -37,6 +37,8 @@ RECORD = {
     "route": str,
     "ingredients": list,
     "pnec_keys": list,
+    "literature_pnec": (dict, type(None)),
+    "corporate_context": (dict, type(None)),
     "is_systemic_j01": bool,
     "critical_vulnerable": bool,
     "critical_vulnerable_note": (str, type(None)),
@@ -120,6 +122,48 @@ class PublishedCanadaTest(unittest.TestCase):
         # The list's antivirals and antifungals stay out.
         for r in self.rows:
             self.assertFalse(r["atc_code"].startswith(("J02", "J05")), r["din"])
+
+    def test_corporate_context(self):
+        owners = {}
+        for r in self.rows:
+            context = r["corporate_context"]
+            if context:
+                owners.setdefault(r["din_owner"], set()).add(context["company_slug"])
+                self.assertEqual(
+                    set(context), {"company_slug", "company_name", "reporting_channel", "public_quantitative_reporting", "note"}
+                )
+                self.assertEqual(context["note"], "Company-level reporting only — does not identify this DIN's factory.")
+                company = canada.ref.COMPANIES[context["company_slug"]]
+                self.assertEqual((context["company_name"], context["reporting_channel"]), (company[0], company[4]))
+        self.assertEqual(owners, {k: {v} for k, v in canada.CORPORATE_OWNERS.items()})
+        self.assertEqual(len(owners), 13)
+        self.assertGreater(sum(bool(r["corporate_context"]) for r in self.rows), 200)  # 247 at release.
+        self.assertEqual(owners["TARO PHARMACEUTICALS INC"], {"sun-pharma"})
+        self.assertEqual(owners["BGP PHARMA ULC"], {"viatris"})
+        for r in self.rows:  # Exact names only, though a pattern would match some of these companies.
+            if r["din_owner"].startswith(("NOVARTIS", "BAUSCH", "BAXTER", "B. BRAUN", "GLENMARK", "JUNO", "OMEGA")):
+                self.assertIsNone(r["corporate_context"], r["din_owner"])
+        self.assertIsNone(canada.corporate_context("Sandoz Canada Incorporated Ltd"))
+
+    def test_literature_pnec(self):
+        found = {}
+        for r in self.rows:
+            value = r["literature_pnec"]
+            if value:
+                found[value["ingredient"]] = (value["pnec_res_ng_l"], value["uncertainty"])
+                self.assertEqual(r["pnec_keys"], [], r["din"])
+                self.assertIn("conversion factor 0.004 (equal to dividing by 250); does not use an assessment factor", value["method_note"])
+                self.assertEqual(value["source_url"], "https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/")
+        self.assertEqual(
+            found,
+            {"dalbavancin": (4.4, "standard"), "delafloxacin": (0.94, "standard"), "rifabutin": (17, "high"), "pyrazinamide": (1100, "high")},
+        )
+        self.assertFalse(found.keys() & KEYS)
+        for path in canada.DATA.rglob("*.json"):
+            self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?i)assessment factor (?:of )?250|250 assessment factor")
+        # A combination, or an ingredient that WHO or AMRIA covers, gets none.
+        self.assertIsNone(canada.literature_pnec([{"name": "RIFABUTIN"}, {"name": "PYRAZINAMIDE"}], KEYS))
+        self.assertIsNone(canada.literature_pnec([{"name": "RIFABUTIN"}], KEYS | {"rifabutin"}))
 
     def test_sole_din_owners(self):
         for r in self.rows:

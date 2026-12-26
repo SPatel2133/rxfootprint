@@ -20,7 +20,7 @@ def site_agreement(index, labels):
     for d in index:
         # A historical link that a label later confirmed still counts as historical.
         methods_by_site = {f["fei"]: f.get("historical_linkage_method", f["linkage_method"]) for f in d["factories"]}
-        historical = {fei: m for fei, m in methods_by_site.items() if not m.startswith("DAILYMED")}
+        historical = {fei: m for fei, m in methods_by_site.items() if m in {"ADDRESS_MATCH", "SPL_DUNS_FEI"}}
         label = labels.get(d["ndc"])
         declared = {x["fei"] for x in spl.established(label) if x["fei"] and spl.MAKING & set(x["operation_codes"])}
         if not d["is_antibiotic"] or not historical or not declared:
@@ -89,7 +89,7 @@ def applications(index):
         "api_missing_by_application_pct": share(total - known, total),
         "api_missing_by_ndc_pct": share(len(ab) - named, len(ab)),
         "basis": "Antibiotics in this index. unlinked_application_ndcs counts products whose FDA listing gives no NDA "
-        "or ANDA number. Repackagers are products whose label declares only repacking or relabeling. An API maker is "
+        "or ANDA number. Repackagers are products whose label declares only repacking or relabeling, or names no maker but a verified source product. An API maker is "
         "missing when no label under the application names one.",
     }
 

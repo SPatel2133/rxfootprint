@@ -19,6 +19,9 @@ The reviewed references in `reference_data.py` are fixed to their recorded revie
 | `build_data.py` | Joins the sources and writes the dataset |
 | `sources.py` | Downloads, caches and parses bulk inputs |
 | `spl.py`, `label_prose.py` | Declared operations, and the separate maker statement in label text |
+| `prose_sites.py` | Reviewed rules that match a printed maker and place to one registered factory |
+| `reviewed_sites.py` | Hand-reviewed EPA matches, the E-PRTR archive and wastewater routing, pinned to one FDA registration |
+| `company_reports.py` | Public reporting by 30 companies outside the Benchmark review |
 | `equivalence.py` | Orange Book groups and more-documented options |
 | `medicaid.py` | National Medicaid volume by product code |
 | `indian_orders.py` | Hand-reviewed Indian orders and wastewater routing |
@@ -42,6 +45,20 @@ For flagged EPA facilities, `.cache/epa_dmr.json` saves the registry-to-permit m
 
 `label_prose_maker` is the label's own sentence, such as "Manufactured by: Lupin Limited, Goa 403722, India", with its role, section and any country named. It is a separate field that no tier, link or certificate rule reads. Show it as "Label text (unverified site link)". It is null when the text names no company, names only a repackager, or names unrelated makers. A distributor's address never sets the country.
 
+## Products no source links by ID
+
+The steps below run only for antibiotics that nothing else links, in this order. Counts are for version 8.0.0.
+
+| Step | `linkage_method` | Products | What it can do |
+| --- | --- | --- | --- |
+| The product's own label, through `spl.KNOWN_SETS` where FDA's directory gives no set ID | `DAILYMED_SPL` | 10 | A normal link by ID |
+| One source product | `DAILYMED_SPL_SOURCE` | 92 | A normal link by ID |
+| The source's own source | `DAILYMED_SPL_SOURCE_2HOP` | 14 | A normal link by ID. `source_chain` lists each step |
+| Maker and place printed on the label | `SPL_PROSE_UNIQUE_FEI` | 194 | Shown as `prose_match_unconfirmed`. No flag, tier, certificate, order or option |
+| Another label under the same application | none | 88 | Kept in `anda_leads` on the drug. The product stays `unlinked_fda_listed` |
+
+A source is followed even where the label declares no repacking, but every step needs exactly one label and one source, and the same application, ingredients, strength, route and dosage form. `repack_operation_declared` says whether the product's own label declares repacking. Of 636 antibiotics with no linked site, 88 have an application lead and 548 have nothing.
+
 ## Medicaid volume
 
 `medicaid.py` streams CMS State Drug Utilization Data 2025 (about 510 MB) to the cache. Only `State == "XX"` rows are read. They are national totals, so adding state rows would count each prescription twice. Fee-for-service and managed care rows are separate claims and are added, across quarters and package sizes, to the nine-digit labeler and product code. Suppressed rows are skipped, so small volumes are missing rather than zero. Spend is before rebates. The data covers outpatient use, so hospital injectables look smaller than they are. If the file cannot be fetched and none is saved, the build continues and leaves the volumes out. Two product codes that share a billing code get no volume.
@@ -49,6 +66,16 @@ For flagged EPA facilities, `.cache/epa_dmr.json` saves the registry-to-permit m
 ## Indian orders
 
 `indian_orders.py` holds five Polepally SEZ units, each matched on company name and survey or plot numbers. If FDA's registration stops matching, the record disappears. `regulatory_orders` records a penalty for partial breach of permit conditions. It is not an effluent measurement, and it sets no tier, EPA flag or regional flag. A site with an order cannot qualify a product as a more-documented option. `wastewater_destination` gives the treatment plant named in the filing.
+
+## Reviewed site records
+
+`reviewed_sites.py` holds three tables. Each row names the FDA registrant and address it was checked against, and disappears if either changes.
+
+* **EPA matches** (`epa_reviewed_matches.json`, 41 sites). `echo_match` needs EPA's display name to equal FDA's, which fails where EPA shows a prior occupant. Here a permit record under the same registry ID names the FDA firm at the FDA address. Metrics still come from ECHO, except for five registry IDs outside the two screened industries, which keep the figures read on 2026-12-26. `epa_caveat_note` explains 24 of them. The records pass through `factory()` like any other, so an unconfirmed link never picks up a flag.
+* **E-PRTR archive** (`eprtr_archive.json`, 14 EU sites). Version 4 of the EEA's data, 2007–2019. The register has no antibiotic on its pollutant list. It sets no tier, flag or option. Empty lists mean nothing was above the reporting threshold.
+* **Wastewater destinations** (4 sites). A government-hosted document must name the site and the receiving plant.
+
+`parent_disclosure_unconfirmed` marks a subsidiary whose parent publishes results without saying they cover that site. It keeps its `company_slug` but earns no `company_disclosed` tier and cannot make a product an option.
 
 ## Scope and joins
 

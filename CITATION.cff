@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: If you use this dataset or software, please cite it as below and follow the licenses of its sources.
 title: "RxFootprint: antibiotic products, factories and environmental evidence"
 type: dataset
-version: 7.0.0
+version: 8.0.0
 date-released: "2026-12-26"
 authors:
   - name: RxFootprint contributors
@@ -39,3 +39,21 @@ references:
     year: 2024
     url: https://www.who.int/publications/i/item/9789240097254
     license-url: https://creativecommons.org/licenses/by-nc-sa/3.0/igo/
+  - type: data
+    title: Industrial Reporting under the Industrial Emissions Directive and E-PRTR, version 4 (archived copy)
+    authors:
+      - name: European Environment Agency
+    year: 2021
+    license: CC-BY-4.0
+    url: https://web.archive.org/web/20241107235200/https://www.eea.europa.eu/data-and-maps/data/industrial-reporting-under-the-industrial-3/user-friendly-tables-in-excel-1/industrial-reporting-db-excel-extracts/download
+  - type: article
+    title: Ecology-based approach to predict no-effect antibiotic concentrations for minimizing environmental selection of resistance
+    authors:
+      - family-names: Kneis
+        given-names: David
+      - name: et al.
+    year: 2025
+    journal: The ISME Journal
+    doi: 10.1093/ismejo/wraf172
+    license: CC-BY-4.0
+    url: https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/

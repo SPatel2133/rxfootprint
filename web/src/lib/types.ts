@@ -50,6 +50,13 @@ export interface Meta {
     explicit_api_ndcs?: number;
     explicit_api_antibiotic_ndcs?: number;
     epa_flagged_factories?: number;
+    /** Links that rest on the maker and place printed on a label. */
+    unconfirmed_prose_links?: number;
+    unlinked_antibiotics?: number;
+    unlinked_with_application_lead?: number;
+    unlinked_without_lead?: number;
+    eprtr_archive_factories?: number;
+    companies?: number;
   };
   benchmark_2026_context?: BenchmarkContext | null;
   spl_coverage?: SplCoverage | null;
@@ -60,6 +67,8 @@ export interface Meta {
   /** Shown beside every list of options. */
   supply_note?: string | null;
   clinical_notice?: string | null;
+  /** How far a same-application lead can be trusted. */
+  anda_leads_note?: string | null;
   sources: Source[];
 }
 
@@ -136,6 +145,23 @@ export interface FactoryLink {
   unconfirmed_address_match?: boolean | null;
   /** The label's own text names another country or state than this site's. Only set beside the field above. */
   address_match_contradicted?: boolean | null;
+  /** The label prints a maker and place that match one registered factory, and no facility ID confirms it. The site's own records never reach the product. */
+  prose_match_unconfirmed?: boolean | null;
+  /** The source product whose label prints them, where this one's does not. */
+  prose_via_source_ndc?: string | null;
+  /** The file behind the link, as a source ID in meta.json. Missing means the historical data. */
+  source_id?: string | null;
+}
+
+/** Where another labeler's product under the same FDA application is made. Never a link: it says nothing certain about this product. */
+export interface AndaLeads {
+  application_number: string;
+  feis: string[];
+  donor_ndcs: string[];
+  /** The application names several finished-dose sites, so not even the lead is one place. */
+  multi_site: boolean;
+  evidence_method?: string;
+  note?: string | null;
 }
 
 export interface Drug {
@@ -186,6 +212,8 @@ export interface Drug {
   has_regulatory_order?: boolean;
   /** A site tied to the product is located in or routes wastewater to a studied hotspot region (e.g., PETL Patancheru). */
   hotspot_linked?: boolean;
+  /** Only on products with no linked site. */
+  anda_leads?: AndaLeads | null;
   options_overlap?: { option_count: number; distinct_andas: number; distinct_factories: number; single_factory_concentration: boolean } | null;
 }
 
@@ -223,6 +251,15 @@ export interface SplLabelSet {
   declarations: SplDeclaration[];
 }
 
+/** The one registered factory that the maker and place printed on a label match. Not a declaration by ID. */
+export interface ProseSiteMatch {
+  fei: string;
+  statement: string;
+  match_basis?: string | null;
+  match_level?: string | null;
+  via_source_ndc?: string | null;
+}
+
 export interface SplEvidence {
   ndc: string;
   set_ids?: string[];
@@ -233,12 +270,17 @@ export interface SplEvidence {
   retrieved_at?: string | null;
   label_sets?: SplLabelSet[] | null;
   direct_declarations: SplDeclaration[];
-  /** The product a repackager's label names as its source, followed one step and no further. */
+  /** The product whose label holds source_declarations: the one this label names or, after a second step, the source's own source. */
   source_ndc?: string | null;
+  /** Every source product followed, in order. The last one is source_ndc. */
+  source_chain?: string[] | null;
+  /** False where the label names a source and declares no repacking itself. */
+  repack_operation_declared?: boolean | null;
   source_traversal_status?: string | null;
   source_discrepancy_note?: string | null;
   source_declarations?: SplDeclaration[] | null;
   label_prose_maker?: LabelProseMaker | null;
+  prose_site_match?: ProseSiteMatch | null;
 }
 
 /** Keyed by product NDC. */
@@ -297,6 +339,8 @@ export interface EpaEcho {
   formal_actions_5yr: number | null;
   penalties_5yr_usd: number | null;
   match_confidence: string;
+  /** What a reader must know before using the counts, such as one case filed twice or a shared campus. */
+  epa_caveat_note?: string | null;
   source_url: string;
   dmr_summary?: DmrSummary | null;
 }
@@ -362,16 +406,49 @@ export interface RegulatoryOrder {
 }
 
 export interface WastewaterDestination {
-  type: "shared_cetp" | "on_site" | "unknown";
+  type: "shared_cetp" | "industrial_park_wwtp" | "on_site" | "unknown";
   facility_name: string | null;
   region_id: string | null;
   source_note: string;
+  source_name?: string | null;
+  source_url?: string | null;
+  match_basis?: string | null;
+  retrieved_at?: string | null;
+}
+
+/** One pollutant's latest figure in the EU register. `method` is M (measured), C (calculated) or E (estimated). */
+export interface EprtrAmount {
+  pollutant: string;
+  quantity_kg: number;
+  method?: string | null;
+  year: number;
+}
+
+/** The EU pollutant register's archive for one site, 2007–2019. It has no antibiotic on its list, so it sets no tier or flag. */
+export interface EprtrArchive {
+  source: string;
+  facility_name: string;
+  activity?: string | null;
+  first_reporting_year: number;
+  latest_reporting_year: number;
+  /** Empty means nothing above the reporting threshold, which is not a zero. */
+  water_releases: EprtrAmount[];
+  wastewater_transfers: EprtrAmount[];
+  portal_url?: string | null;
+  archive_url?: string | null;
+  caveat: string;
+  site_note?: string | null;
+  retrieved_at?: string | null;
 }
 
 export interface Factory {
   fei: string;
   name: string;
   company_slug: string | null;
+  /** Who says the site belongs to that company. */
+  ownership_source?: { source_name?: string; source_url?: string; retrieved_at?: string } | null;
+  /** The parent publishes results, and nothing read shows that they cover this site. company_slug is then ownership and nothing more. */
+  parent_disclosure_unconfirmed?: boolean | null;
   address: string | null;
   city: string | null;
   region: string | null;
@@ -390,19 +467,21 @@ export interface Factory {
   registration_expiration_date?: string | null;
   registered_operations?: string[];
   epa_echo: EpaEcho | null;
+  epa_violation_flag?: boolean;
   hotspot_id: string | null;
   who_pqp_count: number;
   regulatory_orders?: RegulatoryOrder[] | null;
   wastewater_destination?: WastewaterDestination | null;
+  eprtr_archive?: EprtrArchive | null;
   evidence: Evidence[];
 }
 
 export type FactoryMap = Record<string, Factory>;
 
 /** Only "full" and "partial" mean someone verified a current disclosure. */
-export type AmrDisclosure = "full" | "partial" | "none" | "undisclosed" | "unverified" | "historical_only";
+export type AmrDisclosure = "full" | "partial" | "none" | "undisclosed" | "unverified" | "historical_only" | "not_assessed";
 
-export type ReportingChannel = "public" | "benchmark_only" | "partial_public" | "historical_only" | "none_found";
+export type ReportingChannel = "public" | "benchmark_only" | "partial_public" | "historical_only" | "general_esg_only" | "none_found";
 
 export interface Company {
   slug: string;
@@ -422,6 +501,19 @@ export interface Company {
   amr_benchmark_disclosure: AmrDisclosure | null;
   amr_benchmark_summary: string | null;
   amr_benchmark_url: string | null;
+  /** True for the companies reviewed against the AMR Benchmark. The others were judged on their own reports. Missing in older builds, which held no others. */
+  amr_benchmark_2026_assessed?: boolean;
+  /** The company's own report, where one was read. */
+  report_title?: string | null;
+  report_year?: string | null;
+  report_url?: string | null;
+  /** Claims zero liquid discharge at some site. Never evidence that an antibiotic target is met. Null where nothing is recorded. */
+  zld_claimed?: boolean | null;
+  /** Which linked sites the company's statements cover, and which they leave out. */
+  facility_coverage_note?: string | null;
+  parent_company?: string | null;
+  /** Copied word for word from the report. */
+  verification_quote?: { text: string; source_url: string } | null;
   /** Share of antibiotic product-to-site links with no BSI certificate covering the drug. Null when there are no links. Missing since v7. */
   disclosure_gap_pct?: number | null;
   /** Publishes results against antibiotic limits, and not only methods or intentions. */

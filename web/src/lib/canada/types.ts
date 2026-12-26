@@ -1,3 +1,5 @@
+import type { ReportingChannel } from "../types";
+
 /**
  * Health Canada records. Kept apart from the US types on purpose: a DIN has no
  * factory, certificate or compliance record behind it, and nothing from the US
@@ -11,6 +13,26 @@ export interface CanadaIngredient {
   dosage_unit: string;
   /** Matches generic_name in /data/pnec_table.json. */
   pnec_key: string | null;
+}
+
+/** What the owner's corporate group reports. It is about the company and never names the factory behind a DIN. */
+export interface CorporateContext {
+  company_slug: string;
+  company_name: string;
+  reporting_channel: ReportingChannel;
+  public_quantitative_reporting?: boolean;
+  note: string;
+}
+
+/** A resistance target from Kneis et al. (2025), for ingredients with no WHO or AMRIA value. It rests on another method, so it never joins theirs. */
+export interface LiteraturePnec {
+  ingredient: string;
+  pnec_res_ng_l: number;
+  source: string;
+  source_url: string;
+  uncertainty: "high" | "standard";
+  uncertainty_note: string;
+  method_note: string;
 }
 
 export interface CanadaDrugRecord {
@@ -30,6 +52,8 @@ export interface CanadaDrugRecord {
   route: string;
   ingredients: CanadaIngredient[];
   pnec_keys: string[];
+  literature_pnec?: LiteraturePnec | null;
+  corporate_context?: CorporateContext | null;
   is_systemic_j01: boolean;
   critical_vulnerable: boolean;
   critical_vulnerable_note?: string | null;
@@ -57,6 +81,8 @@ export interface CanadaMeta {
     unique_din_owners: number;
     critical_vulnerable_dins: number;
     leading_zero_dins: number;
+    corporate_context_dins?: number;
+    literature_pnec_dins?: number;
   };
   transparency_status: {
     del_database_status: string;

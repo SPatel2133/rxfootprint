@@ -51,6 +51,23 @@ const KNOWN: Known[] = [
     terms: "Facts summarized from public filings. The documents are linked, not redistributed.", url: "https://www.greentribunal.gov.in/",
   },
   {
+    id: "wastewater_destinations", keys: ["wastewater_destinations"], names: /./, source: "Wastewater routing documents, India and China", license: "Public records, linked",
+    terms: "Routing facts from public documents of Indian and Chinese authorities. The documents are linked, not redistributed.", url: "",
+  },
+  {
+    id: "company_reports", keys: ["company_reports"], names: /rights reserved/i, source: "Company sustainability reports", license: "Rights reserved by each company",
+    terms: "Short factual summaries, and a few short quotations with links. The reports stay under each company’s own rights.", url: "",
+  },
+  {
+    id: "eea_eprtr", keys: ["eea_eprtr"], names: /CC BY 4\.0/i, source: "European Environment Agency, E-PRTR v4 archive", license: "CC BY 4.0",
+    terms: "Industrial Reporting (E-PRTR) version 4, March 2021, from an archived copy: CC BY 4.0. Attribute the EEA. The figures are historical (2007–2019), and we show an extract for a few sites.",
+    url: "https://www.eea.europa.eu/en/legal-notice",
+  },
+  {
+    id: "kneis_2025", keys: ["kneis_2025"], names: /CC BY 4\.0/i, source: "Kneis et al. (2025), The ISME Journal", license: "CC BY 4.0",
+    terms: "Resistance targets for four antibiotics with no WHO or AMRIA value, used on the Canada page only: CC BY 4.0, doi:10.1093/ismejo/wraf172.", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/",
+  },
+  {
     id: "health_canada_dpd", keys: ["health_canada_dpd", "canada"], names: /open government/i, source: "Health Canada, Drug Product Database", license: "Open Government Licence – Canada",
     terms: "Contains information licensed under the Open Government Licence – Canada.", url: "https://open.canada.ca/en/open-government-licence-canada",
   },

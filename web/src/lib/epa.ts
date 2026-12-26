@@ -54,6 +54,15 @@ export function epaActions(e: EpaEcho): string | null {
   return `${number(e.formal_actions_5yr)} in the past five years${penalties}`;
 }
 
+const PROGRAMS_ONLY = /\s*These program records do not measure antibiotic discharge\.\s*$/;
+
+/** What to know before using the counts. The closing sentence is dropped, because the page and the letters always say it themselves. */
+export const caveatText = (e: EpaEcho): string | null => e.epa_caveat_note?.replace(PROGRAMS_ONLY, "").trim() || null;
+
+/** The part about the counts, for a letter: how the record was matched stays on the page. */
+export const countCaveat = (e: EpaEcho): string | null =>
+  caveatText(e)?.replace(/EPA's display name is ".*?"\. The record that names this company is .*?\("[^"]*"\)\.\s*/, "").replace(/FDA lists other addresses under this FEI .*? made a product\.\s*/, "").trim() || null;
+
 /** One line for a memo: program, then what put it there. */
 export function epaSummary(e: EpaEcho): string {
   const quarters = epaQuarters(e, 1);

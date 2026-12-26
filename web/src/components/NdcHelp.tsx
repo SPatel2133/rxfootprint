@@ -5,8 +5,8 @@ import { useRef } from "react";
 const EXAMPLES = ["amoxicillin 500 mg capsule", "Augmentin", "ceftriaxone 1 g"];
 
 const KINDS: [string, string][] = [
-  ["Linked to a factory", "FDA data ties the product to at least one registered site. Open it to see the evidence for each site."],
-  ["FDA-listed, no factory on record", "FDA lists the product, but no source ties it to a site. Where its label names a maker in the text, we show that name as unverified."],
+  ["Linked to a factory", "FDA data ties the product to at least one registered site. Open it to see the evidence for each site. Where only the label’s text names the maker, the match is marked as unconfirmed."],
+  ["FDA-listed, no factory on record", "FDA lists the product, but no source ties it to a site. Where its label names a maker in the text, we show that name as unverified. Another label under the same FDA application can give a lead, which is not a link."],
   ["Not found", "The product is outside this index. That says nothing about its maker."],
 ];
 

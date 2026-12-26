@@ -1,5 +1,6 @@
 import { hasOrders } from "./alternatives";
 import { date, number } from "./format";
+import { isLabelTextLink } from "./tiers";
 import type { Factory, FactoryLink, FactoryMap, RegulatoryOrder } from "./types";
 
 /**
@@ -30,7 +31,7 @@ export const orderText = (o: RegulatoryOrder): string => `${heading(o)} ${senten
 /** The same without the caveat and link, which a letter gives once for the group. Nothing is shortened: a later sentence can be the one that clears the site. */
 export const orderSummary = (o: RegulatoryOrder): string => `${heading(o)} ${sentence(o.finding_summary)} ${statusText(o)}`;
 
-export const DESTINATION_LABEL = { shared_cetp: "Shared effluent treatment plant (CETP)", on_site: "Treated on site", unknown: "Not known" } as const;
+export const DESTINATION_LABEL = { shared_cetp: "Shared effluent treatment plant (CETP)", industrial_park_wwtp: "Industrial park wastewater plant", on_site: "Treated on site", unknown: "Not known" } as const;
 
 export function destinationText(f: Factory | null | undefined): string | null {
   const w = f?.wastewater_destination;
@@ -38,5 +39,5 @@ export function destinationText(f: Factory | null | undefined): string | null {
   return [DESTINATION_LABEL[w.type] ?? DESTINATION_LABEL.unknown, w.facility_name].filter(Boolean).join(": ");
 }
 
-/** An order is never passed on to a product whose only tie to the site is an unconfirmed address. */
-export const orderedSites = (links: FactoryLink[], factories: FactoryMap | null): FactoryLink[] => links.filter((f) => !f.unconfirmed_address_match && hasOrders(factories?.[f.fei]));
+/** An order is never passed on to a product whose only tie to the site is an unconfirmed address or text on a label. */
+export const orderedSites = (links: FactoryLink[], factories: FactoryMap | null): FactoryLink[] => links.filter((f) => !f.unconfirmed_address_match && !isLabelTextLink(f) && hasOrders(factories?.[f.fei]));

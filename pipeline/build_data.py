@@ -17,7 +17,9 @@ if __package__:
         indian_orders,
         label_prose,
         medicaid,
+        prose_sites,
         quality,
+        reviewed_sites,
         spl,
         summaries,
     )
@@ -31,8 +33,10 @@ else:
     import indian_orders
     import label_prose
     import medicaid
+    import prose_sites
     import quality
     import reference_data as ref
+    import reviewed_sites
     import sources as src
     import spl
     import summaries
@@ -270,6 +274,10 @@ def directory(links=None, build_date=None):
         d["_sets"] = sets[n, False]
     for n, d in others.items():
         d["_sets"] = sets[n, n in relisted]
+    for n, sid in spl.KNOWN_SETS.items():
+        d = products.get(n) or others.get(n)
+        if d and not d["_sets"]:
+            d["_sets"] = {sid}
     return {**products, **others}, len(exact) or len(others), relisted
 
 
@@ -418,7 +426,13 @@ def factory(row, registration, echo, build_date=None, fda_only=False, expires=No
     street, city, region, state_zip = src.address_parts(raw)
     slug = None if fda_only else ref.company(name)
     hot = None if fda_only else ref.hotspot(country, raw)
-    epa = src.echo_match(echo, name, street, city, state_zip) if country == "US" else None
+    epa = None
+    if country == "US":
+        epa = src.echo_match(echo, name, street, city, state_zip)
+        epa = dict(epa, epa_caveat_note=None) if epa else reviewed_sites.epa(fei, name, raw, echo)
+    # Ownership alone does not show that a parent's published results cover this site.
+    unconfirmed_parent = bool(slug and ref.DISCLOSURE_UNCONFIRMED.match(name))
+    attribution = {"company_slug": slug, "parent_disclosure_unconfirmed": unconfirmed_parent}
     evidence, flagged = [], False
     tier = "hotspot_undisclosed" if hot else "undisclosed"
     if hot:
@@ -431,7 +445,7 @@ def factory(row, registration, echo, build_date=None, fda_only=False, expires=No
                     **reviewed(citation, url, "DECRS_LOCALITY"),
                 )
             )
-    if slug in ref.QUANTIFIED:
+    if ref.reports_for(attribution):
         tier = "company_disclosed"
         evidence.append(
             dict(
@@ -460,7 +474,9 @@ def factory(row, registration, echo, build_date=None, fda_only=False, expires=No
             dict(
                 level="facility_verified",
                 title="EPA ECHO facility record",
-                summary=", ".join(metrics) + ". These program records do not measure antibiotic discharge.",
+                summary=", ".join(metrics)
+                + ". "
+                + (epa["epa_caveat_note"] or "These program records do not measure antibiotic discharge."),
                 **{
                     k: epa[k]
                     for k in (
@@ -488,7 +504,12 @@ def factory(row, registration, echo, build_date=None, fda_only=False, expires=No
         fei=fei,
         name=name,
         company_slug=slug,
-        **({"ownership_source": reviewed(parent[2], parent[3], "SUBSIDIARY_NAME")} if parent else {}),
+        **(
+            {"ownership_source": dict(reviewed(parent[2], parent[3], "SUBSIDIARY_NAME"), retrieved_at=(*parent, ref.REVIEWED)[4])}
+            if parent
+            else {}
+        ),
+        **({"parent_disclosure_unconfirmed": True} if unconfirmed_parent else {}),
         address=street,
         city=city,
         region=region,
@@ -506,8 +527,17 @@ def factory(row, registration, echo, build_date=None, fda_only=False, expires=No
         epa_violation_flag=flagged,
         hotspot_id=hot,
         who_pqp_count=0,
-        # Permit facts from India. They change no tier and no flag.
-        **({} if fda_only else indian_orders.records(fei, name, raw)),
+        # Permit facts from India, reviewed wastewater routing and the EU register's archive. They change no
+        # tier and no flag.
+        **(
+            {}
+            if fda_only
+            else {
+                **reviewed_sites.destination(fei, name, raw),
+                **reviewed_sites.eprtr(fei, name, raw),
+                **indian_orders.records(fei, name, raw),
+            }
+        ),
         evidence=evidence,
         **(src.provenance("decrs.zip", "FEI") if raw else src.provenance("ndc.csv", row["linkage_method"])),
     )
@@ -586,7 +616,12 @@ def confirmed_by(label, fei):
         return None
     if spl.operations(label["direct_declarations"], fei) & spl.MAKING:
         return "DAILYMED_SPL"
-    return "DAILYMED_SPL_SOURCE" if spl.operations(spl.established(label), fei) & spl.MAKING else None
+    return source_method(label) if spl.operations(spl.established(label), fei) & spl.MAKING else None
+
+
+def source_method(label):
+    """How far the label that names the maker is from the product's own."""
+    return "DAILYMED_SPL_SOURCE_2HOP" if len(label.get("source_chain") or ()) > 1 else "DAILYMED_SPL_SOURCE"
 
 
 def link_evidence(site, row, label, prose, certified):
@@ -607,7 +642,7 @@ def link_evidence(site, row, label, prose, certified):
             }
         status = address_match_status(site, prose)
         credited = status == "corroborated"
-        reported = credited and site["company_slug"] in ref.QUANTIFIED
+        reported = credited and ref.reports_for(site)
         return {
             "linkage_method": method,
             "unconfirmed_address_match": True,
@@ -616,6 +651,18 @@ def link_evidence(site, row, label, prose, certified):
             "hotspot_id": None,
             "tier": "bsi_certified" if credited and certified else "company_disclosed" if reported else "undisclosed",
             "bsi_certified": credited and certified,
+        }
+    if method == prose_sites.LINKAGE:
+        # Label text that names a firm and a place. No ID ties the product to the site, so the link carries
+        # nothing from it: no EPA or regional flag, no company or certificate tier, no route to an option.
+        return {
+            "linkage_method": method,
+            "prose_match_unconfirmed": True,
+            **({"prose_via_source_ndc": row["via_source_ndc"]} if row["via_source_ndc"] else {}),
+            "epa_violation_flag": False,
+            "hotspot_id": None,
+            "tier": "undisclosed",
+            "bsi_certified": False,
         }
     return {
         "linkage_method": method,
@@ -648,13 +695,18 @@ def regional_routing(site):
 
 
 def evidence(sites, factories, verified_stages, finished, label):
-    # An address match brings at most its company's reporting, and only where its tier says so.
-    records = [
-        {"company_slug": factories[s["fei"]]["company_slug"] if s["tier"] != "undisclosed" else None, "epa_echo": None}
-        if s.get("unconfirmed_address_match")
-        else factories[s["fei"]]
-        for s in sites
-    ]
+    def facts(site):
+        f = factories[site["fei"]]
+        if site.get("prose_match_unconfirmed"):
+            return {"company_slug": None, "epa_echo": None}  # Label text brings nothing from the site it names.
+        if site.get("unconfirmed_address_match"):
+            # An address match brings at most its company's reporting, and only where its tier says so.
+            return {"company_slug": f["company_slug"] if site["tier"] != "undisclosed" else None, "epa_echo": None}
+        if f.get("parent_disclosure_unconfirmed"):
+            return dict(f, company_slug=None)
+        return f
+
+    records = [facts(s) for s in sites]
     api = any(s["api_mfr"] for s in sites)
     certified = any(s["bsi_certified"] for s in sites)
     channels = [ref.COMPANIES[f["company_slug"]][4] if f["company_slug"] else None for f in records]
@@ -701,6 +753,7 @@ OPTIONAL = {
     "hotspot_linked",
     "api_site_declared",
     "options_overlap",
+    "anda_leads",
     "brand_name",
     "medicaid_rx_2025",
     "medicaid_spend_2025",
@@ -721,7 +774,14 @@ def compact(x):
     return json.dumps(x, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
 
 
-def search(products, links, factories, labels, build_date=None, fda_only=False, volume=None, applications=None):
+def unconfirmed(site):
+    """Tied to the product by an address or by label text, not by an establishment ID."""
+    return bool(site.get("unconfirmed_address_match") or site.get("prose_match_unconfirmed"))
+
+
+def search(
+    products, links, factories, labels, build_date=None, fda_only=False, volume=None, applications=None, leads=None
+):
     # Freeze the 21 complete v2 high-volume groups. A smaller serialization
     # should neither alter the procurement universe nor split reference groups.
     if not fda_only:
@@ -762,19 +822,21 @@ def search(products, links, factories, labels, build_date=None, fda_only=False, 
                     ),
                     **(
                         {"bsi_scope_detail": scope_detail(cert)}
-                        if cert and not link.get("address_match_contradicted")
+                        if cert and not link.get("address_match_contradicted") and not link.get("prose_match_unconfirmed")
                         else {}
                     ),
                     **link,
                 )
             )
-        verified = [factories[s["fei"]] for s in sites if not s.get("unconfirmed_address_match")]
+        verified = [factories[s["fei"]] for s in sites if not unconfirmed(s)]
         record = dict(
             **d,
             factories=sites,
             **evidence(sites, factories, verified_stages, d["_finished"], label),
             spl_status=spl.status(label),
             site_link_status="linked" if sites else "unlinked_fda_listed",
+            # Where another product under the same application is made. Never a link, a tier or an option.
+            anda_leads=None if sites else (leads or {}).get(ndc),
             medicaid_rx_2025=volume.get(ndc, (None, None))[0],
             medicaid_spend_2025=volume.get(ndc, (None, None))[1],
             # No linked site means nothing is documented, so the tier is "undisclosed".
@@ -843,7 +905,7 @@ def add_label_links(
                 "api_mfr": "TRUE" if ops & spl.API else "FALSE",
                 "linkage_method": "DAILYMED_SPL"
                 if fda_only or spl.operations(own, fei) & spl.MAKING
-                else "DAILYMED_SPL_SOURCE",
+                else source_method(labels[n]),
                 "source_id": "dailymed_spl",
             }
             if fei not in factories:
@@ -854,6 +916,87 @@ def add_label_links(
             links[n][fei] = row
             added.append(row)
     return added
+
+
+def add_prose_links(
+    products, labels, links, factories, supplied, registrations, epa, build_date, fda_only, expirations, manufacturing
+):
+    """Tie a product nothing else links to the one factory its label text names, as an unconfirmed lead.
+
+    The registration must still be active and cover manufacture. prose_sites holds the reviewed rules.
+    """
+    added = []
+    for n in sorted(products):
+        site = (labels.get(n) or {}).get("prose_site_match")
+        if not site or links.get(n):
+            continue
+        fei = site["fei"]
+        registration = registrations.get(fei)
+        if not registration or fei not in manufacturing:
+            continue
+        code = re.search(r"\(([A-Z]{3})\)$", registration[1])
+        row = {
+            "ndc": n,
+            "fei": fei,
+            "country": COUNTRIES.get(code[1]) if code else None,
+            "api_mfr": "FALSE",
+            "linkage_method": prose_sites.LINKAGE,
+            "via_source_ndc": site["via_source_ndc"],
+        }
+        if fei not in factories:
+            factories[fei] = factory(row, registration, epa, build_date, fda_only, expirations.get(fei))
+        supplied[fei].add(n)
+        links[n][fei] = row
+        added.append(row)
+    return added
+
+
+LEAD_NOTE = "Same-application lead from another labeler's SPL declaration — not a direct NDC site link."
+MULTI_SITE_NOTE = " The application names more than one finished-dose site, so this product's site is unknown."
+
+
+def application_leads(products, labels, links, registrations):
+    """Finished-dose sites that other labels under the same FDA application declare, for unlinked antibiotics.
+
+    Labelers of one application usually share a source, but not always. In a test on labels that name their own
+    maker, 9 of 589 single-site leads were wrong. So a lead stays apart from every link, count, tier and option.
+    One is dropped where the product's own label text names a country none of the sites is in.
+    """
+
+    def number(product):
+        return (product.get("anda") or product.get("nda") or "").replace("-", "")
+
+    donors = defaultdict(lambda: defaultdict(set))
+    for m, detail in labels.items():
+        own = number(products.get(m, {}))
+        for label in detail["label_sets"]:
+            if own and label["application"] == own:
+                for d in label["declarations"]:
+                    if spl.FDF & set(d["operation_codes"]):
+                        donors[own][d["fei"] if d["fei"] in registrations else f"DUNS {d['duns']}"].add(m)
+    leads = {}
+    for n, product in products.items():
+        app = number(product)
+        if not product["is_antibiotic"] or links.get(n) or not app:
+            continue
+        sites = {site: ndcs - {n} for site, ndcs in donors.get(app, {}).items() if ndcs - {n}}
+        feis = sorted(site for site in sites if site in registrations)
+        if not feis:
+            continue
+        prose = (labels.get(n) or {}).get("label_prose_maker") or {}
+        stated = LABEL_COUNTRY.get(prose.get("country_mentioned"))
+        found = {COUNTRIES.get(c[1]) for fei in feis if (c := re.search(r"\(([A-Z]{3})\)$", registrations[fei][1]))}
+        if stated and stated not in found:
+            continue
+        leads[n] = {
+            "application_number": re.sub(r"^([A-Z]+)", r"\1-", app),
+            "feis": feis,
+            "donor_ndcs": sorted(set().union(*sites.values())),
+            "multi_site": len(sites) > 1,
+            "evidence_method": "ANDA_HOLDER_SPL",
+            "note": LEAD_NOTE + (MULTI_SITE_NOTE if len(sites) > 1 else ""),
+        }
+    return leads
 
 
 def assemble(refresh=False, *, fda_only=False, build_date=None, spl_seconds=240):
@@ -895,6 +1038,13 @@ def assemble(refresh=False, *, fda_only=False, build_date=None, spl_seconds=240)
             products, labels, links, factories, supplied, registrations, epa, build_date, fda_only, expirations
         )
     )
+    rows.extend(
+        add_prose_links(
+            products, labels, links, factories, supplied, registrations, epa, build_date, fda_only, expirations,
+            src.manufacturing_sites(),
+        )
+    )
+    leads = application_leads(products, labels, links, registrations)
     antibiotics = {n for n, d in products.items() if d["is_antibiotic"]}
     for fei, f in factories.items():
         f.update(
@@ -915,6 +1065,7 @@ def assemble(refresh=False, *, fda_only=False, build_date=None, spl_seconds=240)
         fda_only,
         volume,
         equivalence.applicants(src.orange_rows()),
+        leads,
     )
     print(len(index), len(compact(published(index))), groups, flush=True)
     return (
@@ -999,7 +1150,8 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
             fei: {
                 n
                 for n in ndcs
-                if links[n][fei]["linkage_method"] != "ADDRESS_MATCH" or confirmed_by(labels.get(n), fei)
+                if links[n][fei]["linkage_method"] not in {"ADDRESS_MATCH", prose_sites.LINKAGE}
+                or confirmed_by(labels.get(n), fei)
             }
             for fei, ndcs in supplied.items()
         }
@@ -1036,9 +1188,21 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
         "indexed_with_alternative": sum(d["has_more_documented_option"] for d in index),
         "indexed_ob_groups": len({d["ob_group_id"] for d in index} - {None}),
         "unconfirmed_address_links": sum(bool(s.get("unconfirmed_address_match")) for d in index for s in d["factories"]),
-        "source_label_links": sum(r["linkage_method"] == "DAILYMED_SPL_SOURCE" for r in rows),
+        "source_label_links": sum(r["linkage_method"].startswith("DAILYMED_SPL_SOURCE") for r in rows),
+        "source_label_links_2hop": sum(r["linkage_method"] == "DAILYMED_SPL_SOURCE_2HOP" for r in rows),
+        "unconfirmed_prose_links": sum(r["linkage_method"] == prose_sites.LINKAGE for r in rows),
         "registered_factories": sum(f["registration_active"] for f in fs),
         "unlinked_antibiotics": sum(d["site_link_status"] != "linked" for d in index),
+        # Of the unlinked, those another label under the same application points somewhere, and the rest.
+        "unlinked_with_application_lead": sum(bool(d["anda_leads"]) for d in index),
+        "unlinked_without_lead": sum(d["site_link_status"] != "linked" and not d["anda_leads"] for d in index),
+        "epa_reviewed_match_factories": sum(
+            bool(f["epa_echo"]) and f["epa_echo"]["linkage_method"] == "EPA_REVIEWED_ADDRESS_MATCH" for f in fs
+        ),
+        "eprtr_archive_factories": sum("eprtr_archive" in f for f in fs),
+        "wastewater_destination_factories": sum("wastewater_destination" in f for f in fs),
+        "parent_disclosure_unconfirmed_factories": sum(bool(f.get("parent_disclosure_unconfirmed")) for f in fs),
+        "companies": len(co),
         "factories_with_regulatory_orders": sum(bool(f.get("regulatory_orders")) for f in fs),
     }
     coverage = {
@@ -1049,7 +1213,8 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
         "who.csv": f"{len(who)} finished-product entries including alternative listings. Applicant counts only. No site IDs in this export.",
         "echo.json": (
             f"{epa_size:,} unique EPA registry IDs across NAICS {' and '.join(src.ECHO_NAICS)} screened "
-            "by exact normalized firm, street, city, state and ZIP. Facility flags require formal action, "
+            "by exact normalized firm, street, city, state and ZIP, plus "
+            f"{counts['epa_reviewed_match_factories']} matched by hand through a permit record that names the FDA firm. Facility flags require formal action, "
             "current SNC or at least three noncompliant quarters in CWA or RCRA. Program lists include "
             "any noncompliant quarter, current SNC/HPV or formal action specific to that program."
         ),
@@ -1079,7 +1244,7 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
     if cms:
         sources.append(dict(cms, coverage=medicaid.SCOPE_NOTE))
     if not fda_only:
-        sources.extend([*summaries.reviewed_sources(hot), indian_orders.source()])
+        sources.extend([*summaries.reviewed_sources(hot), indian_orders.source(), *reviewed_sites.sources()])
     meta = {
         "generated_at": build_date.isoformat() + "T00:00:00Z",
         "build_mode": "fda_only" if fda_only else "full",
@@ -1115,6 +1280,7 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
                 dict(study, **reviewed(study["citation"], study["url"], "GLOBAL_CONTEXT"))
                 for study in ref.GLOBAL_CONTEXT_STUDIES
             ],
+            "company_report_review": summaries.company_report_review(),
             "bsi_certificate_review": summaries.bsi_certificate_review(factories),
             "bsi_coverage": "Only verified public certificates matched to FDA FEIs are included at site level. "
             "This is a small reviewed set, not an exhaustive global audit of pharmaceutical plants or a copy of BSI's directory. "
@@ -1122,6 +1288,14 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
             "address_match_note": "ProPublica matched some products to a site by address alone. Unless the current FDA label "
             "names the site by its establishment ID, the link is marked unconfirmed. It never sets an EPA or regional flag "
             "and never makes a product a more-documented option.",
+            "prose_match_note": "Some labels declare no establishment ID but print a maker and place that match exactly one "
+            "FDA-registered factory. Those links are marked prose_match_unconfirmed. They never set an EPA or regional flag, a "
+            "company or certificate tier, or a regulatory order, and never make a product a more-documented option.",
+            "anda_leads_note": "For products with no linked site, anda_leads lists where another product under the same FDA "
+            "application is made. It is not where this product is made, and it counts in no factory, company or tier total. In a "
+            "test on labels that name their own maker, 9 of 589 single-site leads were wrong.",
+            "eprtr_note": reviewed_sites.EPRTR_CAVEAT + " An empty list means nothing was reported above the register's "
+            "thresholds. It is not a zero.",
         })
     results = {
         "meta": meta,

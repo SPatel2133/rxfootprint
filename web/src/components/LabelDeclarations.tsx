@@ -1,8 +1,8 @@
 import { countryName, date } from "@/lib/format";
 import {
-  declarationName, isOtherApplication, isRepackLabel, labelSets, labelXml, LOT_NOTE, noDeclarationReason, noSourceReason, operationNames, sourceDeclarations,
+  declarationName, isOtherApplication, isRepackLabel, labelSets, labelXml, LOT_NOTE, noDeclarationReason, noSourceReason, operationNames, sourceChain, sourceDeclarations,
 } from "@/lib/spl";
-import type { Drug, LabelProseMaker, SplDeclaration, SplEvidence, SplLabelSet } from "@/lib/types";
+import type { Drug, LabelProseMaker, ProseSiteMatch, SplDeclaration, SplEvidence, SplLabelSet } from "@/lib/types";
 import { Fact, Source } from "./ui";
 
 function Declarations({ items }: { items: SplDeclaration[] }) {
@@ -70,6 +70,7 @@ export function LabelDeclarations({ drug, evidence: e }: { drug: Drug; evidence:
   if (!e) return <p className="text-sm text-ink-2">{noDeclarationReason(drug.spl_status)}</p>;
   const sets = labelSets(e);
   const source = sourceDeclarations(e);
+  const chain = sourceChain(e);
   return (
     <div className="card divide-y divide-line">
       <div className="px-4 py-3">
@@ -90,7 +91,11 @@ export function LabelDeclarations({ drug, evidence: e }: { drug: Drug; evidence:
             Source product <span className="font-mono text-[13px] font-medium">{e.source_ndc}</span>
           </p>
           <p className="mt-0.5 mb-3 text-[13px] text-ink-2">
-            The label names this as the product that was repacked. Anything below is declared on the source’s label, not on this one. We follow the link one step only.
+            {chain.length > 1
+              ? `This label names ${chain[0]} as its source, and that product’s label names ${chain.slice(1).join(", then ")}. Every step has the same FDA application, ingredients, strength, route and form.`
+              : "The label names this as the product it was sourced from."}{" "}
+            {e.repack_operation_declared === false && "This label declares no repacking of its own. "}
+            Anything below is declared on the source’s label, not on this one. We follow at most two steps.
           </p>
           {(e.source_discrepancy_note || e.source_traversal_status === "form_discrepancy") && (
             <p className="mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
@@ -108,7 +113,7 @@ export function LabelDeclarations({ drug, evidence: e }: { drug: Drug; evidence:
 const PROSE_ROLE: Record<LabelProseMaker["role"], string> = { manufactured_by: "Manufactured by", manufactured_for: "Manufactured for", distributed_by: "Distributed by" };
 
 /** A name printed in the label's text. It carries no facility ID, so it stays apart from every declaration and link. */
-export function LabelProse({ maker: m }: { maker: LabelProseMaker }) {
+export function LabelProse({ maker: m, match }: { maker: LabelProseMaker; match?: ProseSiteMatch | null }) {
   return (
     <div className="mt-3 rounded-card border border-dashed border-line-strong p-4 text-sm">
       <p className="font-semibold">Label prose (unverified site link)</p>
@@ -121,6 +126,17 @@ export function LabelProse({ maker: m }: { maker: LabelProseMaker }) {
         {[m.country_mentioned && `Country mentioned: ${countryName(m.country_mentioned)}.`, m.section && `Section: ${m.section}.`].filter(Boolean).join(" ")} The text gives a name, not a
         facility ID, so we do not attach any site record to it.
       </p>
+      {match && (
+        <p className="mt-2 border-t border-line pt-2">
+          {match.via_source_ndc && (
+            <>
+              The label of source product <span className="font-mono text-[13px]">{match.via_source_ndc}</span> reads “{match.statement}”.{" "}
+            </>
+          )}
+          The printed maker and place match one FDA-registered factory, which we list below as an unconfirmed link.
+          {match.match_basis && <span className="block text-[13px] text-ink-2">Matched on: {match.match_basis}.</span>}
+        </p>
+      )}
     </div>
   );
 }

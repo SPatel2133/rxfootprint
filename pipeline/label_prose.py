@@ -209,16 +209,26 @@ def same(left, right):
     return short == long or len(short) >= 5 and long.startswith(short)
 
 
+def sections(root):
+    """Every maker statement on the label, with the section that holds it."""
+    return [
+        dict(s, section=section_name(section))
+        for section in root.iter(NS + "section")
+        for text in section.findall(NS + "text")
+        for s in statements(lines(text))
+    ]
+
+
 def maker(root):
+    return best(sections(root))
+
+
+def best(found):
     """The label's best maker statement, or None.
 
     "Manufactured by" outranks "Manufactured for", which outranks "Distributed by". When a label names
     different manufacturers, as kits and shared labels do, the text cannot say which made this product.
     """
-    found = []
-    for section in root.iter(NS + "section"):
-        for text in section.findall(NS + "text"):
-            found += [dict(s, section=section_name(section)) for s in statements(lines(text))]
     for role in ROLES:
         group = [s for s in found if s["role"] == role]
         if not group:
@@ -226,10 +236,10 @@ def maker(root):
         if any(not same(group[0]["name"], s["name"]) for s in group):
             return None
         # Prefer the statement that also names a country.
-        best = next((s for s in group if s["country_mentioned"]), group[0])
-        if len(best["text"]) > MAX_TEXT:
-            best["text"] = best["text"][: MAX_TEXT - 1].rsplit(" ", 1)[0].rstrip(",;") + "…"
-        return {key: best[key] for key in ("text", "role", "country_mentioned", "section")}
+        chosen = dict(next((s for s in group if s["country_mentioned"]), group[0]))
+        if len(chosen["text"]) > MAX_TEXT:
+            chosen["text"] = chosen["text"][: MAX_TEXT - 1].rsplit(" ", 1)[0].rstrip(",;") + "…"
+        return {key: chosen[key] for key in ("text", "role", "country_mentioned", "section")}
     return None
 
 

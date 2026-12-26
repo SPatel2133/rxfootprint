@@ -7,6 +7,7 @@ BOD, 5-day, 20 deg. C
 BOD, carbonaceous [5 day, 20 C]
 Benzene
 Chemical Oxygen Demand [COD]
+Chlordane [tech mix. and metabolites]
 Chloride [as Cl]
 Chlorine, total residual
 Chlorobenzene
@@ -28,6 +29,7 @@ Isopropanol
 Isopropyl acetate
 Isopropyl ether
 Lead, total [as Pb]
+Mercury, total [as Hg]
 Methyl formate
 Methylene chloride
 N-Hexane
@@ -36,6 +38,7 @@ Nitrogen, Kjeldahl, total [as N]
 Nitrogen, ammonia total [as N]
 Nitrogen, total [as N]
 Oil & Grease
+Outfall observation,visual, y/n response
 Oxygen demand, chem. [high level] [COD]
 Oxygen demand, ultimate
 Oxygen, dissolved [DO]
@@ -44,6 +47,7 @@ Salinity
 Solids, settleable
 Solids, total dissolved
 Solids, total suspended
+Sulfate, total [as SO4]
 Surfactants [MBAS]
 Temperature, water deg. centigrade
 Temperature, water deg. fahrenheit
@@ -53,6 +57,7 @@ Toxicity [acute], Ceriodaphnia dubia
 Toxicity [acute], Pimephales promelas [Fathead Minnow]
 Toxicity [chronic], Ceriodaphnia dubia
 Toxicity [chronic], Pimephales promelas [Fathead Minnow]
+Toxicity, choice of species
 Triethylamine
 Turbidity
 Xylene [mix of m+o+p]

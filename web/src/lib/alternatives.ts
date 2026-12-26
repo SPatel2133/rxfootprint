@@ -1,6 +1,6 @@
 import { isFdaOnly, type Mode } from "./buildMode";
 import { oneLine, plural } from "./format";
-import { isDocumented, tierRank } from "./tiers";
+import { isDocumented, isLabelTextLink, tierRank } from "./tiers";
 import type { Drug, Factory, FactoryLink, FactoryMap, Tier } from "./types";
 
 export interface Alternative {
@@ -133,7 +133,7 @@ export function teCompatible(a: Drug, b: Drug): boolean {
  */
 function everySiteBeats(d: Drug, tier: Tier, index: EquivalenceIndex): boolean {
   const barred = (f: FactoryLink) =>
-    f.epa_violation_flag || f.hotspot_id || f.unconfirmed_address_match || index.ordered?.has(f.fei) || index.unconfirmed.has(f.fei);
+    f.epa_violation_flag || f.hotspot_id || f.unconfirmed_address_match || isLabelTextLink(f) || index.ordered?.has(f.fei) || index.unconfirmed.has(f.fei);
   return d.factories.length > 0 && d.has_regulatory_order !== true && d.factories.every((f) => isDocumented(f.tier) && !barred(f) && tierRank(f.tier) < tierRank(tier));
 }
 

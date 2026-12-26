@@ -14,12 +14,15 @@ import { indexesFor } from "@/lib/indexes";
 import { companyCertificates } from "@/lib/leaderboard";
 import { orderedSites } from "@/lib/orders";
 import { apiDeclarations, declaredOnLabel, splFor } from "@/lib/spl";
-import { CERTIFIED_ELSEWHERE, holdsBsiCertificate, outsideBsiScope, siteTierMeaning } from "@/lib/tiers";
+import {
+  CERTIFIED_ELSEWHERE, holdsBsiCertificate, isLabelTextLink, LABEL_TEXT_MEANING, LABEL_TEXT_TAG, outsideBsiScope, PARENT_ONLY_TAG, parentOnlyText, siteTierMeaning,
+} from "@/lib/tiers";
 import type { Company, Drug, Factory, FactoryLink, FactoryMap, Source as DataSource } from "@/lib/types";
 import { CertificateScope, ChangeChecks, EvidenceMatrix, ExpiryBadge, ExpiryNotice, MixedNotice, OverlapNote, PnecTargets, SharedApplicationBadge, SupplySafeguard } from "./Evidence";
 import { EpaRecord } from "./EpaRecord";
 import { LabelDeclarations, LabelProse, LotNote } from "./LabelDeclarations";
 import { RegulatoryOrders, WastewaterDestination } from "./Orders";
+import { AndaLead, EprtrArchive } from "./SiteRecords";
 import { Term } from "./Term";
 import { CLINICAL_NOTE, Fact, LevelTag, LoadError, ScopeNote, Skeleton, Source, TierBadge } from "./ui";
 
@@ -30,6 +33,10 @@ const LINKAGE: Record<string, string> = {
     "The drug's current DailyMed SPL label declares this establishment by DUNS number for this NDC, mapped to its FDA facility ID.",
   DAILYMED_SPL_SOURCE:
     "This label names the product it was repacked from. That source product's label declares this establishment by DUNS number, mapped to its FDA facility ID.",
+  DAILYMED_SPL_SOURCE_2HOP:
+    "This label names a source product, and that product's label names a source of its own. The label at the end of that chain declares this establishment by DUNS number, mapped to its FDA facility ID.",
+  SPL_PROSE_UNIQUE_FEI:
+    "A label prints this maker's name and place as text. They match one FDA-registered facility, and no establishment ID confirms it.",
   ADDRESS_MATCH:
     "The maker's name and address on the FDA label were matched to a registered facility. This is less certain than an ID match.",
   WHO_PQP: "Matched through the WHO Prequalification listing.",
@@ -113,6 +120,11 @@ function SiteWarnings({ drug, link, factory, outsideScope, asOf }: { drug?: Drug
         Unconfirmed address match
       </span>
     ),
+    isLabelTextLink(link) && (
+      <span key="text" className={`${WARNING} border-amber-300 bg-amber-50 text-amber-950`}>
+        {LABEL_TEXT_TAG}
+      </span>
+    ),
   ].filter(Boolean);
   return items.length > 0 && <span className="mt-2 flex flex-wrap gap-1.5">{items}</span>;
 }
@@ -121,7 +133,7 @@ function SiteWarnings({ drug, link, factory, outsideScope, asOf }: { drug?: Drug
 export function SitePanel({
   drug,
   link,
-  factory,
+  factory: site,
   loading,
   source,
   outsideScope,
@@ -147,6 +159,9 @@ export function SitePanel({
   loading: boolean;
   source: DataSource | undefined;
 }) {
+  // A label-text link shows where the site is and nothing else. Its records would read as facts about this product.
+  const textLink = isLabelTextLink(link);
+  const factory = textLink ? null : site;
   const echo = factory?.epa_echo;
   // The EPA entry gets its own block below, split by program.
   const epaEvidence = echo && factory.evidence.find((e) => e.source_url === echo.source_url);
@@ -158,7 +173,7 @@ export function SitePanel({
   const orders = factory?.regulatory_orders?.length ?? 0;
   const [open, setOpen] = useState(startOpen);
   const id = `site-${link.fei}`;
-  const summary = [certificates > 0 && plural(certificates, "BSI certificate"), link.hotspot_id && "Study region"].filter((t): t is string => typeof t === "string");
+  const summary = [certificates > 0 && plural(certificates, "BSI certificate"), link.hotspot_id && "Study region", factory?.eprtr_archive && "EU register archive"].filter((t): t is string => typeof t === "string");
   return (
     <li className="card">
       <h4>
@@ -180,13 +195,13 @@ export function SitePanel({
       {/* Closed panels stay in the page, so the button always points at something. */}
       <div id={id} hidden={!open}>
         <div className="px-4 pb-4">
-          <p className="text-sm text-ink-2">{siteTierMeaning(link.tier, factory, buildMode)}</p>
+          <p className="text-sm text-ink-2">{textLink ? LABEL_TEXT_MEANING : siteTierMeaning(link.tier, factory, buildMode)}</p>
           {outsideScope && link.tier === "bsi_certified" && (
             <p className="mt-2 text-sm font-medium">The certificates we found for this site do not name this drug.</p>
           )}
 
           <dl className="mt-3 border-t border-line pt-2">
-            {factory?.address && <Fact term="Address">{[factory.address, factory.city, factory.region].filter((x) => x !== null).map(titleCase).join(", ")}</Fact>}
+            {site?.address && <Fact term="Address">{[site.address, site.city, site.region].filter((x) => x !== null).map(titleCase).join(", ")}</Fact>}
             <Fact term={<Term id="fei">FDA facility ID</Term>}>
               <span className="font-mono text-[13px]">{link.fei}</span>
             </Fact>
@@ -205,7 +220,17 @@ export function SitePanel({
                 {plural(factory.ndc_count, "product")} in the dataset, {number(factory.antibiotic_ndc_count)} of them antibiotics
               </Fact>
             )}
-            {company && held && held.count !== 0 && (
+            {factory?.parent_disclosure_unconfirmed && (
+              <Fact term={PARENT_ONLY_TAG}>
+                {parentOnlyText(company?.name)}
+                {factory.ownership_source?.source_url && (
+                  <span className="block">
+                    <Source href={factory.ownership_source.source_url}>{factory.ownership_source.source_name ?? "Ownership source"}</Source>
+                  </span>
+                )}
+              </Fact>
+            )}
+            {factory && company && held && held.count !== 0 && (
               <Fact term={<Term id="bsi-set">Company certificates</Term>}>
                 BSI’s directory lists {held.count === null ? "certificates" : plural(held.count, "certificate")} for {company.name}. We have not matched{" "}
                 {held.count === 1 ? "it" : "any of them"} to this site.
@@ -223,6 +248,11 @@ export function SitePanel({
                     : "We pass on no certificate, order or EPA entry of this site to the product, and it never supports an option."}
                 </span>
               )}
+              {link.prose_via_source_ndc && (
+                <span className="mt-1 block">
+                  The text is on the label of source product <span className="font-mono text-[13px]">{link.prose_via_source_ndc}</span>.
+                </span>
+              )}
               {source && (
                 <span className="mt-1 block">
                   <Source href={source.url}>{source.name}</Source>
@@ -234,7 +264,7 @@ export function SitePanel({
           <CertificateScope drug={drug} link={link} factory={factory} asOf={asOf} />
         </div>
 
-        <div className="border-t border-line p-4">
+        {!textLink && <div className="border-t border-line p-4">
           <h5 className="text-sm font-semibold">Evidence</h5>
           {loading ? (
             <div role="status" className="mt-3 space-y-2">
@@ -268,12 +298,17 @@ export function SitePanel({
           )}
           {echo && (
             <div className="mt-4 border-t border-line pt-3">
-              <EpaRecord echo={echo} flagged={isFlagged(link)} checked={epaEvidence?.retrieved_at} />
+              <EpaRecord echo={echo} flagged={isFlagged(link)} siteFlagged={isFlagged(link) || factory.epa_violation_flag === true} checked={epaEvidence?.retrieved_at} />
             </div>
           )}
           {orders > 0 && (
             <div className="mt-4 border-t border-line pt-3">
               <RegulatoryOrders factory={factory} />
+            </div>
+          )}
+          {factory?.eprtr_archive && (
+            <div className="mt-4 border-t border-line pt-3">
+              <EprtrArchive archive={factory.eprtr_archive} />
             </div>
           )}
           {link.hotspot_id && (
@@ -283,7 +318,7 @@ export function SitePanel({
               </Link>
             </p>
           )}
-        </div>
+        </div>}
       </div>
     </li>
   );
@@ -381,7 +416,8 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
   const buildMode = meta?.build_mode;
   const fdaOnly = isFdaOnly(buildMode);
   const companies = dataOf(useDataset("companies", drug !== null).state);
-  const linkSource = meta?.sources.find((s) => s.id === (fdaOnly ? "dailymed_spl" : "propublica_rx_inspector"));
+  const linkSource = (f: FactoryLink) =>
+    meta?.sources.find((s) => s.id === (f.source_id ?? (fdaOnly || isLabelTextLink(f) ? "dailymed_spl" : "propublica_rx_inspector")));
   const { alternatives, supply, equivalents } = useMemo(() => {
     const { equivalents } = indexesFor(drugs, factoryMap);
     return drug
@@ -449,7 +485,7 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                 </div>
                 <ArrowRight className="size-5 text-ink-2" aria-hidden="true" />
                 <div>
-                  <p className="text-sm text-ink-2">FDA data links it to</p>
+                  <p className="text-sm text-ink-2">{drug.factories[0] && isLabelTextLink(drug.factories[0]) ? "Label text points to" : "FDA data links it to"}</p>
                   <p className="font-semibold">
                     {drug.factories[0] ? siteName(drug.factories[0]) : drug.site_link_status === "unlinked_fda_listed" ? "No factory on record" : "No factory link found"}
                     {drug.factories.length > 1 && (
@@ -457,6 +493,7 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                     )}
                   </p>
                   {drug.factories[0] && <p className="text-sm text-ink-2">{place(drug.factories[0])}</p>}
+                  {drug.anda_leads && <p className="text-sm text-ink-2">Same-application lead only, below</p>}
                 </div>
               </div>
               <dl className="mt-4 border-t border-line pt-2 empty:hidden">
@@ -511,7 +548,7 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
               ) : (
                 <>
                   <LabelDeclarations drug={drug} evidence={label} />
-                  {label?.label_prose_maker && <LabelProse maker={label.label_prose_maker} />}
+                  {label?.label_prose_maker && <LabelProse maker={label.label_prose_maker} match={label.prose_site_match} />}
                 </>
               )}
               <LotNote />
@@ -534,7 +571,9 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                 <p className="mt-1 text-sm text-ink-2">
                   {fdaOnly
                     ? "Sites that this product’s DailyMed label declares, matched to FDA registrations. Only EPA records attach to them in this build."
-                    : "Links between this product and FDA-registered sites, from ProPublica’s historical data or the current label. Certificates, company reporting and EPA records attach to these sites."}
+                    : drug.factories.every(isLabelTextLink)
+                      ? "An unconfirmed match between the text on a label and one FDA registration. Nothing on that site’s record attaches to this product."
+                      : "Links between this product and FDA-registered sites, from ProPublica’s historical data or the current label. Certificates, company reporting and EPA records attach to these sites."}
                 </p>
               )}
               {factories.state.status === "error" && (
@@ -543,11 +582,14 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                 </div>
               )}
               {drug.factories.length === 0 ? (
-                <p className="mt-2 text-sm text-ink-2">
-                  {drug.site_link_status === "unlinked_fda_listed"
-                    ? "FDA lists this product as marketed, but no public source we hold ties it to a registered facility. Any maker named in the label’s text is shown above and is not verified."
-                    : "FDA label data does not connect this product to a registered facility."}
-                </p>
+                <>
+                  <p className="mt-2 text-sm text-ink-2">
+                    {drug.site_link_status === "unlinked_fda_listed"
+                      ? "FDA lists this product as marketed, but no public source we hold ties it to a registered facility. Any maker named in the label’s text is shown above and is not verified."
+                      : "FDA label data does not connect this product to a registered facility."}
+                  </p>
+                  <AndaLead leads={drug.anda_leads} factories={factoryMap} reliability={meta?.anda_leads_note?.split(/(?<=\.)\s+/).at(-1)} />
+                </>
               ) : (
                 <ul className="mt-3 space-y-3">
                   {drug.factories.map((f, i) => (
@@ -557,11 +599,15 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                       link={f}
                       factory={factoryMap?.[f.fei] ?? null}
                       loading={factories.state.status === "loading"}
-                      source={linkSource}
+                      source={linkSource(f)}
                       asOf={asOf}
                       buildMode={buildMode}
                       company={companyOf(f.fei)}
-                      role={
+                      role={isLabelTextLink(f) ? (
+                        <>
+                          <span className="font-medium">Not declared.</span> The text names a maker, but no label declares an operation at this facility by ID. The site that made the active ingredient is unresolved.
+                        </>
+                      ) : (
                         <RoleText
                           role={roles[i]!}
                           labelState={spl.state.status}
@@ -570,7 +616,7 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                           apiKnown={apiKnown}
                           fdaOnly={fdaOnly}
                         />
-                      }
+                      )}
                       outsideScope={outsideBsiScope(drug, factoryMap)}
                     />
                   ))}

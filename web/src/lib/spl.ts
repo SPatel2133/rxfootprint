@@ -50,6 +50,9 @@ function bound(list: SplDeclaration[] | null | undefined, ndc: string | null | u
 export const directDeclarations = (e: SplEvidence) => bound(e.direct_declarations, e.ndc);
 export const sourceDeclarations = (e: SplEvidence) => (e.source_ndc ? bound(e.source_declarations, e.source_ndc) : []);
 
+/** The source products followed to reach the label that names the maker, in order. Older builds follow one and list none. */
+export const sourceChain = (e: SplEvidence): string[] => (e.source_chain?.length ? e.source_chain : e.source_ndc ? [e.source_ndc] : []);
+
 type Where = "direct" | "source";
 const declaring = (e: SplEvidence, where: Where, operations: Set<string>) =>
   (where === "direct" ? directDeclarations(e) : sourceDeclarations(e)).filter((d) => operationNames(d).some((o) => operations.has(o)));

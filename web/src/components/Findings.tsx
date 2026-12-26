@@ -4,11 +4,11 @@ import { ArrowRight, Check, CircleDashed, CircleHelp } from "lucide-react";
 import { useMemo } from "react";
 import { isFdaOnly } from "@/lib/buildMode";
 import { dataOf, useDataset } from "@/lib/data";
-import { accountabilityFindings, sharePct, type Findings } from "@/lib/findings";
+import { accountabilityFindings, sharePct, unlinkedText, type Findings } from "@/lib/findings";
 import { number, place, plural, siteName } from "@/lib/format";
 import type { Drug, EvidenceStatus, Meta } from "@/lib/types";
 
-export type HeroCounts = Pick<Findings, "apiUnknown" | "linked" | "unlinked">;
+export type HeroCounts = Pick<Findings, "apiUnknown" | "linked" | "unlinked" | "leads" | "labelText">;
 
 /**
  * The page's one figure. It is a share of the antibiotics linked to a factory,
@@ -28,7 +28,8 @@ export function HeroFinding({ initial }: { initial: HeroCounts | null }) {
       </p>
       <p className="mt-1.5 text-[13px] text-ink-2">
         That is {number(f.apiUnknown)} of {number(f.linked)} US antibiotic products linked to a factory.
-        {f.unlinked > 0 && ` Another ${number(f.unlinked)} have no factory on record and are not counted.`}
+        {f.labelText > 0 && ` For ${number(f.labelText)} of those, the only link is unconfirmed label text.`}
+        {f.unlinked > 0 && ` Not counted: ${unlinkedText(f.unlinked, f.leads)}.`}
       </p>
     </>
   );

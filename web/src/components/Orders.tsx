@@ -52,10 +52,17 @@ export function WastewaterDestination({ factory }: { factory: Factory | null | u
     <Fact term="Wastewater goes to">
       <span className="font-medium">{w.facility_name ?? DESTINATION_LABEL[w.type] ?? DESTINATION_LABEL.unknown}</span>
       {w.facility_name && w.type === "shared_cetp" && <span className="text-ink-2">, a shared effluent treatment plant (CETP)</span>}
+      {w.facility_name && w.type === "industrial_park_wwtp" && <span className="text-ink-2">, an industrial park or municipal wastewater plant</span>}
       <span className="mt-0.5 block text-[13px] text-ink-2">
         {w.source_note}
-        {w.type === "shared_cetp" && " A shared plant mixes water from many factories, so a result there cannot be assigned to this one."}
+        {(w.type === "shared_cetp" || w.type === "industrial_park_wwtp") && " A shared plant mixes water from many factories, so a result there cannot be assigned to this one."}
       </span>
+      {w.source_url && (
+        <span className="mt-0.5 block">
+          <Source href={w.source_url}>{w.source_name ?? "Source document"}</Source>
+          {w.retrieved_at && <span className="text-ink-2">, checked {date(w.retrieved_at)}</span>}
+        </span>
+      )}
     </Fact>
   );
 }

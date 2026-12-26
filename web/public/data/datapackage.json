@@ -4,7 +4,7 @@
  "name": "rxfootprint",
  "title": "RxFootprint: antibiotic products, factories and environmental evidence",
  "description": "Links US drug products to manufacturing sites and to public evidence on antibiotic discharge. The canada/ files list Canadian DINs, for which no factory is public. Each resource lists the licenses of its inputs. Where several apply, meet all of them.",
- "version": "7.0.0",
+ "version": "8.0.0",
  "created": "2026-12-26T00:00:00Z",
  "keywords": [
   "antimicrobial resistance",
@@ -54,6 +54,11 @@
    "title": "Access to Medicine Foundation AMR Benchmark: subject to the Foundation's terms. Short factual summaries with links to each report card."
   },
   {
+   "name": "CC-BY-4.0",
+   "path": "https://www.eea.europa.eu/en/legal-notice",
+   "title": "Creative Commons Attribution 4.0. European Environment Agency, Industrial Reporting (E-PRTR) version 4, March 2021, from an archived copy. Extract for 14 sites."
+  },
+  {
    "name": "OGL-Canada-2.0",
    "path": "https://open.canada.ca/en/open-government-licence-canada",
    "title": "Open Government Licence - Canada (Health Canada Drug Product Database). Contains information licensed under the Open Government Licence - Canada."
@@ -62,6 +67,11 @@
    "name": "Canada.ca-terms",
    "path": "https://www.canada.ca/en/transparency/terms.html",
    "title": "Canada.ca web terms: noncommercial reproduction with attribution, permission needed for commercial use (Health Canada Critical and Vulnerable Drug List page). Not covered by the Open Government Licence."
+  },
+  {
+   "name": "CC-BY-4.0",
+   "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/",
+   "title": "Creative Commons Attribution 4.0 (Kneis et al. 2025, The ISME Journal, doi:10.1093/ismejo/wraf172)"
   }
  ],
  "sources": [
@@ -138,12 +148,32 @@
    "path": "https://www.greentribunal.gov.in/sites/default/files/news_updates/2423_2.pdf"
   },
   {
+   "title": "EEA E-PRTR archive (Industrial Reporting v4, 2007–2019)",
+   "path": "https://web.archive.org/web/20241107235200/https://www.eea.europa.eu/data-and-maps/data/industrial-reporting-under-the-industrial-3/user-friendly-tables-in-excel-1/industrial-reporting-db-excel-extracts/download"
+  },
+  {
+   "title": "HP State Pollution Control Board joint committee report, NGT O.A. 801/2018",
+   "path": "https://www.greentribunal.gov.in/sites/default/files/news_updates/REPORT%20OF%20JOINT%20COMMITTEE%20BY%20HP%20SPCB%20IN%20OA%20NO.%20801%20of%202018%20(Jasmeet%20Singh%20Vs.%20State%20of%20HP%20%26%20others).pdf"
+  },
+  {
+   "title": "Jinan Ecology and Environment Bureau approval notice, May 2026",
+   "path": "https://jnepb.jinan.gov.cn/api-gateway/jpaas-web-server/front/document/download?fileUrl=YW5UzzlvCwcM%2FNHHX%2FtT6AtdqzGc%2BtnyrPFOAHwoJAfJMNQu2LH1UI1q5rifjITWMUinB9aqgIG7Rb2L3CV0qAbkoje7X7AmVWawWH9EQFHgV1e0ggiCMRgHGm943poZPvjAzhtl2mn%2FRp2CYABvM8Yj%2BeNxp19TiXEL6G%2BPEh0%3D&fileName=2%E9%99%84%E4%BB%B6.pdf"
+  },
+  {
+   "title": "Environmental impact report hosted by the Shijiazhuang approval bureau, July 2025",
+   "path": "https://xzspj.sjz.gov.cn/attachments/1/202507/08/%E7%9F%B3%E8%8D%AF%E6%AC%A7%E6%84%8F108%E5%BE%AE%E4%B8%B8%E6%89%A9%E4%BA%A7%E9%A1%B9%E7%9B%AE%E7%8E%AF%E8%AF%8420250708091025979.pdf"
+  },
+  {
    "title": "Health Canada Drug Product Database extract",
    "path": "https://www.canada.ca/content/dam/hc-sc/documents/services/drug-product-database/allfiles.zip"
   },
   {
    "title": "Health Canada Critical and Vulnerable Drug List",
    "path": "https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/drug-shortages/critical-vulnerable-list.html"
+  },
+  {
+   "title": "Kneis et al. (2025), ISME Journal",
+   "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/"
   }
  ],
  "resources": [
@@ -155,8 +185,8 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 27789,
-   "hash": "sha256:1f80f6acf2c43e62c6450ca966666de36679482b0c7f81621617866e194acba8",
+   "bytes": 32419,
+   "hash": "sha256:20faae09d1a6c6c6f157336a2df7cd66316393da82a751af0f1b10356d3cb9f7",
    "layout": "object",
    "record_count": 1,
    "schema": {
@@ -235,6 +265,10 @@
       "type": "array"
      },
      {
+      "name": "company_report_review",
+      "type": "object"
+     },
+     {
       "name": "bsi_certificate_review",
       "type": "object"
      },
@@ -244,6 +278,18 @@
      },
      {
       "name": "address_match_note",
+      "type": "string"
+     },
+     {
+      "name": "prose_match_note",
+      "type": "string"
+     },
+     {
+      "name": "anda_leads_note",
+      "type": "string"
+     },
+     {
+      "name": "eprtr_note",
       "type": "string"
      }
     ],
@@ -355,6 +401,22 @@
     {
      "title": "TSPCB report of 11 October 2023, NGT O.A. 24/2023 (Southern Zone)",
      "path": "https://www.greentribunal.gov.in/sites/default/files/news_updates/2423_2.pdf"
+    },
+    {
+     "title": "EEA E-PRTR archive (Industrial Reporting v4, 2007–2019)",
+     "path": "https://web.archive.org/web/20241107235200/https://www.eea.europa.eu/data-and-maps/data/industrial-reporting-under-the-industrial-3/user-friendly-tables-in-excel-1/industrial-reporting-db-excel-extracts/download"
+    },
+    {
+     "title": "HP State Pollution Control Board joint committee report, NGT O.A. 801/2018",
+     "path": "https://www.greentribunal.gov.in/sites/default/files/news_updates/REPORT%20OF%20JOINT%20COMMITTEE%20BY%20HP%20SPCB%20IN%20OA%20NO.%20801%20of%202018%20(Jasmeet%20Singh%20Vs.%20State%20of%20HP%20%26%20others).pdf"
+    },
+    {
+     "title": "Jinan Ecology and Environment Bureau approval notice, May 2026",
+     "path": "https://jnepb.jinan.gov.cn/api-gateway/jpaas-web-server/front/document/download?fileUrl=YW5UzzlvCwcM%2FNHHX%2FtT6AtdqzGc%2BtnyrPFOAHwoJAfJMNQu2LH1UI1q5rifjITWMUinB9aqgIG7Rb2L3CV0qAbkoje7X7AmVWawWH9EQFHgV1e0ggiCMRgHGm943poZPvjAzhtl2mn%2FRp2CYABvM8Yj%2BeNxp19TiXEL6G%2BPEh0%3D&fileName=2%E9%99%84%E4%BB%B6.pdf"
+    },
+    {
+     "title": "Environmental impact report hosted by the Shijiazhuang approval bureau, July 2025",
+     "path": "https://xzspj.sjz.gov.cn/attachments/1/202507/08/%E7%9F%B3%E8%8D%AF%E6%AC%A7%E6%84%8F108%E5%BE%AE%E4%B8%B8%E6%89%A9%E4%BA%A7%E9%A1%B9%E7%9B%AE%E7%8E%AF%E8%AF%8420250708091025979.pdf"
     }
    ]
   },
@@ -367,8 +429,8 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 6805215,
-   "hash": "sha256:836bd0344e2a95f86c6b843abf29e4e50afd27994a3e67a021c02ba00ab88199",
+   "bytes": 6926831,
+   "hash": "sha256:788993da37ea952d4e4eb1811efc50ddfbfca1eeff6efa54dd065e09448a6c88",
    "layout": "rows",
    "record_count": 5235,
    "schema": {
@@ -455,7 +517,7 @@
      {
       "name": "factories",
       "type": "array",
-      "description": "Linked establishments. DAILYMED_SPL marks sites the current label names by ID, DAILYMED_SPL_SOURCE those its verified source label names. unconfirmed_address_match marks a site known only from an address match, which sets no EPA or regional flag"
+      "description": "Linked establishments. DAILYMED_SPL marks sites the current label names by ID, DAILYMED_SPL_SOURCE those its verified source label names, and DAILYMED_SPL_SOURCE_2HOP those the source's own source names. unconfirmed_address_match marks a site known only from an address match, and prose_match_unconfirmed one known only from the maker and place printed on the label. Neither sets an EPA or regional flag"
      },
      {
       "name": "api_site_declared",
@@ -524,6 +586,11 @@
      {
       "name": "pnec_ingredient",
       "type": "string"
+     },
+     {
+      "name": "anda_leads",
+      "type": "object",
+      "description": "For products with no linked site: finished-dose sites that another labeler's product under the same FDA application declares. Not this product's site, and never counted as a link"
      },
      {
       "name": "has_regulatory_order",
@@ -616,14 +683,14 @@
    "name": "factories",
    "path": "factories.json",
    "title": "Factories",
-   "description": "Establishments keyed by FDA Establishment Identifier (FEI), with registration status, EPA, BSI and regional evidence, and Indian pollution board orders.",
+   "description": "Establishments keyed by FDA Establishment Identifier (FEI), with registration status, EPA, BSI and regional evidence, Indian pollution board orders, reviewed wastewater routing and the EU pollutant register's archive (2007–2019).",
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 1078310,
-   "hash": "sha256:4ec700a1f804fabcd17c29708d2e391bddc7d7c8e9b99c14f9cfc41ad3d80173",
+   "bytes": 1178749,
+   "hash": "sha256:24c52c5c4e5465fc70eb69fdeb61b8c96273b6ca66ff65f9f1ad9899fb48c333",
    "layout": "keyed by fei",
-   "record_count": 990,
+   "record_count": 995,
    "schema": {
     "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
     "fields": [
@@ -698,7 +765,8 @@
      },
      {
       "name": "epa_echo",
-      "type": "object"
+      "type": "object",
+      "description": "EPA compliance record. epa_caveat_note explains matches that need care. The programs do not measure antibiotic discharge"
      },
      {
       "name": "epa_violation_flag",
@@ -745,14 +813,24 @@
       "type": "integer"
      },
      {
+      "name": "wastewater_destination",
+      "type": "object",
+      "description": "Where a public document says the site sends its wastewater"
+     },
+     {
+      "name": "eprtr_archive",
+      "type": "object",
+      "description": "EU pollutant register archive, 2007–2019. General industrial pollutants only, no antibiotics. Sets no tier or flag"
+     },
+     {
       "name": "regulatory_orders",
       "type": "array",
       "description": "Orders matched by hand from Indian tribunal filings. Permit compliance, not antibiotic measurements"
      },
      {
-      "name": "wastewater_destination",
-      "type": "object",
-      "description": "Where a filing says the site sends its wastewater"
+      "name": "parent_disclosure_unconfirmed",
+      "type": "boolean",
+      "description": "The parent publishes results, but nothing read shows they cover this site, so it gets no company tier. Missing means not applicable"
      }
     ],
     "missingValues": [
@@ -789,6 +867,11 @@
      "name": "AMRIA-all-rights-reserved",
      "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf",
      "title": "AMRIA PNEC table: all rights reserved by AMR Industry Alliance, referenced for noncommercial research with link — permission required for redistribution"
+    },
+    {
+     "name": "CC-BY-4.0",
+     "path": "https://www.eea.europa.eu/en/legal-notice",
+     "title": "Creative Commons Attribution 4.0. European Environment Agency, Industrial Reporting (E-PRTR) version 4, March 2021, from an archived copy. Extract for 14 sites."
     }
    ],
    "sources": [
@@ -815,6 +898,22 @@
     {
      "title": "TSPCB report of 11 October 2023, NGT O.A. 24/2023 (Southern Zone)",
      "path": "https://www.greentribunal.gov.in/sites/default/files/news_updates/2423_2.pdf"
+    },
+    {
+     "title": "EEA E-PRTR archive (Industrial Reporting v4, 2007–2019)",
+     "path": "https://web.archive.org/web/20241107235200/https://www.eea.europa.eu/data-and-maps/data/industrial-reporting-under-the-industrial-3/user-friendly-tables-in-excel-1/industrial-reporting-db-excel-extracts/download"
+    },
+    {
+     "title": "HP State Pollution Control Board joint committee report, NGT O.A. 801/2018",
+     "path": "https://www.greentribunal.gov.in/sites/default/files/news_updates/REPORT%20OF%20JOINT%20COMMITTEE%20BY%20HP%20SPCB%20IN%20OA%20NO.%20801%20of%202018%20(Jasmeet%20Singh%20Vs.%20State%20of%20HP%20%26%20others).pdf"
+    },
+    {
+     "title": "Jinan Ecology and Environment Bureau approval notice, May 2026",
+     "path": "https://jnepb.jinan.gov.cn/api-gateway/jpaas-web-server/front/document/download?fileUrl=YW5UzzlvCwcM%2FNHHX%2FtT6AtdqzGc%2BtnyrPFOAHwoJAfJMNQu2LH1UI1q5rifjITWMUinB9aqgIG7Rb2L3CV0qAbkoje7X7AmVWawWH9EQFHgV1e0ggiCMRgHGm943poZPvjAzhtl2mn%2FRp2CYABvM8Yj%2BeNxp19TiXEL6G%2BPEh0%3D&fileName=2%E9%99%84%E4%BB%B6.pdf"
+    },
+    {
+     "title": "Environmental impact report hosted by the Shijiazhuang approval bureau, July 2025",
+     "path": "https://xzspj.sjz.gov.cn/attachments/1/202507/08/%E7%9F%B3%E8%8D%AF%E6%AC%A7%E6%84%8F108%E5%BE%AE%E4%B8%B8%E6%89%A9%E4%BA%A7%E9%A1%B9%E7%9B%AE%E7%8E%AF%E8%AF%8420250708091025979.pdf"
     }
    ]
   },
@@ -826,10 +925,10 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 4451321,
-   "hash": "sha256:d182577f04d03dd1f2b8fb51cef2707aaee0daf39cde6d9ea8fede79cfb00cb7",
+   "bytes": 4589297,
+   "hash": "sha256:b4afe04f53444cf74ec693029ef158b9bcaba723533f2d86648d673e8f634132",
    "layout": "keyed by ndc",
-   "record_count": 4437,
+   "record_count": 4468,
    "schema": {
     "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
     "fields": [
@@ -890,6 +989,11 @@
       "type": "array"
      },
      {
+      "name": "prose_site_match",
+      "type": "object",
+      "description": "The one FDA-registered factory the label's printed maker and place match. Not a declaration by ID"
+     },
+     {
       "name": "label_sets",
       "type": "array"
      },
@@ -902,8 +1006,17 @@
       "type": "string"
      },
      {
+      "name": "source_chain",
+      "type": "array",
+      "description": "Source products followed to reach the label that names the maker, in order"
+     },
+     {
       "name": "source_set_id",
       "type": "string"
+     },
+     {
+      "name": "repack_operation_declared",
+      "type": "boolean"
      },
      {
       "name": "source_discrepancy_note",
@@ -936,15 +1049,15 @@
    "name": "companies",
    "path": "companies.json",
    "title": "Companies",
-   "description": "Company-level disclosure, certificates and product link counts. Company evidence never certifies a site or product.",
+   "description": "Company-level disclosure, certificates and product link counts for 44 companies, 14 of them reviewed against the AMR Benchmark. Company evidence never certifies a site or product.",
    "type": "table",
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 33457,
-   "hash": "sha256:86c61e0a71f17209e86cb37defddc69b4c1cbe16eb4720c94f596a8f23edb84f",
+   "bytes": 112426,
+   "hash": "sha256:18d9223460814891b07f18802ac45c6dcaee796690abf5fdbf5b1b0b68eb03eb",
    "layout": "rows",
-   "record_count": 14,
+   "record_count": 44,
    "schema": {
     "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
     "fields": [
@@ -1021,12 +1134,9 @@
       "type": "boolean"
      },
      {
-      "name": "amr_benchmark_disclosure",
-      "type": "string"
-     },
-     {
       "name": "reporting_channel",
-      "type": "string"
+      "type": "string",
+      "description": "Where the company describes antibiotic wastewater controls. general_esg_only means general environmental reporting with no antibiotic discharge results"
      },
      {
       "name": "public_quantitative_reporting",
@@ -1035,14 +1145,6 @@
      },
      {
       "name": "public_disclosure_note",
-      "type": "string"
-     },
-     {
-      "name": "amr_benchmark_summary",
-      "type": "string"
-     },
-     {
-      "name": "amr_benchmark_url",
       "type": "string"
      },
      {
@@ -1064,6 +1166,54 @@
      {
       "name": "amria_source",
       "type": "object"
+     },
+     {
+      "name": "amr_benchmark_disclosure",
+      "type": "string"
+     },
+     {
+      "name": "amr_benchmark_2026_assessed",
+      "type": "boolean",
+      "description": "True for the 14 companies reviewed against the Access to Medicine Foundation's AMR Benchmark. Lupin and Dr. Reddy's rest on its 2018 edition"
+     },
+     {
+      "name": "amr_benchmark_summary",
+      "type": "string"
+     },
+     {
+      "name": "amr_benchmark_url",
+      "type": "string"
+     },
+     {
+      "name": "report_title",
+      "type": "string"
+     },
+     {
+      "name": "report_year",
+      "type": "string"
+     },
+     {
+      "name": "report_url",
+      "type": "string"
+     },
+     {
+      "name": "zld_claimed",
+      "type": "boolean",
+      "description": "Whether the company claims zero liquid discharge at any site. Never evidence that an antibiotic target is met. Null where not recorded"
+     },
+     {
+      "name": "facility_coverage_note",
+      "type": "string",
+      "description": "Which linked sites the company's statements do or do not cover"
+     },
+     {
+      "name": "parent_company",
+      "type": "string"
+     },
+     {
+      "name": "verification_quote",
+      "type": "object",
+      "description": "Text copied word for word from the company's report. Null where only a summary exists"
      },
      {
       "name": "source_name",
@@ -1155,7 +1305,7 @@
    "mediatype": "application/json",
    "encoding": "utf-8",
    "bytes": 6666,
-   "hash": "sha256:4954edf539d2ef4da4d3696d50e8ab3a3e62da352e2457ba2346ab0e291f0a7a",
+   "hash": "sha256:00bad3642dde5277d332649763bab040c6112091c2ec4271d7b21b40623849a7",
    "layout": "rows",
    "record_count": 3,
    "schema": {
@@ -1320,6 +1470,22 @@
     {
      "title": "TSPCB report of 11 October 2023, NGT O.A. 24/2023 (Southern Zone)",
      "path": "https://www.greentribunal.gov.in/sites/default/files/news_updates/2423_2.pdf"
+    },
+    {
+     "title": "EEA E-PRTR archive (Industrial Reporting v4, 2007–2019)",
+     "path": "https://web.archive.org/web/20241107235200/https://www.eea.europa.eu/data-and-maps/data/industrial-reporting-under-the-industrial-3/user-friendly-tables-in-excel-1/industrial-reporting-db-excel-extracts/download"
+    },
+    {
+     "title": "HP State Pollution Control Board joint committee report, NGT O.A. 801/2018",
+     "path": "https://www.greentribunal.gov.in/sites/default/files/news_updates/REPORT%20OF%20JOINT%20COMMITTEE%20BY%20HP%20SPCB%20IN%20OA%20NO.%20801%20of%202018%20(Jasmeet%20Singh%20Vs.%20State%20of%20HP%20%26%20others).pdf"
+    },
+    {
+     "title": "Jinan Ecology and Environment Bureau approval notice, May 2026",
+     "path": "https://jnepb.jinan.gov.cn/api-gateway/jpaas-web-server/front/document/download?fileUrl=YW5UzzlvCwcM%2FNHHX%2FtT6AtdqzGc%2BtnyrPFOAHwoJAfJMNQu2LH1UI1q5rifjITWMUinB9aqgIG7Rb2L3CV0qAbkoje7X7AmVWawWH9EQFHgV1e0ggiCMRgHGm943poZPvjAzhtl2mn%2FRp2CYABvM8Yj%2BeNxp19TiXEL6G%2BPEh0%3D&fileName=2%E9%99%84%E4%BB%B6.pdf"
+    },
+    {
+     "title": "Environmental impact report hosted by the Shijiazhuang approval bureau, July 2025",
+     "path": "https://xzspj.sjz.gov.cn/attachments/1/202507/08/%E7%9F%B3%E8%8D%AF%E6%AC%A7%E6%84%8F108%E5%BE%AE%E4%B8%B8%E6%89%A9%E4%BA%A7%E9%A1%B9%E7%9B%AE%E7%8E%AF%E8%AF%8420250708091025979.pdf"
     }
    ]
   },
@@ -1507,13 +1673,13 @@
    "name": "canada-drugs",
    "path": "canada/drugs.json",
    "title": "Canadian antibiotic DINs",
-   "description": "Marketed human antibiotics in Health Canada's Drug Product Database, keyed by DIN, with the DIN owner, ingredients, Critical and Vulnerable Drug List flag, matching names in pnec_table.json, and how many DIN owners hold the same ingredient, strength, form and route. Canada publishes no factory for a DIN, so there is none here.",
+   "description": "Marketed human antibiotics in Health Canada's Drug Product Database, keyed by DIN, with the DIN owner, ingredients, Critical and Vulnerable Drug List flag, matching names in pnec_table.json, and how many DIN owners hold the same ingredient, strength, form and route. Some carry the owner's company-level reporting, and four ingredients a separate target from Kneis et al. (2025). Canada publishes no factory for a DIN, so there is none here.",
    "type": "table",
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 474422,
-   "hash": "sha256:f4c55adc618dfcc49a39c2eab5bf0f61e26cf2f43298e65837649ce21855ada0",
+   "bytes": 556824,
+   "hash": "sha256:5a8e5a8f5e877bd0bfbdc47846283871e91cff5d828f2a496616568f035b81bb",
    "layout": "rows",
    "record_count": 569,
    "schema": {
@@ -1585,6 +1751,16 @@
       "description": "Matching generic_name values in pnec_table.json"
      },
      {
+      "name": "literature_pnec",
+      "type": "object",
+      "description": "Kneis et al. (2025) resistance target for four ingredients with no WHO or AMRIA value. Not comparable with either"
+     },
+     {
+      "name": "corporate_context",
+      "type": "object",
+      "description": "Company-level reporting of the DIN owner's group. Never identifies the factory"
+     },
+     {
       "name": "is_systemic_j01",
       "type": "boolean",
       "description": "Whether the product has an ATC J01 code (antibacterials for systemic use)"
@@ -1632,6 +1808,16 @@
      "name": "Canada.ca-terms",
      "path": "https://www.canada.ca/en/transparency/terms.html",
      "title": "Canada.ca web terms: noncommercial reproduction with attribution, permission needed for commercial use (Health Canada Critical and Vulnerable Drug List page). Not covered by the Open Government Licence."
+    },
+    {
+     "name": "CC-BY-4.0",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/",
+     "title": "Creative Commons Attribution 4.0 (Kneis et al. 2025, The ISME Journal, doi:10.1093/ismejo/wraf172)"
+    },
+    {
+     "name": "ATMF-terms",
+     "path": "https://accesstomedicinefoundation.org/",
+     "title": "Access to Medicine Foundation AMR Benchmark: subject to the Foundation's terms. Short factual summaries with links to each report card."
     }
    ],
    "sources": [
@@ -1642,6 +1828,10 @@
     {
      "title": "Health Canada Critical and Vulnerable Drug List",
      "path": "https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/drug-shortages/critical-vulnerable-list.html"
+    },
+    {
+     "title": "Kneis et al. (2025), ISME Journal",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/"
     }
    ]
   },
@@ -1653,8 +1843,8 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 3320,
-   "hash": "sha256:d032fdcc5ebf0b787b308ac93c1afaf3e71d6ae7e5236b9e5d677dc3dec685fc",
+   "bytes": 4188,
+   "hash": "sha256:628b0de4ffcd01ee78d36c3dae445f2874e3e6a6b8a1e0fceabc8978f6dd818c",
    "layout": "object",
    "record_count": 1,
    "schema": {
@@ -1713,6 +1903,14 @@
       "type": "object"
      },
      {
+      "name": "corporate_context_note",
+      "type": "string"
+     },
+     {
+      "name": "literature_pnec_source",
+      "type": "object"
+     },
+     {
       "name": "transparency_status",
       "type": "object"
      },
@@ -1735,6 +1933,11 @@
      "name": "Canada.ca-terms",
      "path": "https://www.canada.ca/en/transparency/terms.html",
      "title": "Canada.ca web terms: noncommercial reproduction with attribution, permission needed for commercial use (Health Canada Critical and Vulnerable Drug List page). Not covered by the Open Government Licence."
+    },
+    {
+     "name": "CC-BY-4.0",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/",
+     "title": "Creative Commons Attribution 4.0 (Kneis et al. 2025, The ISME Journal, doi:10.1093/ismejo/wraf172)"
     }
    ],
    "sources": [
@@ -1745,6 +1948,10 @@
     {
      "title": "Health Canada Critical and Vulnerable Drug List",
      "path": "https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/drug-shortages/critical-vulnerable-list.html"
+    },
+    {
+     "title": "Kneis et al. (2025), ISME Journal",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/"
     }
    ]
   },

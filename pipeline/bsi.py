@@ -82,6 +82,10 @@ SITES = {
     "Cipla Limited, Plot no- S103-105, Verna Industrial estate, Verna, Goa, 403722, India": {
         "821425": ("159960", "Azithromycin", "2022", "2025-05-22", "2028-05-21"),
     },
+    # The client page also lists Via Isonzo 71, Latina. The product page names Catania as the site.
+    "Wyeth Lederle SRL - a company of Pfizer, Via Franco Gorgone, Catania, 95121, Italy": {
+        "819619": ("148423", "Tygacil (Tigecycline)", "2022", "2024-12-18", "2027-12-17"),
+    },
     "F. Hoffmann-La Roche AG, Wurmisweg, 4303 Kaiseraugst, Switzerland": {
         "787356": ("139625", "Rocephin", "2025", "2026-11-10", "2029-11-09"),
     },

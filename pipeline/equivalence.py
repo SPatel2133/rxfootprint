@@ -106,13 +106,14 @@ def options_overlap(options):
 def qualifies(d, ordered=frozenset()):
     """The product's weakest site tier.
 
-    None when any site is flagged, regional, under an order, or known only from an address match.
+    None when any site is flagged, regional, under an order, or known only from an address or label text.
     """
     sites = d["factories"]
     if not sites or any(
         f.get("epa_violation_flag")
         or f.get("hotspot_id")
         or f.get("unconfirmed_address_match")
+        or f.get("prose_match_unconfirmed")
         or f.get("fei") in ordered
         for f in sites
     ):

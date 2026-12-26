@@ -6,7 +6,7 @@ RxFootprint follows one chain of evidence for each US drug product code:
 
 It reports what each record establishes and what it leaves open. It holds no antibiotic discharge measurements for any factory, and it does not score pollution.
 
-**Data snapshot:** sources retrieved 25 and 26 December 2026. [`meta.json`](../web/public/data/meta.json) is the authority on counts, and holds SHA-256 values for the bulk downloads. If a number here disagrees with it, trust `meta.json`. This page describes **version 7.0.0**. Sections 1 to 12 cover the US data, [Section 13](#13-canada-methodology-and-sources) covers Canada, and [Section 14](#14-falsifiability-and-empirical-validation-agenda) says how the project could be proved wrong. How well the data repeats its sources is tested in the [accuracy audit](accuracy-audit.md). Build rules are in the [pipeline README](../pipeline/README.md).
+**Data snapshot:** sources retrieved 25 and 26 December 2026. [`meta.json`](../web/public/data/meta.json) is the authority on counts, and holds SHA-256 values for the bulk downloads. If a number here disagrees with it, trust `meta.json`. This page describes **version 8.0.0**. Sections 1 to 12 cover the US data, [Section 13](#13-canada-methodology-and-sources) covers Canada, and [Section 14](#14-falsifiability-and-empirical-validation-agenda) says how the project could be proved wrong. How well the data repeats its sources is tested in the [accuracy audit](accuracy-audit.md). Build rules are in the [pipeline README](../pipeline/README.md).
 
 ## Contents
 
@@ -32,7 +32,8 @@ It reports what each record establishes and what it leaves open. It holds no ant
 | Record | Establishes | Does not establish |
 |---|---|---|
 | DailyMed label operation | The labeler declared that this establishment performs this operation for this product code | Which site made a given bottle or lot, or that FDA approved the site |
-| Maker named in label text | What the label's own sentence says | An FDA establishment record, or which factory made the product |
+| Maker named in label text | What the label's own sentence says | An FDA establishment record, or which factory made the product. Even where the name and place match one registration, the link stays unconfirmed |
+| Same-application lead | That another label under the same FDA application names a site | Where this product is made |
 | ProPublica `api_mfr = TRUE` | The labeler indicated this site made only the active ingredient (API) for this NDC | The finished-dose site |
 | ProPublica link with blank `api_mfr` | The site is linked to the NDC | What the site did. We show "unspecified" |
 | FDA DECRS `OPERATIONS` | What the establishment is registered to do | What it did for any NDC |
@@ -40,6 +41,7 @@ It reports what each record establishes and what it leaves open. It holds no ant
 | Company report | What the company says across its operations | A result for one site or product |
 | EPA ECHO match | US compliance history for a matched facility | Antibiotic discharge |
 | EPA discharge report | Whether a permitted parameter, such as suspended solids, exceeded its limit | Antibiotic concentrations, which the permits we reviewed do not cover |
+| E-PRTR archive record | What a European site reported to the EU pollutant register, 2007–2019 | Current releases, or any antibiotic. The register lists none |
 | Indian pollution board order | That a regulator charged a named unit over its permit conditions | Any antibiotic concentration |
 | CMS Medicaid volume | National outpatient prescriptions and pre-rebate spend for an NDC | Hospital use, or anything about a site |
 | Regional study | Concentrations measured in an area at a time | Which factory was responsible |
@@ -68,11 +70,11 @@ ProPublica tied some products to a site by address alone (`ADDRESS_MATCH`). Vers
 | Its text names another country, or another state for a US site | `address_match_contradicted`. No tier is credited |
 | Neither | Unconfirmed. No tier is credited |
 
-**987** links in the index stay unconfirmed, and the label's text contradicts 73 of them. An unconfirmed link never sets an EPA or regional flag and never supports an option. The unsupported EPA flags this removed are listed in the [accuracy audit](accuracy-audit.md#corrections-v3-to-v7).
+**987** links in the index stay unconfirmed, and the label's text contradicts 73 of them. An unconfirmed link never sets an EPA or regional flag and never supports an option. The unsupported EPA flags this removed are listed in the [accuracy audit](accuracy-audit.md#corrections-v3-to-v8).
 
 ### A site can be linked and no longer registered
 
-Links go back years. `registration_active` is true only where FDA's registration file lists the site and its `EXPIRATION_DATE` had not passed on the build date. 944 of 990 sites pass. Of the 19 sites linked to Teva, 10 do. The other nine are historical links, not current suppliers.
+Links go back years. `registration_active` is true only where FDA's registration file lists the site and its `EXPIRATION_DATE` had not passed on the build date. 949 of 995 sites pass. Of the 20 sites linked to Teva, 11 do. The other nine are historical links, not current suppliers.
 
 ### What DailyMed labels declare
 
@@ -115,7 +117,7 @@ The higher number does not replace the other label. Both are kept.
 
 ### Following a repackager's label to its source
 
-A repackager's label often names only the repackager. Some also name the product they started from (`asEquivalentEntity` in the XML). We follow that pointer **once**, to the source product's own label, and never further. The source's declarations are shown as the source's, never as the repackager's.
+A repackager's label often names only the repackager. Some also name the product they started from (`asEquivalentEntity` in the XML). We follow that pointer to the source product's own label. Where nothing else links the product and that source names a source of its own, we take **one more step**, and stop. `source_chain` lists each step. The source's declarations are shown as the source's, never as the repackager's.
 
 We compare the two products before using the source's declarations:
 
@@ -125,6 +127,7 @@ We compare the two products before using the source's declarations:
 | Only the dosage form differs | Source declarations are shown with a warning, as partly documented at most |
 | Application, ingredients, strength or route differ or are missing | Source declarations are not used |
 | The pointer or the source label is missing, or there is more than one | Source declarations are not used |
+| A second step is needed | Every one of these must match at both steps, dosage form included |
 
 *Example.* 50090-1648 is ciprofloxacin 500 mg from A-S Medication Solutions.
 
@@ -137,51 +140,67 @@ We compare the two products before using the source's declarations:
 
 The dosage forms differ, so the link is marked as a form discrepancy. The supplier has to explain it.
 
-**Coverage is nearly complete for antibiotics.** We read 3,556 of the 3,558 label sets we asked for. They cover **4,437 of the 4,471 indexed antibiotics (99.2%)**. The other **34 have not been checked**. Among the 4,437 that have:
+**Coverage is nearly complete for antibiotics.** We read 3,577 of the 3,579 label sets we asked for. They cover **4,456 of the 4,471 indexed antibiotics (99.7%)**. The other **15 have not been checked**. Among the 4,456 that have:
 
 | `spl_status` | Antibiotic NDCs | Meaning |
 |---|---:|---|
-| `direct_declared` | 1,478 | The label declares operations for this product |
-| `source_linked` | 1,167 | A repackager's label leads to a source label that declares them |
-| `repack_only` | 570 | Only repacking or relabeling is declared, and no usable source declaration was found |
-| `no_operations` | 1,222 | We read the label. It declares nothing |
+| `direct_declared` | 1,489 | The label declares operations for this product |
+| `source_linked` | 1,307 | The label leads to a source label that declares them |
+| `repack_only` | 528 | Only repacking or relabeling is declared, and no usable source declaration was found |
+| `no_operations` | 1,132 | We read the label. It declares nothing |
 
 `not_fetched` means we have not looked. It does not mean the label is silent. Totals are under `spl_coverage` in `meta.json`.
 
-**The index lists every active antibiotic in FDA's directory.** Of the 4,471, **3,525** link to a site and **946** have `site_link_status: unlinked_fda_listed`.
+**The index lists every active antibiotic in FDA's directory.** Of the 4,471, **3,835** link to a site and **636** have `site_link_status: unlinked_fda_listed`. Of the linked ones, 194 rest on [label text alone](#a-maker-and-place-printed-on-the-label). Of the unlinked ones, 88 have a [same-application lead](#same-application-leads) and 548 have nothing.
 
 **The API gap depends on what you count.** Repackagers list one application many times, so we publish both denominators:
 
 | Antibiotics with no named API maker | Counted | Share |
 |---|---:|---:|
-| Product codes linked to a site. This is the app's headline | 3,406 of 3,525 | **96.6%** |
+| Product codes linked to a site. This is the app's headline | 3,716 of 3,835 | **96.9%** |
 | All product codes | 4,471 | **97.3%** |
-| FDA applications (856 ANDA, 178 NDA) | 1,034 | **93.9%** |
+| FDA applications (856 ANDA, 178 NDA) | 1,034 | **93.8%** |
 
-137 product codes list no application number and are left out of the last row. 206 applications have no linked site. The 1,737 repackager codes are 39% of the antibiotics here and 0.03% of their Medicaid prescriptions.
+137 product codes list no application number and are left out of the last row. 154 applications have no linked site. The 1,835 repackager codes are 41% of the antibiotics here and 0.03% of their Medicaid prescriptions.
 
 **A build can read fewer labels.** Each run has a four-minute download budget, and labels linked to a certified site, an EPA flag, a historical API link or many sites are fetched first. Running the build again resumes where it stopped.
 
-**Labels also added 693 links, at 170 sites.** For example, the label of 67184-1007 declares finished-dose manufacture at Qilu Antibiotics, a site missing from ProPublica's links for that product. A label adds a site when all of these hold:
+**Label declarations also added 834 links, at 176 sites.** For example, the label of 67184-1007 declares finished-dose manufacture at Qilu Antibiotics, a site missing from ProPublica's links for that product. A label adds a site when all of these hold:
 
-- the product's own label, or a repackager's *verified* source label, declares API manufacture, manufacture or finished-dose manufacture there
+- the product's own label, or a *verified* source label, declares API manufacture, manufacture or finished-dose manufacture there
 - the establishment's DUNS number matches exactly one FDA registration
 - the historical data does not already have the link
 
-398 come from the product's own label (`DAILYMED_SPL`) and 295 from a source label (`DAILYMED_SPL_SOURCE`, new in version 7). Packing, labeling, testing, milling and sterilizing never add one. These links carry `source_id: dailymed_spl`.
+409 come from the product's own label (`DAILYMED_SPL`) and 425 from a source label (`DAILYMED_SPL_SOURCE`). Of the 425, 18 needed two steps (`DAILYMED_SPL_SOURCE_2HOP`, new in version 8). Packing, labeling, testing, milling and sterilizing never add one. These links carry `source_id: dailymed_spl`.
 
 ### Makers named in label text
 
-Many labels print a sentence such as "Manufactured by: Lupin Limited, Goa 403722, India". We keep it in `label_prose_maker`, with its role, label section and any country named. It covers 3,785 indexed antibiotics, 754 of them with no linked site.
+Many labels print a sentence such as "Manufactured by: Lupin Limited, Goa 403722, India". We keep it in `label_prose_maker`, with its role, label section and any country named. It covers 3,801 indexed antibiotics, 520 of them with no linked site.
 
 | Rule | Detail |
 |---|---|
 | Which statement wins | "Manufactured by", then "Manufactured for", then "Distributed by" |
 | When it is null | No company is named, only a repackager is named, or two unrelated makers are named |
 | Country | Taken only from the statement. A distributor's address never sets it |
-| What it can change | It never adds a link or closes a gap. It can only support or contradict an address match, as described above |
+| What it can change | It never closes a gap. It can support or contradict an address match, as described above, or add an unconfirmed link, as described next |
 
 The app marks it as an unverified statement. Against one person's reading of 100 labels, it was right on 80 of 81 after one fix (98.8%, 95% interval 93.3 to 99.8%). See the [audit](accuracy-audit.md#3-maker-statements-in-label-text).
+
+### A maker and place printed on the label
+
+Some labels declare no establishment and print only a sentence, such as "Manufactured by: Hikma Pharmaceuticals, P.O. Box 182400, Amman 11118 − Jordan". Where nothing else links the product, and the company and place match **exactly one** FDA registration under a reviewed rule, version 8 adds a link with `linkage_method: SPL_PROSE_UNIQUE_FEI` and `prose_match_unconfirmed: true`. This applies to **194 products**. For some, the sentence is on the source product's label.
+
+| The link shows | The link never brings |
+|---|---|
+| The site's name, address and FEI | An EPA flag or record |
+| Which label prints the text, and what it was matched on | A regulator's order, certificate, company tier or study region |
+| The tag "Unconfirmed label-text match" | Support for a more-documented option |
+
+The five-row matrix stays "Unresolved" for all of them. The letter opens by asking the labeler to confirm the site. No person has checked these matches against a second source.
+
+### Same-application leads
+
+For 88 of the 636 unlinked products, another labeler's product under the **same FDA application** declares a finished-dose site. We show it as a **"Same-application lead — not a direct NDC site link"**, with the application number, the sites and the product codes it came from. It counts in no total and carries no tier, certificate, EPA record or order. Eight applications name more than one site, and the page then says that this product's site is unknown. In a test on labels that name their own maker, 9 of 589 single-site leads were wrong.
 
 ### The historical ProPublica role field
 
@@ -191,7 +210,7 @@ In ProPublica's file, `api_mfr` is positive on **1,065 rows covering 891 NDCs**.
 
 A product can link to several sites, and no public record says which one made a given package. The headline tier shows the *strongest* linked site. Six independent flags sit beside it: certified, company disclosed, undisclosed, EPA flag, hotspot context and conflicting evidence.
 
-"Conflicting" means a certificate or public company report coexists with an EPA flag or a hotspot location. This applies to **216** indexed products. Of those, 47 link to more than one site.
+"Conflicting" means a certificate or public company report coexists with an EPA flag or a hotspot location. This applies to **226** indexed products. Of those, 50 link to more than one site.
 
 *Example.* NDC 63323-284 (vancomycin 1 g) links to five sites. One has an EPA flag, one is in a study region and three have no public disclosure we found. The headline badge says only "Undisclosed", so the app lists the rest beside it.
 
@@ -257,7 +276,7 @@ The certificate stays visible as context about the site. The rule: an API-stage 
 
 ### BSI's directory and our reviewed set
 
-BSI publishes a directory of certificates under the AMRIA standard. We hold **56 of them, at 15 sites linked to a US product**. That is the *reviewed BSI set*. Another 13 are near misses: the certificate and the FDA registration look alike but differ in address or scope, so they are not matched. `meta.bsi_certificate_review` lists them with the reason for each.
+BSI publishes a directory of certificates under the AMRIA standard. We hold **57 of them, at 16 sites linked to a US product**. That is the *reviewed BSI set*. Another 13 are near misses: the certificate and the FDA registration look alike but differ in address or scope, so they are not matched. `meta.bsi_certificate_review` lists them with the reason for each.
 
 **We do not copy the directory.** It is BSI's own publication. Versions 5 and 6 shipped a snapshot of it, and version 7 removed that file. The build now reads a small hand-checked table in `pipeline/bsi.py`, and every record links to its entry on BSI's site.
 
@@ -267,13 +286,13 @@ The app therefore says **"not in our reviewed BSI set,"** and never "not certifi
 
 ### Certificates reviewed for version 4
 
-The eleven below were checked one by one on BSI's certificate pages. Version 5 added 45 more, and versions 6 and 7 none. They are in `factories.json`, under `bsi_amr.certificates`, with the same fields.
+The eleven below were checked one by one on BSI's certificate pages. Version 5 added 45 more, and version 8 one: KM 819619, for Tygacil (tigecycline) at Wyeth Lederle in Catania, Italy, in force 18 December 2024 to 17 December 2027. They are in `factories.json`, under `bsi_amr.certificates`, with the same fields.
 
 | Certificate | Site | Named scope | AMRIA edition | In force | Product credit |
 |---|---|---|---|---|---|
 | KM 787696 | Sandoz, Kundl, Austria | Enzymatic amoxicillin and penicillin V | May 2025 (2.1) | 15 Oct 2026 to 11 Oct 2029 | None at the top tier. Partial context on 30 links |
 | KM 797867 | Sandoz, Kundl, Austria | Amoxicillin / clavulanic acid | May 2025 (2.1) | 15 Oct 2026 to 11 Oct 2029 | 18 links |
-| KM 844306 | Qilu Antibiotics, Jinan, China | Ceftriaxone sodium for injection | May 2025 (2.1) | 22 Sep 2026 to 21 Sep 2029 | 14 links |
+| KM 844306 | Qilu Antibiotics, Jinan, China | Ceftriaxone sodium for injection | May 2025 (2.1) | 22 Sep 2026 to 21 Sep 2029 | 15 links |
 | KM 844304 | Qilu Antibiotics, Jinan, China | Cefazolin sodium for injection | May 2025 (2.1) | 22 Sep 2026 to 21 Sep 2029 | 9 links |
 | KM 844307 | Qilu Antibiotics, Jinan, China | Cefepime hydrochloride for injection | May 2025 (2.1) | 22 Sep 2026 to 21 Sep 2029 | 6 links |
 | KM 810318 | Qilu Antibiotics, Jinan, China | Meropenem for injection | May 2025 (2.1) | 11 Aug 2026 to 26 Mar 2028 | 4 links |
@@ -285,7 +304,7 @@ The eleven below were checked one by one on BSI's certificate pages. Version 5 a
 
 Dates are from BSI's certificate pages on 25 December 2026.
 
-**In version 7, 76 products earn the top tier: 35 at Qilu Antibiotics, 18 at Sandoz, 14 at ACS Dobfar and 9 at Pfizer Ireland.** Six amoxicillin/clavulanate products lost the credit because only an address tied them to Kundl and no label text supported it. Two of those labels name Lek in Slovenia. The Pfizer credit is for azithromycin made as an ingredient (KM 782472), where the product's label declares API manufacture at that site. Most of the 56 certificates credit no indexed product. Neither Mylan certificate in the table does. A link means the certificate's product, stage and site match the record. It does not mean the site made a given vial.
+**In version 8, 79 products earn the top tier: 36 at Qilu Antibiotics, 18 at Sandoz, 14 at ACS Dobfar, 9 at Pfizer Ireland and 2 at Wyeth Lederle.** In version 7, six amoxicillin/clavulanate products lost the credit because only an address tied them to Kundl and no label text supported it. Two of those labels name Lek in Slovenia. The Pfizer credit is for azithromycin made as an ingredient (KM 782472), where the product's label declares API manufacture at that site. Most of the 57 certificates credit no indexed product. Neither Mylan certificate in the table does. A link means the certificate's product, stage and site match the record. It does not mean the site made a given vial.
 
 ### When a certificate runs out
 
@@ -301,7 +320,7 @@ The browser checks the date again on the day you look, so a warning does not wai
 
 - **KM 788566 and KM 814095 both expire on 9 January 2027.** They are `expiring_soon` in this build, with about two weeks left.
 - The warning belongs to the *site*. All 11 indexed products linked to that Mylan site are atorvastatin or metoprolol, which neither certificate covers, so no product's tier depends on these two.
-- **A tier changes only when the data is rebuilt.** If a crediting certificate lapses between builds, the page shows the warning beside the old tier. The first crediting certificate to expire is KM 782472, on 4 February 2028. KM 810318 follows on 26 March 2028.
+- **A tier changes only when the data is rebuilt.** If a crediting certificate lapses between builds, the page shows the warning beside the old tier. The first crediting certificate to expire is KM 819619, on 17 December 2027. KM 782472 follows on 4 February 2028 and KM 810318 on 26 March 2028.
 - `expired` means we have no newer date on file. It does not mean the certificate was withdrawn.
 
 - **KM 797867.** The directory does not state dosage form or strength. RxFootprint classifies the combination as finished dose. That is our classification. It does not show that Kundl made the API. One product, 0781-1943, had lost the credit it had in version 2: its extended-release tablet also contains amoxicillin *sodium*, a salt the certificate does not name.
@@ -384,9 +403,9 @@ The requests go further than criteria A to D, for example on sampling and detect
 
 ### Letters that match the evidence and the recipient
 
-**Letters go to the labeler by default.** A hospital buys from the firm on the label, not from the plant. Every labeler whose products have an evidence gap gets one letter, covering all its products on the list. That includes products with **no linked factory**, because the labeler is the one firm that can name the sites. In the full index this reaches all 946 unlinked antibiotics, 253 of them injectables. A toggle groups letters by **linked factory** for a buyer who already knows the supply chain. That view has no letter for an unlinked product, and says how many it leaves out.
+**Letters go to the labeler by default.** A hospital buys from the firm on the label, not from the plant. Every labeler whose products have an evidence gap gets one letter, covering all its products on the list. That includes products with **no linked factory**, because the labeler is the one firm that can name the sites. In the full index this reaches all 636 unlinked antibiotics, 184 of them injectables. A toggle groups letters by **linked factory** for a buyer who already knows the supply chain. That view has no letter for an unlinked product, and says how many it leaves out.
 
-**The opening states what we found.** There are six. A supplier with several kinds of record gets each one that applies. "No public record" is used only where nothing else is known of the linked sites:
+**The opening states what we found.** There are seven. A supplier with several kinds of record gets each one that applies. "No public record" is used only where nothing else is known of the linked sites:
 
 | Opening | Used when |
 |---|---|
@@ -395,7 +414,10 @@ The requests go further than criteria A to D, for example on sampling and detect
 | Certificate scope | A linked site holds a certificate. The letter names what it covers and what it leaves out |
 | Company-level only | The company reports in general, but not for this product or site |
 | No public record | No certificate is matched to the site, and no current company disclosure was found. If BSI lists certificates for the company elsewhere, the letter says so |
+| Label text only | The only tie to a site is a maker and place printed on a label. The letter says that no facility ID confirms it, asks for confirmation, and mentions no certificate, report, EPA record or order |
 | No factory on record | No public source ties the product to a site. The letter asks the labeler to name the finished-dose and API sites |
+
+**What a letter says about our review.** It cites "14 benchmarked companies", which is the number with `amr_benchmark_2026_assessed`, and never all 44. A subsidiary whose parent reports is not told that this covers its site. EPA counts travel with the note that qualifies them.
 
 **The recipient mode states what the reader can answer.** One of three:
 
@@ -452,7 +474,7 @@ An option is listed only if all of these hold:
 - a shared route class, so an oral product never meets an injected one
 - *every* linked site is certified or belongs to a company that publishes compliance results
 - every linked site ranks above the original product's best site
-- no linked site has an EPA flag, hotspot location, Indian pollution board order or unconfirmed address match
+- no linked site has an EPA flag, hotspot location, Indian pollution board order, unconfirmed address match or unconfirmed label-text match
 
 **876** of 5,235 indexed products have at least one, 648 of them antibiotics: 810 rated AB and 66 rated AP. "More documented" means more public evidence. It does not mean lower emissions and is not a recommendation to switch.
 
@@ -516,7 +538,25 @@ WHO asks adopters to assess whether added criteria could disturb supply chains o
 
 ## 6. EPA discharge monitoring records
 
-EPA's ECHO flag says a facility had compliance trouble. It does not say what kind. For the 25 flagged US facilities we also read their permit reports under the National Pollutant Discharge Elimination System (NPDES), called discharge monitoring reports (DMRs). Three outcomes are kept apart:
+### How a site is matched
+
+120 US sites have an EPA record, and 36 of them pass our flag threshold. Of the 76 US sites linked to an antibiotic, 63 have a record.
+
+- **79 were matched by rule:** same firm, street, city, state and ZIP.
+- **41 were matched by hand, new in version 8.** EPA often shows a former occupant's name, so the rule missed them. Each has a permit record, under the same EPA registry ID, that names the FDA firm at the FDA address.
+
+**Read the note beside the counts.** 24 records carry `epa_caveat_note`, which the app shows next to the figures. For example:
+
+| Site | What the counts hide |
+|---|---|
+| Cerovene | "3 formal actions" and $2,500 are one hazardous waste case, $1,250, recorded in two EPA systems |
+| Alcon Research, Fort Worth | EPA's records name Alcon Laboratories, on the same campus. It is the same company family and not the same legal entity |
+| Baxter, Round Lake | The flag rests only on three quarters, exactly at our threshold |
+| AbbVie, North Chicago | The registry record covers a campus that also holds Abbott and Hospira records |
+
+### What the flag means
+
+EPA's ECHO flag says a facility had compliance trouble. It does not say what kind. For the 36 flagged US facilities we also read their permit reports under the National Pollutant Discharge Elimination System (NPDES), called discharge monitoring reports (DMRs). Three outcomes are kept apart:
 
 | Outcome | EPA field | What it means |
 |---|---|---|
@@ -526,7 +566,7 @@ EPA's ECHO flag says a facility had compliance trouble. It does not say what kin
 
 Each violation is counted once, by its `NPDESViolationId`. If EPA returns two different rows of equal rank for one event, or a value that is not a finite number, the build stops rather than choose. The current data has neither.
 
-**Most flagged sites have nothing to review.** Only 6 of the 25 returned any discharge report rows. Thirteen had no NPDES permit in EPA's facility report, and six had a permit but no rows. For those 19, a count of zero means *no data*, not *no violations*.
+**Most flagged sites have nothing to review.** Only 9 of the 36 returned any discharge report rows, 11,841 in all. Seventeen had no NPDES permit in EPA's facility report, and ten had a permit but no rows. For those 27, a count of zero means *no data*, not *no violations*.
 
 *Example.* Two flagged sites, from EPA data retrieved 25 December 2026 for October 2023 onward:
 
@@ -560,7 +600,20 @@ These figures describe companies, and rely on what companies reported to the Acc
 | Report 100% for own and supplier products (Aurobindo, GSK, Sandoz) | 3 |
 | Report WHO Stringent compliance before release, across own and supplier sites | 0 |
 
-All reported compliance is assessed in receiving waters, after possible dilution. RxFootprint separately labels whether each company's evidence is public, partly public, shared only with the Benchmark, historical or not found. Reporting only to the Benchmark earns no public disclosure tier.
+All reported compliance is assessed in receiving waters, after possible dilution. RxFootprint separately labels whether each company's evidence is public, partly public, shared only with the Benchmark, historical, general environmental reporting only, or not found. Reporting only to the Benchmark earns no public disclosure tier.
+
+### 44 companies, two kinds of review
+
+| | Companies | Basis |
+|---|---:|---|
+| `amr_benchmark_2026_assessed: true` | 14 | The Access to Medicine Foundation's AMR Benchmark. **Lupin and Dr. Reddy's rest on its 2018 edition** |
+| `false`, new in version 8 | 30 | The company's own published reports. 23 publish general environmental reports only (`general_esg_only`), and for 7 we found none |
+
+**0 of the 30 publish results against antibiotic limits** in what we read. That does not prove none exist. Some reports were read only in part, and Qilu's 2025 report could not be opened. Each entry says so.
+
+- **A zero liquid discharge (ZLD) claim is a company statement.** Eleven of the 30 make one. It never shows that an antibiotic limit is met. Glenmark's report contradicts itself on how many plants it covers.
+- **Read which sites a claim leaves out** (`facility_coverage_note`). Alembic's "0ppb" statement covers active ingredient units only, not its Panelav formulation site. Gland claims ZLD at Pashamylaram, not at Dundigal.
+- **Owners change.** J. B. Chemicals merged into Torrent Pharmaceuticals on 8 July 2026, so its last ZLD claim comes from a company that no longer exists.
 
 ### What earns `company_disclosed`
 
@@ -574,6 +627,7 @@ All reported compliance is assessed in receiving waters, after possible dilution
 | Sun Pharma, Hikma | Reported to the Benchmark in confidence (`benchmark_only`) | No |
 | Lupin, Dr. Reddy's | Historical assessments only | No |
 | Alkem | None found | No |
+| The 30 judged on their own reports | General reports, or none found | No |
 
 This applies to the company, never to a site or product. The channel names can mislead: Fresenius Kabi and Viatris are still `partial_public`, because a method is public. `public_quantitative_reporting` is the field that decides the tier.
 
@@ -588,7 +642,21 @@ A site registered under a subsidiary's name counts under its parent only where w
 | Pharmacia & Upjohn | Pfizer | [Pfizer 2023 Form 10-K, Exhibit 21](https://www.sec.gov/Archives/edgar/data/78003/000007800324000039/pfe-exh21x12312023x10k.htm) |
 | West-Ward | Hikma | [Hikma renaming of West-Ward, 2018](https://hikma.com/news/west-ward-pharmaceuticals-now-hikma-in-the-us-as-part-of-global-rebranding) |
 
-A mapping can raise or lower what we say about a site. It never creates a product link.
+Version 8 added more, each with its source in `ownership_source`. A mapping can raise or lower what we say about a site. It never creates a product link.
+
+**Ownership is not disclosure.** Five subsidiaries belong to a parent that publishes results, but nothing we read says those results cover them: Watson Pharma (Teva), Fougera (Sandoz), Medispray (Cipla), and Aurovitas Pharma Taizhou and Auro Peptides (Aurobindo). They carry `parent_disclosure_unconfirmed`, earn no `company_disclosed` tier, and the page says "Parent ownership only".
+
+### EU pollutant register archive
+
+For 14 European sites we show the last figures in the European Pollutant Release and Transfer Register (E-PRTR), from version 4 of the European Environment Agency's (EEA) data. We matched each by hand on name, street, city and postal code.
+
+> **Historical archive (2007–2019). Tracks general industrial pollutants only; no antibiotic APIs are reported in E-PRTR.**
+
+It lists substances such as nitrogen, organic carbon and chlorides, above a reporting threshold. An empty list means nothing was reported above the threshold. It is not a zero. The archive sets no tier, flag or option. The live EEA portal was unavailable on 26 December 2026, so we used an [archived copy](https://web.archive.org/web/20241107235200/https://www.eea.europa.eu/data-and-maps/data/industrial-reporting-under-the-industrial-3/user-friendly-tables-in-excel-1/industrial-reporting-db-excel-extracts/download). *European Environment Agency, CC BY 4.0.*
+
+### Where wastewater goes
+
+For nine sites, a public document names the plant that receives the wastewater. Five are the Polepally units in [Section 11](#11-indian-pollution-board-orders). The other four are new in version 8: a shared plant at Baddi, India (Zydus, 2021 data), and industrial park or municipal plants for CSPC Ouyi in Shijiazhuang and two Qilu sites in Jinan, China. The document for Qilu Antibiotics dates from January 2016, and its current routing is unconfirmed. Routing says nothing about what the water contains.
 
 ### Study regions
 
@@ -638,12 +706,12 @@ Checked on 25 December 2026. Four entries are easy to overstate. **India's draft
 
 ## 9. Known limits and licensing
 
-- **Partial market.** The search index holds 5,235 products: 4,471 active prescription antibiotics in FDA's directory and a set of common generics. ProPublica's data excludes brand-name and over-the-counter drugs, so many of the 946 unlinked antibiotics have only their FDA listing and label.
+- **Partial market.** The search index holds 5,235 products: 4,471 active prescription antibiotics in FDA's directory and a set of common generics. ProPublica's data excludes brand-name and over-the-counter drugs, so many of the 636 unlinked antibiotics have only their FDA listing and label.
 - **Labels change.** Declarations are as of each label's effective date. DailyMed carries what companies submit, and FDA may not have verified it.
 - **Dated links.** ProPublica's file was last updated in November 2025. Sites change owners and move production.
 - **US-centred compliance data.** EPA records cover US facilities. No match means unknown, not compliant.
 - **EPA flags are an editorial screen.** A flag means formal action in five years, current significant noncompliance, or at least three of twelve quarters in noncompliance under one water or waste program. These thresholds are ours.
-- **Hand-reviewed evidence ages.** Certificates, Indian orders and company reports were checked on 25 December 2026. Rebuilding the bulk data does not recheck them, and a certificate can expire or be withdrawn in between.
+- **Hand-reviewed evidence ages.** Certificates, Indian orders and company reports were checked on 25 and 26 December 2026. Rebuilding the bulk data does not recheck them, and a certificate can expire or be withdrawn in between.
 - **Name and address matching can miss or misjoin** companies and sites.
 - **Regional markers are approximate.** No factory coordinates are inferred.
 - **No external practitioner has validated the tool yet.** See the [validation protocol](practitioner-validation-protocol.md).
@@ -660,7 +728,10 @@ Checked on 25 December 2026. Four entries are easy to overstate. **India's draft
 | AMRIA PNEC table | **All rights reserved.** Referenced for noncommercial research, with a link | Needs AMRIA's permission, and so does redistribution |
 | BSI certificate records | Rights reserved by BSI. Facts on a small reviewed set, each linked | Ask BSI |
 | Access to Medicine Foundation AMR Benchmark | The Foundation's terms. Short factual summaries with links | Ask the Foundation |
-| Indian tribunal filing | Facts summarized and linked. The document is not redistributed | Not assessed |
+| EEA Industrial Reporting (E-PRTR) v4 archive | [CC BY 4.0](https://www.eea.europa.eu/en/legal-notice): attribute the EEA. Extract for 14 sites | Yes, with attribution |
+| Kneis et al. (2025), *The ISME Journal* | [CC BY 4.0](https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/). Four ingredients, in `canada/drugs.json` only | Yes, with attribution |
+| Company sustainability reports | Rights reserved by each company. Short summaries and a few quotations, linked | Ask the company |
+| Indian tribunal filing, and Indian and Chinese environmental documents | Facts summarized and linked. The documents are not redistributed | Not assessed |
 | Health Canada Drug Product Database | [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada), with attribution | Yes |
 | Health Canada Critical and Vulnerable Drug List | A web page, under [Canada.ca terms](https://www.canada.ca/en/transparency/terms.html). **Not** under the Open Government Licence | Needs permission |
 
@@ -668,7 +739,7 @@ Checked on 25 December 2026. Four entries are easy to overstate. **India's draft
 
 **The combined datasets are not cleared for commercial use.** Ask each rights holder first.
 
-**The ProPublica limit covers more than its own columns.** Its file supplies 47,703 of the 48,396 factory links, and decides which common generics are in the index. Adding FDA listings and DailyMed evidence does not make the dataset independent of it. A commercial user, which may include a purchasing group, needs to settle rights with ProPublica, WHO and AMRIA first. Hospital or nonprofit status does not by itself answer the question. This is a description, not legal advice.
+**The ProPublica limit covers more than its own columns.** Its file supplies 47,703 of the 48,731 factory links, and decides which common generics are in the index. Adding FDA listings and DailyMed evidence does not make the dataset independent of it. A commercial user, which may include a purchasing group, needs to settle rights with ProPublica, WHO and AMRIA first. Hospital or nonprofit status does not by itself answer the question. This is a description, not legal advice.
 
 ### A build without ProPublica, WHO, AMRIA or BSI data
 
@@ -677,11 +748,12 @@ Checked on 25 December 2026. Four entries are easy to overstate. **India's draft
 | | Main dataset | `--fda-only` |
 |---|---:|---:|
 | Searchable products | 5,235 | 3,707, all antibiotics |
-| Antibiotics linked to a site | 3,525 | 2,634 |
-| Product–factory links | 48,396 | 3,967 |
+| Antibiotics linked to a site | 3,835 | 2,994 |
+| Of those, by unconfirmed label text only | 194 | 138 |
+| Product–factory links | 48,731 | 4,426 |
 | Links from ProPublica | 47,703 | 0 |
-| Sites | 990 | 253 |
-| Products with a certified link | 76 | 0 |
+| Sites | 995 | 269 |
+| Products with a certified link | 79 | 0 |
 | Antibiotics with Medicaid volume | 1,531 | 1,291 |
 | Indian orders | 5 sites | None |
 | PNEC targets, company reporting, study regions | Yes | None |
@@ -689,8 +761,8 @@ Checked on 25 December 2026. Four entries are easy to overstate. **India's draft
 
 This removes the noncommercial sources. **It is not legal clearance.** Text inside public label records may carry separate rights, so take your own advice before selling anything built on it. Two more limits:
 
-- **The count depends on the label cache.** The run above, on 26 December 2026 with version 7.0.0, read cached labels only and had 3,019 of the 3,020 label sets it asks for. The main build had fetched them earlier, using ProPublica links to decide what to fetch first. No ProPublica row is in the output. For a fully independent run, start with an empty `pipeline/.cache/spl/`. The count may differ.
-- **1,073 of its products have no linked site.** A link needs a label declaration that resolves to one FDA establishment. The rest are listed as `unlinked_fda_listed`.
+- **The count depends on the label cache.** The run above, on 26 December 2026 with version 8.0.0, read cached labels only and had 3,039 of the 3,040 label sets it asks for. The main build had fetched them earlier, using ProPublica links to decide what to fetch first. No ProPublica row is in the output. For a fully independent run, start with an empty `pipeline/.cache/spl/`. The count may differ.
+- **713 of its products have no linked site.** A link needs a label declaration that resolves to one FDA establishment. The rest are listed as `unlinked_fda_listed`.
 
 **The web app never reports a missing source as an empty search.** It reads `build_mode` from `meta.json`. In this mode a banner names the missing sources on every page. Certification, company reporting, discharge targets, study regions and options read "not checked" in the lookup, audit, CSV, P&T brief and letters. If `meta.json` cannot be read, the audit offers no report, brief or letter.
 
@@ -706,7 +778,7 @@ All were retrieved or reviewed on **25 December 2026**. "Edition" is the source'
 |---|---|---|
 | [ProPublica Rx Inspector, `ndc_fei.csv`](https://raw.githubusercontent.com/propublica/rx-inspector-data/main/ndc_fei.csv) ([README](https://github.com/propublica/rx-inspector-data)) | Last updated November 2025 | 47,705 source rows linking NDCs to factories, `api_mfr`. Two are left out, because FDA now lists those codes under a new application |
 | [FDA NDC Directory via openFDA](https://download.open.fda.gov/drug/ndc/drug-ndc-0001-of-0001.json.zip) | Current file | Product names, forms, strengths |
-| [FDA DECRS](https://www.accessdata.fda.gov/cder/drls_reg.zip) | Current file | Addresses and registered operations, 944 sites |
+| [FDA DECRS](https://www.accessdata.fda.gov/cder/drls_reg.zip) | Current file | Addresses and registered operations, 949 sites |
 | [FDA Orange Book](https://www.fda.gov/media/76860/download) | Current file | Equivalence codes and `ob_group_id` |
 | [DailyMed web services](https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm), SPL XML by `SETID` | Version and effective date stored per label | Declared establishments and operations |
 | [FDA business operation codes](https://www.fda.gov/industry/structured-product-labeling-resources/business-operation) | Current page | Meaning of `C82401`, `C43360` and the rest |
@@ -716,7 +788,9 @@ All were retrieved or reviewed on **25 December 2026**. "Edition" is the source'
 | [WHO Prequalification, finished products](https://extranet.who.int/prequal/medicines/prequalified/finished-pharmaceutical-products/export?page&_format=csv) | Live export | Listing counts by applicant only |
 | [CMS Medicaid State Drug Utilization Data 2025](https://download.medicaid.gov/data/sdud2025_updated11242026.csv) | File modified 7 December 2026, retrieved 26 December 2026 | National outpatient prescriptions and pre-rebate spend |
 | [TSPCB report in NGT O.A. 24/2023](https://www.greentribunal.gov.in/sites/default/files/news_updates/2423_2.pdf) | 11 October 2023 | Five Polepally orders and wastewater routing |
-| [Ministry affidavit in NGT O.A. 24/2023](https://www.greentribunal.gov.in/sites/default/files/news_updates/OA%20No.%2024%20of%202023%20Additional%20Affidavit%20of%20R-1.pdf) | 5 November 2025 | That the later case was still pending |
+| [NGT Southern Zone cause list](https://www.greentribunal.gov.in/sites/default/files/cause_list_documents/Cause%20list%2019.08.2026.pdf) | 19 August 2026 | That O.A. 24/2023 was listed for final hearing |
+| [EEA E-PRTR v4 archive](https://web.archive.org/web/20241107235200/https://www.eea.europa.eu/data-and-maps/data/industrial-reporting-under-the-industrial-3/user-friendly-tables-in-excel-1/industrial-reporting-db-excel-extracts/download) | March 2021, covering 2007–2019 | General pollutants at 14 European sites |
+| [Ministry affidavit in NGT O.A. 24/2023](https://www.greentribunal.gov.in/sites/default/files/news_updates/OA%20No.%2024%20of%202023%20Additional%20Affidavit%20of%20R-1.pdf) | 5 November 2025 | Unit addresses, and that the later case was still being heard then |
 | [Supreme Court of India, Diary No. 25732/2022](https://api.sci.gov.in/supremecourt/2022/25732/25732_2022_7_9_39015_Order_17-Oct-2022.pdf) | 17 October 2022 | Stay of the tribunal's draft-limit order |
 | [ClinCalc DrugStats](https://clincalc.com/DrugStats/Top300Drugs.aspx) | 2024 MEPS | Choosing common comparison drugs |
 
@@ -743,6 +817,7 @@ All were retrieved or reviewed on **25 December 2026**. "Edition" is the source'
 | BSI directory: [KM 814095](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-details/?license=KM%20814095&productid=148396) | Pretomanid tablets, Waluj |
 | BSI certificate pages: [KM 787696](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20787696), [KM 797867](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20797867), [KM 788566](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20788566), [KM 828850](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20828850), [KM 844306](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20844306), [KM 844304](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20844304), [KM 844307](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20844307), [KM 844308](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20844308), [KM 810318](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20810318), [KM 810319](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20810319), [KM 814095](https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/client-directory-certificate/KM%20814095) | Effective and expiry dates, edition |
 | Access to Medicine Foundation. [*2026 Antimicrobial Resistance Benchmark*](https://accesstomedicinefoundation.org/medialibrary/antimicrobial-resistance-benchmark-2026-1773667785.pdf#page=33) | Company evidence. Each report card is linked in [`companies.json`](../web/public/data/companies.json) |
+| Company reports | Public reporting by 30 companies. Each `report_url` is in [`companies.json`](../web/public/data/companies.json) |
 | AMR Industry Alliance. [Member directory](https://www.amrindustryalliance.org/about/member-directory/) | Membership only. It never earns a disclosure tier |
 
 ### Peer-reviewed studies
@@ -756,6 +831,7 @@ All were retrieved or reviewed on **25 December 2026**. "Edition" is the source'
 7. Wilkinson JL, et al. Pharmaceutical pollution of the world's rivers. *PNAS*. 2022;119(8):e2113947119. [PMC8872717](https://pmc.ncbi.nlm.nih.gov/articles/PMC8872717/)
 8. Lambert H, Panwar A, Taneja N, Wellington E. Waste-ing antibiotics: antimicrobial resistance, environmental pollution and unsettled science in the governance of pharmaceutical manufacturing. *Social Science & Medicine*. 2026;400:119292. [doi:10.1016/j.socscimed.2026.119292](https://doi.org/10.1016/j.socscimed.2026.119292)
 9. Siddique KR, Bose D, Bhattacharya R, Rodriguez RV, Maity S. Pharmaceutical pollution in India: industrial clustering, environmental hotspots, antimicrobial resistance, and regulatory gaps. *Current Environmental Health Reports*. 2026;13(1):46. [doi:10.1007/s40572-026-00565-3](https://doi.org/10.1007/s40572-026-00565-3)
+10. Kneis D, et al. Ecology-based approach to predict no-effect antibiotic concentrations for minimizing environmental selection of resistance. *The ISME Journal*. 2025. [doi:10.1093/ismejo/wraf172](https://doi.org/10.1093/ismejo/wraf172), [PMC12395333](https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/). CC BY 4.0.
 
 ## 11. Indian pollution board orders
 
@@ -767,23 +843,23 @@ Each unit was charged ₹18.25 lakh (₹1,825,000) on 5 January 2021, for 365 da
 
 | Unit (FEI) | Wastewater goes to | Payment | Indexed products linked |
 |---|---|---|---:|
-| Aurobindo Pharma, Unit VII (3007373532) | PETL, Patancheru | **Filing contradicts itself** | 155 (134 antibiotics) |
-| APL Healthcare (3011255967) | PETL, Patancheru | Reported paid | 79 (75 antibiotics) |
-| Eugia SEZ, formerly Aurobindo Unit XVI (3011905047) | PETL, Patancheru | Reported paid | 24 (24 antibiotics) |
+| Aurobindo Pharma, Unit VII (3007373532) | PETL, Patancheru | **Filing contradicts itself** | 160 (139 antibiotics) |
+| APL Healthcare (3011255967) | PETL, Patancheru | Reported paid | 83 (79 antibiotics) |
+| Eugia SEZ, formerly Aurobindo Unit XVI (3011905047) | PETL, Patancheru | Reported paid | 25 (25 antibiotics) |
 | Shilpa Medicare (3009876430) | PETL, Patancheru | Reported paid | 0 |
 | Amneal Oncology (3005903939) | **MANA CETP, Mallapur** | Reported paid | 0 |
 
 - **Unit VII.** The filing says every unit paid (p. 8 and 12). Unit VII's own table says the compensation was not deposited while the company went to the High Court (p. 75). We report both.
 - **Amneal.** It sends wastewater to MANA CETP, not PETL (p. 51, 54 and 56). One older condition still names PETL (p. 54).
 - **Routing is not a finding.** PETL is Patancheru Enviro Tech Ltd., a common effluent treatment plant (CETP). Knowing where wastewater is trucked says nothing about what it contains.
-- **Routing is still shown.** The 2007 study sampled PETL's effluent. Version 6 put no flag on these products, because the factories are registered elsewhere. In version 7 **all 166 of the 166 antibiotics** tied to a PETL-routed unit by ID carry `has_regulatory_order` and `hotspot_linked`. Aurobindo's public reporting no longer hides either.
+- **Routing is still shown.** The 2007 study sampled PETL's effluent. Version 6 put no flag on these products, because the factories are registered elsewhere. Now **all 172 of the 172 antibiotics** tied to a PETL-routed unit by ID carry `has_regulatory_order` and `hotspot_linked`. Aurobindo's public reporting no longer hides either.
 - **Two fields, two meanings.** The factory's `hotspot_id` still means a registered address in a study region, and stays empty for these units. The product's `hotspot_linked` also covers routing. The audit's "Hotspot-linked" count uses the first, and the app shows the routing as its own fact.
 - **Closure orders.** Shilpa and Amneal had closure orders of 27 July 2019, revoked on 29 November 2021.
 - **Appeals.** Appeals 6 to 9 of 2021, by "Aurobindo Pharma Limited & others", were dismissed on 4 February 2022. The filing does not name the other appellants, so we say so for the other four units.
-- **Status.** The later case, O.A. 24/2023, was still pending in November 2025. We did not check it after that.
+- **Status.** The later case, O.A. 24/2023, was listed for final hearing on 19 August 2026. We found no later final order, stay or dismissal through 24 December 2026. The tribunal did not publish a list for every date, so an order could exist that we did not find.
 - **Not matched.** Two Hetero sites at the same address were left out, because the filing and FDA use different unit numbers.
 
-**What an order changes.** It sets no tier and no EPA flag. It marks the product with `has_regulatory_order`, and it stops a site from qualifying a product as a more-documented option. In version 5, 445 products (144 antibiotics) were offered an option linked to one of these sites. In versions 6 and 7, none is.
+**What an order changes.** It sets no tier and no EPA flag. It marks the product with `has_regulatory_order`, and it stops a site from qualifying a product as a more-documented option. In version 5, 445 products (144 antibiotics) were offered an option linked to one of these sites. Since version 6, none is.
 
 ## 12. Medicaid volume
 
@@ -798,7 +874,7 @@ Volume shows which gaps matter most. It comes from CMS [State Drug Utilization D
 | Undisclosed, with the labeler's reporting counted | **54.0%** |
 | Prescriptions for a product with a documented API site | 2.1% |
 
-**Two shares, because they answer different questions.** Both include products with no linked site, which are 13.7% of prescriptions.
+**Two shares, because they answer different questions.** Both include products with no linked site, which are 7.6% of prescriptions.
 
 - **Factory only** (`undisclosed_rx_share_factory_only_pct`): no linked site has a matching certificate or belongs to a company that publishes compliance results. This follows the evidence about who made the drug.
 - **With labeler** (`undisclosed_rx_share_with_labeler_pct`): the company on the label does not publish results either. A labeler's reporting does not show who made the product, so this share gives the benefit of the doubt.
@@ -817,6 +893,11 @@ Version 6 gave 66.7%. The factory-only figure rose with the stricter bar for com
 
 **No public Canadian record we found names the factory for a DIN.** The `/canada` page reports that gap and helps a hospital ask about it. It links no DIN to a factory, certificate or pollution source.
 
+Two kinds of context stand in panels of their own, apart from the DIN record:
+
+- **Corporate-level reporting.** For 247 DINs, the DIN owner's name matches one of 13 owners tied to a company in our list. The page shows that company's reporting channel and says it **does not identify this DIN's factory**.
+- **Research values.** [Five DINs](#research-values-for-four-ingredients) have a published target where WHO and AMRIA list none.
+
 ### Which products are included
 
 - **Source:** Health Canada's Drug Product Database extract, [`allfiles.zip`](https://www.canada.ca/content/dam/hc-sc/documents/services/drug-product-database/allfiles.zip), dated 1 December 2026. *Contains information licensed under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).*
@@ -824,11 +905,26 @@ Version 6 gave 66.7%. The factory-only figure rose with the stricter bar for com
 - **Discharge targets:** ingredient names are matched whole, after removing salt names and applying reviewed spellings. Of 455 J01 products, 445 (97.8%) match. No target is guessed for the other 10.
 - **DIN owner:** the company named in the DPD. It is often an importer or brand owner, so we never call it the manufacturer.
 
+### Research values for four ingredients
+
+WHO and AMRIA list no target for dalbavancin, delafloxacin, rifabutin or pyrazinamide. For these we show a resistance value from [Kneis et al. (2025)](https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/), in `literature_pnec`. It covers five DINs.
+
+> Derived via Kneis et al. (2025) conversion factor 0.004 (equal to dividing by 250); does not use an assessment factor and is not directly comparable to WHO 2024 or AMRIA targets.
+
+| Ingredient | Resistance value | Certainty |
+|---|---:|---|
+| Dalbavancin | 4.4 ng/L | 23 species |
+| Delafloxacin (2 DINs) | 0.94 ng/L | 29 species. The lowest value was extrapolated |
+| Rifabutin | 17 ng/L | **High uncertainty.** 2 organisms, counted as 1 valid species |
+| Pyrazinamide | 1,100 ng/L | **High uncertainty.** 1 organism, *M. tuberculosis* |
+
+These values never enter the PNEC table, the scale beside it, a letter or the US pages.
+
 ### Critical and Vulnerable Drug List
 
 Health Canada's [list](https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/drug-shortages/critical-vulnerable-list.html), modified 13 April 2026, names ingredients and routes, not DINs. We flag a DIN only when its exact set of active ingredients and its route group (oral or parenteral) match an entry. A combination matches only an entry for that combination. This flags 225 DINs. It is our match, not Health Canada's, and a listing does not mean a current shortage.
 
-**Not being on the list does not mean safe to disrupt.** For **126** DINs, only one DIN owner markets that set of ingredients at that strength, form and route in our index (`sole_din_owner_in_group`). Of those, 93 are not on Health Canada's list. PDP-Pyrazinamide (`00618810`) is on it. Mycobutin (`02063786`, rifabutin) is not. The count covers DIN owners, not the makers behind them.
+**Not being on the list does not mean safe to disrupt.** For **126** DINs, only one DIN owner markets that set of ingredients at that strength, form and route in our index (`sole_din_owner_in_group`). Of those, 93 are not on Health Canada's list. PDP-Pyrazinamide (`00618810`) is on it. Mycobutin (`02063786`, rifabutin) is not. The count covers DIN owners, not the makers behind them. It uses Health Canada's own names, so it can overstate independence: Taro and Sun Pharma Canada are now one company, and Auro and Eugia share a parent.
 
 ### Where the factory names are kept
 
@@ -880,10 +976,12 @@ The records we hold point, if anywhere, the other way. Among the 253 sites tied 
 | Site's company | Sites | With an EPA flag or an Indian order | Share |
 |---|---:|---:|---:|
 | Publishes compliance results | 16 | 4 | 25% |
-| Reviewed, but publishes none | 29 | 3 | 10% |
-| Not among the 14 we review | 208 | 2 | 1% |
+| Reviewed against the Benchmark, but publishes none | 36 | 7 | 19% |
+| Judged on its own reports. None publishes results | 57 | 3 | 5% |
+| Belongs to a parent that publishes, coverage unconfirmed | 2 | 0 | 0% |
+| Not among the 44 we review | 142 | 5 | 4% |
 
-**This is a description, not a test.** The counts are tiny. The likely reason is that larger, better documented firms attract more regulatory scrutiny, and that we look hardest where records exist. EPA records cover only US sites, and the Indian orders come from one filing. None of these records measures an antibiotic. The table shows why a cross-sectional comparison of public records cannot settle H1 in either direction.
+**This is a description, not a test.** The counts are tiny. The likely reason is that larger, better documented firms attract more regulatory scrutiny, and that we look hardest where records exist. The shares also move with our matching: version 8 found 42 more EPA records, and the flagged count rose with them. EPA records cover only US sites, and the Indian orders come from one filing. None of these records measures an antibiotic. The table shows why a cross-sectional comparison of public records cannot settle H1 in either direction.
 
 ### The proposed study
 

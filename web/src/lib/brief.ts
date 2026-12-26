@@ -2,14 +2,14 @@ import { optionsOverlap, OVERLAP_NOTICE } from "./alternatives";
 import { isFdaOnly, type Mode } from "./buildMode";
 import { certifiedElsewhere, mixedUnits } from "./formulary";
 import { companyCertificates } from "./leaderboard";
-import { dmrCounts, dmrView, epaSummary } from "./epa";
+import { caveatText, dmrCounts, dmrView, epaSummary } from "./epa";
 import { expiryAsOf, expiryWarnings, isFlagged } from "./evidence";
 import { date, number, percent, place, plural, siteName } from "./format";
 import { needsEscalation, type AuditRow, type AuditSummary } from "./formulary";
 import { orderedSites } from "./orders";
 import { capital, RENEWAL_QUESTION, undisclosedSuppliers, type Supplier } from "./letter";
 import { AMRIA_PNEC_URL, ecoStricter, ingredientPnecs, ngl, WHO_GUIDANCE_URL } from "./pnec";
-import { hasEpaFlag, holdsBsiCertificate, isDocumented, outsideBsiScope, productTierLabel } from "./tiers";
+import { hasEpaFlag, holdsBsiCertificate, isDocumented, isLabelTextLink, outsideBsiScope, productTierLabel } from "./tiers";
 import type { SupplyStatus } from "./alternatives";
 import type { Company, Drug, FactoryLink, FactoryMap, IngredientPnec, Pnec } from "./types";
 
@@ -129,7 +129,7 @@ function summarySection({ rows, summary: s, preparedOn, dataGeneratedAt, buildMo
         .slice(0, MAX_SITES)
         .map((f) => {
           const echo = factories?.[f.fei]?.epa_echo;
-          return `- ${md(siteName(f))}, ${md(place(f))}: ${echo ? md([epaSummary(echo), dmrCounts(echo)].filter(Boolean).join(". Discharge reports: ")) : "program details not available"}`;
+          return `- ${md(siteName(f))}, ${md(place(f))}: ${echo ? md([[epaSummary(echo), dmrCounts(echo)].filter(Boolean).join(". Discharge reports: "), caveatText(echo)].filter(Boolean).join(". Note: ")) : "program details not available"}`;
         })
         .join("\n")}${sites.length > MAX_SITES ? `\n- And ${number(sites.length - MAX_SITES)} more` : ""}`,
     monitoringNotes.size > 0 && md([...monitoringNotes].join(" ")),
@@ -190,7 +190,7 @@ function supplySection(rows: AuditRow[], factories: FactoryMap | null, buildMode
 const certificateBasis = (s: Supplier): string | null =>
   s.items.some((i) => holdsBsiCertificate(i.factory))
     ? "At a linked site, for other products or stages"
-    : (companyCertificates(s.company)?.count ?? (companyCertificates(s.company) ? 1 : 0)) !== 0 || s.heldAtOtherSites!.length > 0
+    : (companyCertificates(s.company ?? s.parent)?.count ?? (companyCertificates(s.company ?? s.parent) ? 1 : 0)) !== 0 || s.heldAtOtherSites!.length > 0
       ? "Held by the company, not matched to a linked site"
       : null;
 
@@ -203,11 +203,13 @@ function makerSection(rows: AuditRow[], factories: FactoryMap | null, buildMode:
       name: s.name,
       certificates: fdaOnly ? null : certificateBasis(s),
       confidential: s.company?.reporting_channel === "benchmark_only",
-      general: s.company?.reporting_channel === "public" || s.company?.reporting_channel === "partial_public",
+      // A parent's reporting counts here only as general information. The heading says that nothing in it is credited to these sites.
+      general: ["public", "partial_public", "general_esg_only"].includes((s.company ?? s.parent)?.reporting_channel ?? ""),
       lines: [...new Set(s.items.map((i) => i.drug.ndc))].reduce((n, ndc) => n + linesPerNdc.get(ndc)!, 0),
       sites: [...new Set(s.items.flatMap((i) => (i.site ? [place(i.site)] : [])))],
     }))
     .sort((a, b) => b.lines - a.lines || a.name.localeCompare(b.name));
+  const byText = rows.filter((r) => r.drug?.factories.some(isLabelTextLink)).length;
   type Maker = (typeof makers)[number];
   const none = makers.filter((m) => fdaOnly || !(m.certificates || m.confidential || m.general));
   const holders = makers.filter((m) => m.certificates);
@@ -233,6 +235,7 @@ function makerSection(rows: AuditRow[], factories: FactoryMap | null, buildMode:
     general.length > 0 && list(general),
     confidential.length > 0 && "**Reported to the AMR Benchmark in confidence, with no public disclosure found**",
     confidential.length > 0 && list(confidential),
+    byText > 0 && `${plural(byText, "line")} ${byText === 1 ? "is" : "are"} tied to a factory only by a maker and place printed on a label. No facility ID confirms that, so no maker is listed for ${byText === 1 ? "it" : "them"}. Ask the labeler to confirm the site.`,
     makers.length > 0 && "A line with several linked sites can count for more than one manufacturer.",
   );
 }

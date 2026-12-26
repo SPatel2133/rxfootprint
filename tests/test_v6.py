@@ -109,7 +109,7 @@ class MedicaidTests(unittest.TestCase):
         self.assertAlmostEqual(summary["undisclosed_rx_share_pct"], share, delta=0.05)
         self.assertEqual(summary["undisclosed_rx_share_factory_only_pct"], summary["undisclosed_rx_share_pct"])
         # Counting the labeler's own reporting can only lower the share.
-        unreported = [d for d in silent if ref.company(d["labeler"]) not in ref.QUANTIFIED]
+        unreported = [d for d in silent if not ref.labeler_reports(d["labeler"])]
         share = 100 * sum(d["medicaid_rx_2025"] for d in unreported) / summary["total_antibiotic_rx"]
         self.assertAlmostEqual(summary["undisclosed_rx_share_with_labeler_pct"], share, delta=0.05)
         self.assertLess(summary["undisclosed_rx_share_with_labeler_pct"], summary["undisclosed_rx_share_factory_only_pct"])
@@ -286,7 +286,10 @@ class ListedProductTests(unittest.TestCase):
         self.assertEqual(len(unlinked), self.meta["quality_metrics"]["unlinked_fda_antibiotics"])
         self.assertEqual(len(unlinked), self.meta["counts"]["unlinked_antibiotics"])
         self.assertGreater(len(unlinked), 300)
-        for ndc in ("0093-3147", "50111-334"):
+        d = self.drugs["50111-334"]  # Its label prints one maker and place, which is a lead and not a link by ID.
+        self.assertEqual([(f["linkage_method"], f["tier"]) for f in d["factories"]], [("SPL_PROSE_UNIQUE_FEI", "undisclosed")])
+        self.assertEqual(d["best_tier"], "undisclosed")
+        for ndc in ("0093-3147",):
             d = self.drugs[ndc]
             self.assertEqual((d["site_link_status"], d["best_tier"], d["factories"]), ("unlinked_fda_listed", "undisclosed", []))
             self.assertGreater(d["medicaid_rx_2025"], 0)
@@ -565,7 +568,7 @@ class HardeningTests(unittest.TestCase):
             makers = {x["fei"] for x in detail["source_declarations"] if x["fei"] and set(x["operation_codes"]) & spl.MAKING}
             linked = {f["fei"] for f in d["factories"]}
             self.assertLessEqual(makers & self.sites.keys(), linked, d["ndc"])
-            added += sum(f["linkage_method"] == "DAILYMED_SPL_SOURCE" for f in d["factories"])
+            added += sum(f["linkage_method"].startswith("DAILYMED_SPL_SOURCE") for f in d["factories"])
             if makers:
                 self.assertEqual(d["site_link_status"], "linked", d["ndc"])
         self.assertGreater(added, 200)
@@ -573,7 +576,7 @@ class HardeningTests(unittest.TestCase):
     def test_orders_are_never_hidden_behind_company_reporting(self):
         routed = 0
         for d in self.rows:
-            verified = [self.sites[f["fei"]] for f in d["factories"] if not f.get("unconfirmed_address_match")]
+            verified = [self.sites[f["fei"]] for f in d["factories"] if not etl.unconfirmed(f)]
             self.assertEqual(d.get("has_regulatory_order", False), any(f.get("regulatory_orders") for f in verified))
             regions = {f["hotspot_id"] for f in verified} | {
                 (f.get("wastewater_destination") or {}).get("region_id") for f in verified

@@ -12,7 +12,8 @@ import { number, place, plural, siteName } from "@/lib/format";
 import { indexesFor } from "@/lib/indexes";
 import { ndcKeys } from "@/lib/ndc";
 import { FILTERS, filtersFor, matchesFilter, searchDrugs, suggestQueries, type Filter } from "@/lib/search";
-import { outsideBsiScope } from "@/lib/tiers";
+import { unlinkedText } from "@/lib/findings";
+import { isLabelTextLink, LABEL_TEXT_TAG, outsideBsiScope } from "@/lib/tiers";
 import type { Drug, FactoryMap, Tier } from "@/lib/types";
 import { DrugDrawer } from "./DrugDrawer";
 import { MixedTag } from "./Evidence";
@@ -72,9 +73,13 @@ export function ResultRow({ drug: d, factories, onOpen }: { drug: Drug; factorie
                 {place(site)}
                 {more > 0 && `, and ${plural(more, "other site")}`}
               </span>
+              {isLabelTextLink(site) && <span className="block text-[13px] font-medium text-amber-900">{LABEL_TEXT_TAG}</span>}
             </>
           ) : (
-            <span className="text-ink-2">{d.site_link_status === "unlinked_fda_listed" ? "FDA-listed, no factory on record" : "No factory link found"}</span>
+            <span className="text-ink-2">
+              {d.site_link_status === "unlinked_fda_listed" ? "FDA-listed, no factory on record" : "No factory link found"}
+              {d.anda_leads && <span className="block text-[13px]">Same-application lead only</span>}
+            </span>
           )}
         </span>
         <span className="md:w-[218px]">
@@ -158,7 +163,8 @@ export function DrugLookup() {
   const din = state.status === "ready" && hits.length === 0 ? canadianDinIn(deferredQuery) : null;
 
   const suggestions = useMemo(() => (results.length === 0 ? suggestQueries(indexesFor(drugs).search, deferredQuery) : []), [results, drugs, deferredQuery]);
-  const unlinked = useMemo(() => results.filter((d) => d.factories.length === 0).length, [results]);
+  const unlinked = useMemo(() => results.filter((d) => d.factories.length === 0), [results]);
+  const byText = useMemo(() => results.filter((d) => d.factories.some(isLabelTextLink)).length, [results]);
 
   const summary = useMemo(() => {
     const counts: Partial<Record<Tier, number>> = {};
@@ -392,7 +398,8 @@ export function DrugLookup() {
               {/* One line on a phone, where the first result has to share the screen with the search box. */}
               <p className="mb-2 text-[13px] text-ink-2 sm:text-[15px]">
                 <strong className="font-semibold text-ink">{plural(results.length, "product")}</strong> · {plural(summary.labelers, "labeler")}
-                {unlinked > 0 && ` · ${number(unlinked)} with no factory on record`}
+                {/* The split takes a second line on a phone, so it waits until no search is under way. */}
+                {unlinked.length > 0 && ` · ${unlinkedText(unlinked.length, searching ? 0 : unlinked.filter((d) => d.anda_leads).length)}`}
               </p>
               {factoryData.state.status === "error" && (
                 <div className="mb-4">
@@ -428,7 +435,8 @@ export function DrugLookup() {
                 <TierBar counts={summary.counts} label="Products by accountability tier" />
                 <p className="mt-3 text-[13px] text-ink-2">
                   These products link to {plural(summary.sites, "factory", "factories")} in {plural(summary.countries, "country", "countries")}.
-                  {unlinked > 0 && " Where FDA lists a product with no factory on record, any maker named on its label is shown as unverified."}
+                  {byText > 0 && ` For ${plural(byText, "product")}, the only link is a maker and place printed on a label. No facility ID confirms it, and none of that site’s records reach the product.`}
+                  {unlinked.length > 0 && " Where FDA lists a product with no factory on record, any maker named on its label is shown as unverified."}
                   {!searching && filter === "all" && !fdaOnly && total !== undefined && total > drugs.length && ` This search covers antibiotics and common generics out of ${number(total)} traced products.`}
                 </p>
                 <p className="mt-2 text-[13px] text-ink-2">

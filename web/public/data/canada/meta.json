@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-26T05:52:13+00:00",
-  "version": "7.0.0",
+  "generated_at": "2026-12-26T17:19:01+00:00",
+  "version": "8.0.0",
   "dpd_extract_date": "2026-12-01",
   "dpd_source_url": "https://www.canada.ca/content/dam/hc-sc/documents/services/drug-product-database/allfiles.zip",
   "dpd_license": "Open Government Licence - Canada",
@@ -50,7 +50,18 @@
     "unique_din_owners": 69,
     "critical_vulnerable_dins": 225,
     "sole_din_owner_dins": 126,
+    "corporate_context_dins": 247,
+    "corporate_context_owners": 13,
+    "literature_pnec_dins": 5,
     "leading_zero_dins": 569
+  },
+  "corporate_context_note": "13 DIN owners are matched by exact name to a company in companies.json. Company-level reporting only — does not identify this DIN's factory. Owner counts use Health Canada's own names. Taro and Sun Pharma Canada are now one company, and Auro and Eugia share a parent, so the counts can overstate independent suppliers.",
+  "literature_pnec_source": {
+    "name": "Kneis et al. (2025), ISME Journal",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/",
+    "doi": "10.1093/ismejo/wraf172",
+    "license": "CC BY 4.0",
+    "method_note": "Derived via Kneis et al. (2025) conversion factor 0.004 (equal to dividing by 250); does not use an assessment factor and is not directly comparable to WHO 2024 or AMRIA targets."
   },
   "transparency_status": {
     "del_database_status": "Temporarily offline as of 18 December 2026 (Health Canada notice); initial inspection deficiencies discontinued 21 October 2026",

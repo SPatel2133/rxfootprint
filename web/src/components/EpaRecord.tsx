@@ -1,4 +1,4 @@
-import { dmrView, epaActions, epaPrograms, epaQuarters, exceedanceValues, naicsSectors } from "@/lib/epa";
+import { caveatText, dmrView, epaActions, epaPrograms, epaQuarters, exceedanceValues, naicsSectors } from "@/lib/epa";
 import { date, number, plural, titleCase } from "@/lib/format";
 import type { DmrExceedance, EpaEcho } from "@/lib/types";
 import { Fact, Source } from "./ui";
@@ -89,9 +89,11 @@ export function DmrBreakdown({ echo }: { echo: EpaEcho }) {
 }
 
 /** What EPA holds on one US site, split by program. Fields the data lacks are left out, not shown as zero. */
-export function EpaRecord({ echo, flagged, checked, title = "US EPA record" }: {
+export function EpaRecord({ echo, flagged, siteFlagged = flagged, checked, title = "US EPA record" }: {
   echo: EpaEcho;
   flagged: boolean;
+  /** The site meets our threshold. It can, while the product carries no flag because its tie to the site is unconfirmed. */
+  siteFlagged?: boolean;
   /** ISO date the record was retrieved. */
   checked?: string;
   title?: string;
@@ -100,6 +102,7 @@ export function EpaRecord({ echo, flagged, checked, title = "US EPA record" }: {
   const quarters = epaQuarters(echo);
   const actions = epaActions(echo);
   const sectors = naicsSectors(echo);
+  const caveat = caveatText(echo);
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
@@ -114,10 +117,20 @@ export function EpaRecord({ echo, flagged, checked, title = "US EPA record" }: {
         <Fact term="EPA findings">
           {programs.length > 0 && <span className="font-medium">{programs.join(", ")}</span>}
           {programs.length === 0 && (flagged ? "Flagged, but the data does not name the program. See the full report" : "None")}
-          {!flagged && programs.length > 0 && <span className="block text-[13px] text-ink-2">Below our threshold for a compliance flag.</span>}
+          {!flagged && programs.length > 0 && (
+            <span className="block text-[13px] text-ink-2">
+              {siteFlagged ? "The site meets our threshold for a compliance flag. This product does not carry it, because its link to the site is unconfirmed." : "Below our threshold for a compliance flag."}
+            </span>
+          )}
         </Fact>
         {quarters && <Fact term="Noncompliance">{quarters}</Fact>}
         {actions && <Fact term="Formal actions">{actions}</Fact>}
+        {/* Beside the counts, because it can change what they mean: one case filed twice, or a neighbour on the same campus. */}
+        {caveat && (
+          <Fact term="Read with care">
+            <span className="font-medium">{caveat}</span>
+          </Fact>
+        )}
         {sectors.length > 0 && (
           <Fact term="NAICS sector">
             {sectors.join(", ")}
