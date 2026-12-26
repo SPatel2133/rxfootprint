@@ -57,6 +57,9 @@ export interface Meta {
   quality_metrics?: QualityMetrics | null;
   /** Reuse terms by source group. */
   data_licensing?: Record<string, string> | null;
+  /** Shown beside every list of options. */
+  supply_note?: string | null;
+  clinical_notice?: string | null;
   sources: Source[];
 }
 
@@ -129,6 +132,10 @@ export interface FactoryLink {
   /** Older builds only. Current ones keep this once per site, in Factory.registered_operations. See operationsOf. */
   site_registered_operations?: string[];
   bsi_scope_detail?: string | null;
+  /** The record behind this link was matched by an address nobody has confirmed. It never supports an option. */
+  unconfirmed_address_match?: boolean | null;
+  /** The label's own text names another country or state than this site's. Only set beside the field above. */
+  address_match_contradicted?: boolean | null;
 }
 
 export interface Drug {
@@ -167,6 +174,18 @@ export interface Drug {
   brand_name?: string | null;
   /** The pipeline's own list of options. Newer builds only. */
   more_documented_alternatives?: string[];
+  has_more_documented_option?: boolean;
+  /** The name that field had before v7. Read it through hasMoreDocumentedOption. */
+  has_cleaner_alternative?: boolean;
+  /** Labelers in the index that sell under this product's FDA application. */
+  shared_anda_labeler_count?: number | null;
+  /** The FDA application under one name, where a build gives it. Otherwise it is in `anda` or `nda`. Read it through applicationOf. */
+  application_number?: string | null;
+  nda?: string | null;
+  /** A site tied to the product by ID is named in an Indian regulator's order. The orders are in Factory.regulatory_orders. */
+  has_regulatory_order?: boolean;
+  /** A site tied to the product is located in or routes wastewater to a studied hotspot region (e.g., PETL Patancheru). */
+  hotspot_linked?: boolean;
   options_overlap?: { option_count: number; distinct_andas: number; distinct_factories: number; single_factory_concentration: boolean } | null;
 }
 
@@ -322,6 +341,8 @@ export interface BsiAmr extends CertificateDates {
   standard_edition?: string | null;
   dosage_form_scope?: string | string[] | null;
   certificates?: BsiCertificate[];
+  /** BSI's entry could not be tied to this address with certainty. */
+  unconfirmed_address_match?: boolean | null;
 }
 
 /** An order from an Indian tribunal or pollution board, matched to a site by name and address. */
@@ -362,6 +383,11 @@ export interface Factory {
   api_mfr_count: number;
   tier: Tier;
   bsi_amr: BsiAmr | null;
+  bsi_certificates?: BsiCertificate[] | null;
+  unconfirmed_address_match?: boolean | null;
+  /** Whether FDA's current registration file lists the site. Older builds only show it through registered_operations. */
+  registration_active?: boolean | null;
+  registration_expiration_date?: string | null;
   registered_operations?: string[];
   epa_echo: EpaEcho | null;
   hotspot_id: string | null;
@@ -388,13 +414,18 @@ export interface Company {
   bsi_certified_factories: number;
   hotspot_factories: number;
   epa_flagged_factories: number;
+  /** Linked sites that FDA's registration file lists today, and those known only from history. Newer builds only. */
+  registered_factories?: number;
+  unregistered_factories?: number;
   who_pqp_products: number;
   amria_member: boolean;
   amr_benchmark_disclosure: AmrDisclosure | null;
   amr_benchmark_summary: string | null;
   amr_benchmark_url: string | null;
-  /** Share of antibiotic product-to-site links with no BSI certificate covering the drug. Null when there are no links. */
-  disclosure_gap_pct: number | null;
+  /** Share of antibiotic product-to-site links with no BSI certificate covering the drug. Null when there are no links. Missing since v7. */
+  disclosure_gap_pct?: number | null;
+  /** Publishes results against antibiotic limits, and not only methods or intentions. */
+  public_quantitative_reporting?: boolean;
   sample_antibiotics: string[];
   reporting_channel?: ReportingChannel;
   public_disclosure_note?: string;

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import type { DataState } from "../data";
+import { withOwnerCounts } from "./owners";
 import { validateCanada, type CanadaDatasetName, type CanadaDatasets } from "./datasets";
 
 /** The Canadian files have a store of their own, so no US page ever loads them and no fixture ever stands in for them. */
@@ -27,7 +28,8 @@ async function load<K extends CanadaDatasetName>(name: K): Promise<CanadaDataset
   } catch {
     throw new Error(`${url} is not valid JSON`);
   }
-  return validateCanada(name, payload);
+  const data = validateCanada(name, payload);
+  return name === "drugs" ? (withOwnerCounts(data as CanadaDatasets["drugs"]) as CanadaDatasets[K]) : data;
 }
 
 function start(name: CanadaDatasetName) {

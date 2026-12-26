@@ -1,3 +1,4 @@
+import { CONTRACT_COLUMNS, type ContractColumn } from "./contract";
 import { parseCsvRows, type CsvRow } from "./csv";
 import { readDoses } from "./doses";
 import type { NameIndex } from "./drugNames";
@@ -10,8 +11,8 @@ import type { Drug } from "./types";
  * contains, checked against the index, counts for more than what it is called.
  */
 
-/** Zero-based columns. Null means the list has none. */
-export interface ColumnMap {
+/** Zero-based columns. Null means the list has none. The contract columns are left out entirely where the list has none. */
+export interface ColumnMap extends Partial<Record<ContractColumn, number | null>> {
   ndc: number | null;
   name: number | null;
   units: number | null;
@@ -36,6 +37,8 @@ export interface LineParts {
   ndc: string | null;
   name: string | null;
   units: string | undefined;
+  /** Contract cells that hold something, as written. */
+  contract?: Partial<Record<ContractColumn, string>>;
 }
 
 export interface ColumnIndex {
@@ -43,7 +46,7 @@ export interface ColumnIndex {
   names: NameIndex;
 }
 
-type Kind = "ndc" | "name" | "units" | "strength" | "form" | "id";
+type Kind = "ndc" | "name" | "units" | "strength" | "form" | "id" | ContractColumn;
 
 /** In order of preference where a file has several. */
 const HEADERS: Record<"ndc" | "name" | "units", string[]> = {
@@ -54,9 +57,21 @@ const HEADERS: Record<"ndc" | "name" | "units", string[]> = {
 
 const headerKey = (cell: string) => cell.toLowerCase().replace(/[^a-z0-9]/g, "");
 
+/** Contract headings are read first, because "Contract #" and "Unit Price" would pass for an item number or a quantity. */
+function contractKind(key: string): ContractColumn | null {
+  if (/^(?:gpo|vendor|supplier|group|award)?(?:contract|agreement)(?:no|num|number|id|ref|reference|code)?$/.test(key)) return "contract_number";
+  if (/^(?:gpo)?(?:contract|award|agreement|price|pricing)?tier(?:level)?$|^award(?:status|level)$/.test(key)) return "award_tier";
+  if (/^(?:gpo)?(?:contract|award|agreement|price|pricing)(?:expiry|expires|expiration|expirationdate|expirydate|expdate|exp|end|enddate|enddt|termdate|through|thru)$/.test(key)) return "contract_expiry";
+  if (/^(?:unit|contract|gpo|acquisition|purchase|net|invoice)(?:price|cost)(?:usd)?$|^(?:price|cost)(?:per|each)(?:unit)?$|^wac$/.test(key)) return "unit_price";
+  if (/^(?:purchase|order|sell|selling|contract)?(?:uom|unitofmeasure|unitmeasure|unitofpurchase)$/.test(key)) return "unit_of_measure";
+  return null;
+}
+
 function kindOf(cell: string): Kind | null {
   const key = headerKey(cell);
   if (!key || key.length > 40) return null;
+  const contract = contractKind(key);
+  if (contract) return contract;
   if (/ndc|nationaldrugcode/.test(key)) return /name|desc/.test(key) ? "name" : "ndc";
   // "Item #" loses its number sign above and would pass for an item name.
   if (/#|\b(?:no|num|number|id|code|sku)\.?$/i.test(cell.trim()) || /^(?:sku|cin|upc|gtin|barcode)$/.test(key)) return "id";
@@ -206,8 +221,16 @@ export function readColumns(text: string, index: ColumnIndex | null = null, chos
   const kinds = Array.from({ length: width }, (_, j) => (header?.[j] ? kindOf(header[j]!) : null));
   const columns = profile(body, width, index);
   const ndc = chooseNdc(columns, kinds);
-  const map: ColumnMap = chosen ?? { ndc, name: chooseName(columns, kinds, ndc, header), units: chooseUnits(columns, kinds, ndc, header) };
-  const cell = (r: CsvRow, j: number | null) => (j === null ? undefined : r.cells[j]);
+  const contracts = Object.fromEntries(CONTRACT_COLUMNS.flatMap((k) => (kinds.includes(k) ? [[k, kinds.indexOf(k)]] : [])));
+  const map: ColumnMap = chosen ?? { ndc, name: chooseName(columns, kinds, ndc, header), units: chooseUnits(columns, kinds, ndc, header), ...contracts };
+  const cell = (r: CsvRow, j: number | null | undefined) => (j == null ? undefined : r.cells[j]);
+  const contractOf = (r: CsvRow): Pick<LineParts, "contract"> => {
+    const found = CONTRACT_COLUMNS.flatMap((k) => {
+      const value = cell(r, map[k])?.trim();
+      return value && !/^(?:n\/?a|none|null|[-.–—]+)$/i.test(value) ? [[k, value] as const] : [];
+    });
+    return found.length > 0 ? { contract: Object.fromEntries(found) } : {};
+  };
 
   const layout: FormularyLayout = {
     columns: map,
@@ -228,7 +251,7 @@ export function readColumns(text: string, index: ColumnIndex | null = null, chos
         // Strength and form are often columns of their own, and a name without them matches too much.
         const strengthGiven = base !== null && readDoses(base).doses.length > 0;
         const name = base && [base, ...extras.filter((e) => e.k === "form" || !strengthGiven).map((e) => orNull(cell(r, e.j)))].filter(Boolean).join(" ");
-        return code || name ? [{ line: r.line, ndc: code, name, units: cell(r, map.units) }] : [];
+        return code || name ? [{ line: r.line, ndc: code, name, units: cell(r, map.units), ...contractOf(r) }] : [];
       }),
     };
   }

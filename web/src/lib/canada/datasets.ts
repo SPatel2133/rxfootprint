@@ -52,6 +52,7 @@ const DRUG: Shape = {
   pnec_keys: (v) => Array.isArray(v) && v.every(isText),
   is_systemic_j01: isFlag, critical_vulnerable: isFlag,
   critical_vulnerable_note: (v) => v === undefined || v === null || isText(v),
+  group_din_owner_count: (v) => v === undefined || v === null || isCount(v), sole_din_owner_in_group: (v) => v === undefined || v === null || isFlag(v),
   site_link_status: (v) => v === "not_public_in_canada",
   dpd_url: (v) => typeof v === "string" && /^https:\/\/[\w.-]+\.canada\.ca\//.test(v),
 };

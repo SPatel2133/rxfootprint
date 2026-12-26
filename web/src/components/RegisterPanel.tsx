@@ -1,38 +1,28 @@
 "use client";
 
-import { Check, ChevronDown, Circle, CircleCheck, CircleDashed, Copy, Download, FileUp, Save } from "lucide-react";
+import { Check, ChevronDown, Circle, CircleCheck, CircleDashed, CircleX, Copy, Download, EyeOff, FileUp, Save, Trash2 } from "lucide-react";
 import { memo, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { download } from "@/lib/download";
 import { isoDay, number, plural } from "@/lib/format";
 import {
-  DOMAINS, followUpRequest, MAX_REGISTER_BYTES, mergeRegister, missingEvidence, parseRegister, recordFor, REGISTER_STATUS_LABEL, REGISTER_STATUSES,
-  RegisterError, registerCsv, registerJson, registerProgress, updateEntry,
-  type DomainInfo, type FollowUpOptions, type Register, type RegisterEntry, type RegisterStatus, type SupplierRecord,
+  DOMAINS, domainsFor, followUpRequest, isOverdue, MAX_REGISTER_BYTES, mergeRegister, missingEvidence, parseRegister, recordFor, REGISTER_STATUS_LABEL, REGISTER_STATUSES,
+  RegisterError, registerCsv, registerJson, registerProgress, REQUEST_STATUS_LABEL, REQUEST_STATUSES, updateEntry,
+  type DomainInfo, type FollowUpOptions, type Market, type RegisterEntry, type RegisterStatus, type RequestDetails, type RequestStatus, type SupplierRecord,
 } from "@/lib/register";
+import { emptyState, registerStores } from "@/lib/registerStore";
 import { useCopy } from "@/lib/useCopy";
-
-/** Kept in memory for the tab, so a new audit or a visit to another page does not clear it. Never stored or sent. */
-let current: { register: Register; unsaved: boolean } = { register: {}, unsaved: false };
-const listeners = new Set<() => void>();
-const setStore = (next: typeof current) => {
-  current = next;
-  listeners.forEach((l) => l());
-};
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => void listeners.delete(l);
-};
-const read = () => current;
 
 const STATUS_STYLE: Record<RegisterStatus, string> = {
   not_answered: "text-ink-2",
+  refused: "text-rose-800",
+  claimed_confidential: "text-amber-900",
   claimed_not_evidenced: "text-amber-900",
   evidenced: "font-medium text-ink",
 };
-const STATUS_ICON: Record<RegisterStatus, typeof Check> = { not_answered: Circle, claimed_not_evidenced: CircleDashed, evidenced: CircleCheck };
+const STATUS_ICON: Record<RegisterStatus, typeof Check> = { not_answered: Circle, refused: CircleX, claimed_confidential: EyeOff, claimed_not_evidenced: CircleDashed, evidenced: CircleCheck };
 
 /** For the table, where the column already says what was asked. */
-const SHORT_STATUS: Record<RegisterStatus, string> = { not_answered: "Open", claimed_not_evidenced: "Claimed", evidenced: "Evidenced" };
+const SHORT_STATUS: Record<RegisterStatus, string> = { not_answered: "Open", refused: "Refused", claimed_confidential: "Confidential", claimed_not_evidenced: "Claimed", evidenced: "Evidenced" };
 
 const progressText = ({ evidenced, total }: { evidenced: number; total: number }) => `${number(evidenced)} of ${number(total)} items evidenced`;
 
@@ -70,7 +60,7 @@ function DomainEditor({ domain: d, entry: e, onChange }: { domain: DomainInfo; e
             value={e.status}
             onChange={(x) => {
               const status = x.target.value as RegisterStatus;
-              if (status === "claimed_not_evidenced") setOpen(true);
+              if (status !== "not_answered" && status !== "evidenced") setOpen(true);
               onChange({ status });
             }}
           >
@@ -129,6 +119,50 @@ function DomainEditor({ domain: d, entry: e, onChange }: { domain: DomainInfo; e
   );
 }
 
+/** Where the request stands. Kept above the five items, because a refusal is about the whole letter. */
+function RequestEditor({ record: r, replyBy, onChange }: { record: SupplierRecord; replyBy: string; onChange: (patch: Partial<RequestDetails>) => void }) {
+  const field = "field mt-1 font-normal";
+  const dated = (key: "sentDate" | "dueDate" | "contractExpiry", label: string) => (
+    <label className="block text-sm font-medium">
+      {label}
+      <input type="date" className={field} value={r[key]} onChange={(e) => onChange({ [key]: e.target.value })} />
+    </label>
+  );
+  return (
+    <fieldset className="mt-4 rounded-md bg-canvas p-3" data-request={r.status}>
+      <legend className="sr-only">Request to {r.name}</legend>
+      <div className="grid gap-x-4 gap-y-3 sm:grid-cols-3">
+        <label className="block text-sm font-medium">
+          Request status
+          <select
+            className={field}
+            value={r.status}
+            onChange={(e) => {
+              const status = e.target.value as RequestStatus;
+              // A request that went out has a date. Today's is right far more often than none.
+              onChange({ status, ...(status !== "not_contacted" && !r.sentDate ? { sentDate: isoDay() } : {}), ...(status === "sent" && !r.dueDate ? { dueDate: replyBy } : {}) });
+            }}
+          >
+            {REQUEST_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {REQUEST_STATUS_LABEL[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {dated("sentDate", "Date sent")}
+        {dated("dueDate", "Reply due")}
+        <label className="block text-sm font-medium sm:col-span-2">
+          Contract reference
+          <input className={field} autoComplete="off" value={r.contractRef} onChange={(e) => onChange({ contractRef: e.target.value })} />
+        </label>
+        {dated("contractExpiry", "Contract expiry")}
+      </div>
+      {isOverdue(r) && <p className="mt-2 text-sm font-medium text-amber-900">The reply is overdue. If nothing came, record “{REQUEST_STATUS_LABEL.no_response}”.</p>}
+    </fieldset>
+  );
+}
+
 /** Every supplier at a glance. Tab reaches the selected one, and the arrow keys move between them. */
 const SupplierTable = memo(function SupplierTable({ records, selected, onPick }: { records: SupplierRecord[]; selected: string; onPick: (key: string) => void }) {
   const move = (e: React.KeyboardEvent<HTMLTableSectionElement>) => {
@@ -144,8 +178,11 @@ const SupplierTable = memo(function SupplierTable({ records, selected, onPick }:
       <table className="w-full table-fixed text-sm">
         <thead className="sticky top-0 z-1 bg-canvas text-left text-[13px] text-ink-2">
           <tr>
-            <th scope="col" className="w-[30%] px-4 py-2 font-normal">
+            <th scope="col" className="w-[26%] px-4 py-2 font-normal">
               Supplier ({number(records.length)})
+            </th>
+            <th scope="col" className="w-[15%] px-2 py-2 font-normal">
+              Request
             </th>
             {DOMAINS.map((d) => (
               <th key={d.key} scope="col" className="px-2 py-2 font-normal">
@@ -164,12 +201,15 @@ const SupplierTable = memo(function SupplierTable({ records, selected, onPick }:
                     type="button"
                     tabIndex={active ? 0 : -1}
                     aria-current={active || undefined}
-                    className={`link min-h-7 text-left break-words ${active ? "font-semibold" : ""}`}
+                    className={`link min-h-8 text-left break-words ${active ? "font-semibold" : ""}`}
                     onClick={() => onPick(r.key)}
                   >
                     {r.name}
                   </button>
                 </th>
+                <td className={`px-2 py-1.5 text-[13px] ${r.status === "refused" ? "text-rose-800" : r.status === "no_response" || isOverdue(r) ? "text-amber-900" : "text-ink-2"}`}>
+                  {isOverdue(r) ? "Overdue" : REQUEST_STATUS_LABEL[r.status]}
+                </td>
                 {DOMAINS.map((d) => {
                   const { status } = r.entries[d.key];
                   const Icon = STATUS_ICON[status];
@@ -191,14 +231,27 @@ const SupplierTable = memo(function SupplierTable({ records, selected, onPick }:
   );
 });
 
-export function RegisterPanel({ suppliers, selected, onSelect, followUp }: {
-  suppliers: { key: string; name: string }[];
+export interface RegisterSupplier {
+  key: string;
+  name: string;
+  /** From the hospital's own list. */
+  contractRef?: string;
+  contractExpiry?: string;
+}
+
+export function RegisterPanel({ suppliers, selected, onSelect, followUp, market = "us" }: {
+  suppliers: RegisterSupplier[];
   /** The supplier whose letter is on screen. */
   selected: string;
   onSelect: (key: string) => void;
   followUp: FollowUpOptions;
+  /** Each market has its own register and its own place in storage. */
+  market?: Market;
 }) {
-  const { register, unsaved } = useSyncExternalStore(subscribe, read, read);
+  const store = registerStores[market];
+  const { register, saved, unreadable } = useSyncExternalStore(store.subscribe, store.read, emptyState);
+  const domains = domainsFor(market);
+  const [clearing, setClearing] = useState(false);
   // A supplier loaded from a file may not be in this audit, so it cannot be the letter's supplier.
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
@@ -208,21 +261,21 @@ export function RegisterPanel({ suppliers, selected, onSelect, followUp }: {
   const records = useMemo(() => {
     const inAudit = new Set(suppliers.map((s) => s.key));
     return [
-      ...suppliers.map((s) => ({ ...recordFor(register, s.key, s.name), name: s.name })),
+      ...suppliers.map((s) => ({ ...recordFor(register, s.key, s.name, s), name: s.name })),
       ...Object.values(register).filter((r) => !inAudit.has(r.key)),
     ];
   }, [suppliers, register]);
   const record = records.find((r) => r.key === (loadedKey ?? selected)) ?? records[0]!;
   const elsewhere = !suppliers.some((s) => s.key === record.key);
-  const text = followUpRequest(record, { ...followUp, recipient: elsewhere ? undefined : followUp.recipient });
+  const text = followUpRequest(record, { ...followUp, market, recipient: elsewhere ? undefined : followUp.recipient });
   const { copied, copy } = useCopy(text ?? "");
 
   useEffect(() => {
-    if (!unsaved) return;
+    if (saved) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [unsaved]);
+  }, [saved]);
 
   const pick = useCallback(
     (key: string) => {
@@ -233,18 +286,15 @@ export function RegisterPanel({ suppliers, selected, onSelect, followUp }: {
     [suppliers, onSelect],
   );
 
-  const change = (d: DomainInfo, patch: Partial<RegisterEntry>) =>
-    setStore({
-      register: { ...register, [record.key]: { ...record, entries: { ...record.entries, [d.key]: updateEntry(d, record.entries[d.key], patch) } } },
-      unsaved: true,
-    });
+  const put = (next: SupplierRecord) => store.update({ ...register, [next.key]: next });
+  const change = (d: DomainInfo, patch: Partial<RegisterEntry>) => put({ ...record, entries: { ...record.entries, [d.key]: updateEntry(d, record.entries[d.key], patch) } });
 
   async function load(file: File | undefined) {
     if (!file) return;
     if (file.size > MAX_REGISTER_BYTES) return setMessage({ text: `${file.name} is larger than 5 MB, so it is not a register from this page.`, error: true });
     try {
       const loaded = parseRegister(await file.text());
-      setStore({ register: mergeRegister(read().register, loaded), unsaved: read().unsaved });
+      store.update(mergeRegister(store.read().register, loaded));
       setMessage({ text: `Loaded ${plural(loaded.length, "supplier")} from ${file.name}.`, error: false });
     } catch (e) {
       setMessage({ text: e instanceof RegisterError ? e.message : `Could not read ${file.name}. Try again.`, error: true });
@@ -253,16 +303,19 @@ export function RegisterPanel({ suppliers, selected, onSelect, followUp }: {
 
   // With hundreds of suppliers the table is the slow part, so typing does not wait for it.
   const tableRecords = useDeferredValue(records);
+  const file = market === "us" ? "supplier-register" : "din-owner-register";
+  const refusals = records.filter((r) => r.status === "refused" || r.status === "no_response").length;
   const overall = registerProgress(records);
   const own = registerProgress([record]);
 
   return (
-    <details id="audit-register" className="card group mt-5 scroll-mt-10 md:scroll-mt-4" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details id={market === "us" ? "audit-register" : "din-register"} className={`card group mt-5 ${market === "us" ? "scroll-mt-10 md:scroll-mt-4" : "scroll-mt-28"}`} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="flex items-center justify-between gap-4 p-4 hover:bg-canvas">
         <span className="min-w-0">
-          <span className="block font-semibold">Supplier Follow-Up Register</span>
+          <span className="block font-semibold">{market === "us" ? "Supplier Follow-Up Register" : "DIN Owner Follow-Up Register"}</span>
           <span className="block text-sm text-ink-2">
-            {progressText(overall)} across {plural(records.length, "supplier")}
+            {progressText(overall)} across {plural(records.length, market === "us" ? "supplier" : "DIN owner")}
+            {refusals > 0 && `. ${plural(refusals, "refusal or non-response", "refusals and non-responses")} on record`}
           </span>
         </span>
         <ChevronDown className="size-4 shrink-0 text-ink-2 transition-transform group-open:rotate-180" aria-hidden="true" />
@@ -276,23 +329,44 @@ export function RegisterPanel({ suppliers, selected, onSelect, followUp }: {
               <button
                 type="button"
                 className="btn col-span-2"
-                onClick={() => download(`supplier-register-${isoDay()}.csv`, `\uFEFF${registerCsv(records)}`, "text/csv")}
+                onClick={() => download(`${file}-${isoDay()}.csv`, `\uFEFF${registerCsv(records, undefined, market)}`, "text/csv")}
               >
                 <Download className="size-4" aria-hidden="true" /> Export Register CSV
               </button>
               <button
                 type="button"
                 className="btn"
-                onClick={() => {
-                  download(`supplier-register-${isoDay()}.json`, registerJson(records), "application/json");
-                  setStore({ register, unsaved: false });
-                }}
+                onClick={() => download(`${file}-${isoDay()}.json`, registerJson(records), "application/json")}
               >
-                <Save className="size-4" aria-hidden="true" /> Save JSON
+                <Save className="size-4" aria-hidden="true" /> Export JSON
               </button>
               <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
-                <FileUp className="size-4" aria-hidden="true" /> Load JSON
+                <FileUp className="size-4" aria-hidden="true" /> Import JSON
               </button>
+              {clearing ? (
+                <span role="group" aria-label="Clear the register?" className="col-span-2 flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium">Delete every record in this browser?</span>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      store.clear();
+                      setClearing(false);
+                      setLoadedKey(null);
+                      setMessage({ text: "The register is empty.", error: false });
+                    }}
+                  >
+                    Yes, clear it
+                  </button>
+                  <button type="button" className="btn" onClick={() => setClearing(false)}>
+                    Keep it
+                  </button>
+                </span>
+              ) : (
+                <button type="button" className="btn col-span-2" disabled={Object.keys(register).length === 0 && !unreadable} onClick={() => setClearing(true)}>
+                  <Trash2 className="size-4" aria-hidden="true" /> Clear register
+                </button>
+              )}
               <input
                 ref={fileRef}
                 type="file"
@@ -304,9 +378,12 @@ export function RegisterPanel({ suppliers, selected, onSelect, followUp }: {
                   e.target.value = "";
                 }}
               />
-              {unsaved && <span className="col-span-2 text-sm font-medium text-amber-900">Changes not saved to a file</span>}
+              {!saved && <span className="col-span-2 text-sm font-medium text-amber-900">This browser is not keeping your changes. Export JSON before you close the tab.</span>}
             </div>
-            <p className="mt-2 text-[13px] text-ink-2">Stays in this tab and is never uploaded. Save JSON before you close it, then load it next time.</p>
+            <p className="mt-2 text-[13px] text-ink-2">
+              Saved in this browser as you work, and never uploaded. Anyone who uses this browser profile can read it, so clear it on a shared computer. Export JSON to keep a copy or to move it.
+              {unreadable && " An earlier register in this browser could not be read. Your next change replaces it."}
+            </p>
             {message && (
               <p
                 role={message.error ? "alert" : "status"}
@@ -338,9 +415,10 @@ export function RegisterPanel({ suppliers, selected, onSelect, followUp }: {
                   {progressText(own)}
                 </p>
                 <ProgressBar {...own} />
+                <RequestEditor record={record} replyBy={followUp.replyBy} onChange={(patch) => put({ ...record, ...patch })} />
               </div>
               <ul className="divide-y divide-line">
-                {DOMAINS.map((d) => (
+                {domains.map((d) => (
                   <DomainEditor key={`${record.key}-${d.key}`} domain={d} entry={record.entries[d.key]} onChange={(patch) => change(d, patch)} />
                 ))}
               </ul>

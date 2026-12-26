@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildEquivalenceIndex, DOCUMENTATION_NOTE, findAlternatives, noAlternativeReason, normaliseStrength, OPTIONS_LABEL, optionsOverlap, OVERLAP_NOTICE, overlapSummary, PRESERVE_SUPPLY, supplyReason, supplyStatus } from "../alternatives";
+import { buildEquivalenceIndex, changeChecks, DOCUMENTATION_NOTE, findAlternatives, hasMoreDocumentedOption, noAlternativeReason, normaliseStrength, OPTIONS_LABEL, optionsLabel, optionsOverlap, OVERLAP_NOTICE, overlapSummary, PRESERVE_SUPPLY, sharedApplicationText, supplyReason, supplyStatus } from "../alternatives";
 import { outsideBsiScope } from "../tiers";
 import type { Drug, Factory } from "../types";
 import { drug, site } from "./fixtures";
@@ -36,10 +36,54 @@ describe("findAlternatives", () => {
     expect(alts({ ...own, te_code: null }, { ...bsi, te_code: "BX" })).toEqual([]);
   });
 
-  it("offers only AB-rated products, and says so for other codes", () => {
+  it("offers AB- and AP-rated products, each only for its own code, and says so for other codes", () => {
     expect(alts(own, bsi)).toHaveLength(1);
-    expect(alts({ ...own, te_code: "AP" }, { ...bsi, te_code: "AP" })).toEqual([]);
-    expect(noAlternativeReason({ ...own, te_code: "AP" })).toMatch(/only AB-rated options.*codes this product AP/);
+    expect(alts({ ...own, te_code: "AP" }, { ...bsi, te_code: "AP" })).toHaveLength(1);
+    expect(alts({ ...own, te_code: "AP" }, bsi)).toEqual([]);
+    expect(alts(own, { ...bsi, te_code: "AP" })).toEqual([]);
+    for (const other of ["AA", "AN", "AT", "AP1", "APX"]) {
+      expect(alts({ ...own, te_code: other }, { ...bsi, te_code: other }), other).toEqual([]);
+      expect(noAlternativeReason({ ...own, te_code: other })).toContain(`We list only AB/AP-rated options, and the FDA Orange Book codes this product ${other}.`);
+    }
+    expect(optionsLabel({ ...own, te_code: "AP" })).toBe("More-documented AP-rated injectable options");
+    expect(optionsLabel({ ...own, te_code: "AB1" })).toBe("More-documented AB1-rated options");
+  });
+
+  it("never offers another label on the same FDA application, however the number is written", () => {
+    const pair = (a: Partial<Drug>, b: Partial<Drug>) => alts({ ...own, ...a }, { ...bsi, ...b }).length;
+    expect(pair({ anda: "ANDA-065523" }, { anda: "ANDA065523" })).toBe(0);
+    expect(pair({ nda: "NDA-050679" }, { nda: "NDA050679" })).toBe(0);
+    expect(pair({ application_number: "ANDA065523" }, { anda: "065523" })).toBe(0);
+    expect(pair({ anda: "ANDA-065523" }, { anda: "ANDA-065524" })).toBe(1);
+    // Two unknown numbers are not the same number.
+    expect(pair({ anda: null }, { anda: null })).toBe(1);
+  });
+
+  it("never offers an oral product for an injected one, even inside one Orange Book group", () => {
+    const g = { ob_group_id: "X|Y|1G|AP", te_code: "AP" };
+    const pair = (a: string | null, b: string | null) => alts({ ...own, ...g, route: a }, { ...bsi, ...g, route: b }).length;
+    for (const injected of ["INTRAVENOUS", "INTRAMUSCULAR, INTRAVENOUS", "PARENTERAL", "SUBCUTANEOUS"]) {
+      expect([pair(injected, "ORAL"), pair("ORAL", injected)], injected).toEqual([0, 0]);
+      expect(pair(injected, "INTRAVENOUS, PARENTERAL")).toBe(1);
+    }
+    expect(pair("INTRAVENOUS", null)).toBe(1);
+  });
+
+  it("never lets an unconfirmed address match support an option", () => {
+    const [f] = bsi.factories;
+    expect(alts(own, { ...bsi, factories: [{ ...f!, unconfirmed_address_match: true }] })).toEqual([]);
+    expect(alts(own, { ...bsi, factories: [f!, { ...f!, fei: "z", unconfirmed_address_match: true }] })).toEqual([]);
+    expect(alts(own, { ...bsi, factories: [{ ...f!, unconfirmed_address_match: false }] })).toHaveLength(1);
+    const map = { [f!.fei]: { fei: f!.fei, unconfirmed_address_match: true } } as unknown as Record<string, Factory>;
+    expect(findAlternatives(own, buildEquivalenceIndex([own, bsi], map))).toEqual([]);
+  });
+
+  it("reads the option flag under its new name, then its old one", () => {
+    expect(hasMoreDocumentedOption({ ...own, has_more_documented_option: false, has_cleaner_alternative: true })).toBe(false);
+    expect(hasMoreDocumentedOption({ ...own, has_cleaner_alternative: true })).toBe(true);
+    expect(hasMoreDocumentedOption(own)).toBeUndefined();
+    // Before the factory records load, a build that says "none" is believed.
+    expect(alts({ ...own, has_more_documented_option: false }, bsi)).toEqual([]);
   });
 
   it("treats a missing code as unknown, never as a wildcard", () => {
@@ -100,7 +144,7 @@ describe("more-documented options and supply", () => {
   const status = (d: Drug, ...others: Drug[]) => supplyStatus(d, buildEquivalenceIndex([d, ...others]));
 
   it("describes options by documentation, never cleanliness", () => {
-    expect(OPTIONS_LABEL).toBe("More-documented AB-rated options");
+    expect(OPTIONS_LABEL).toBe("More-documented AB/AP-rated options");
     expect(DOCUMENTATION_NOTE).toMatch(/not proof of lower emissions/);
     expect(DOCUMENTATION_NOTE).toMatch(/not a clinical switching recommendation/);
   });
@@ -114,6 +158,26 @@ describe("more-documented options and supply", () => {
     expect(status(own)).toBe("only_product");
     expect(status(own, { ...silent, labeler: own.labeler })).toBe("only_product");
     expect(supplyReason(own, "only_product")).toMatch(/sole-source or scarce/);
+  });
+
+  it("does not count another label on the same application as another source", () => {
+    const shared = { ...own, anda: "ANDA-065523" };
+    const label = (n: number) => drug({ ndc: `900${n}-0001`, best_tier: "undisclosed", anda: "ANDA-065523" });
+    const index = buildEquivalenceIndex([shared, label(1), label(2), label(3)]);
+    expect(supplyStatus(shared, index)).toBe("only_product");
+    expect(sharedApplicationText(shared, index)).toBe("4 labelers share ANDA-065523 — multiple labels, one FDA application");
+    expect(supplyReason(shared, "only_product", undefined, index)).toMatch(/4 labelers share ANDA-065523\. Another label is not another source/);
+    // The pipeline's count wins over ours. One labeler, or no number at all, says nothing.
+    expect(sharedApplicationText({ ...shared, shared_anda_labeler_count: 7 }, index)).toMatch(/^7 labelers/);
+    expect(sharedApplicationText({ ...shared, shared_anda_labeler_count: 1 }, index)).toBeNull();
+    expect(sharedApplicationText({ ...own, anda: null }, index)).toBeNull();
+  });
+
+  it("asks for the checks that a code does not settle", () => {
+    expect(changeChecks({ ...own, route: "ORAL" }).join(" ")).toMatch(/active drug shortages.*AB rating does not guarantee identical inactive ingredients.*excipients, sweeteners, dyes and allergens/);
+    const injected = changeChecks({ ...own, te_code: "AP", route: "INTRAVENOUS" }).join(" ");
+    expect(injected).toMatch(/active drug shortages.*vial size, concentration, diluent, premix or powder, and IV compatibility/);
+    expect(injected).not.toContain("sweeteners");
   });
 
   it("does not call a product sole-source when it cannot be compared", () => {

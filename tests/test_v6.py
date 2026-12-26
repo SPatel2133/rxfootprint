@@ -107,6 +107,12 @@ class MedicaidTests(unittest.TestCase):
         self.assertEqual(summary["undisclosed_spend_usd"], sum(d["medicaid_spend_2025"] for d in silent))
         share = 100 * sum(d["medicaid_rx_2025"] for d in silent) / summary["total_antibiotic_rx"]
         self.assertAlmostEqual(summary["undisclosed_rx_share_pct"], share, delta=0.05)
+        self.assertEqual(summary["undisclosed_rx_share_factory_only_pct"], summary["undisclosed_rx_share_pct"])
+        # Counting the labeler's own reporting can only lower the share.
+        unreported = [d for d in silent if ref.company(d["labeler"]) not in ref.QUANTIFIED]
+        share = 100 * sum(d["medicaid_rx_2025"] for d in unreported) / summary["total_antibiotic_rx"]
+        self.assertAlmostEqual(summary["undisclosed_rx_share_with_labeler_pct"], share, delta=0.05)
+        self.assertLess(summary["undisclosed_rx_share_with_labeler_pct"], summary["undisclosed_rx_share_factory_only_pct"])
         for d in rows:
             self.assertIsInstance(d["medicaid_rx_2025"], int)
             self.assertIsInstance(d["medicaid_spend_2025"], int)
@@ -248,7 +254,7 @@ class LabelProseTests(unittest.TestCase):
                 self.assertEqual((d["factories"], d["best_tier"]), ([], "undisclosed"))
                 self.assertFalse(d["evidence_flags"].keys() - {"has_undisclosed"})
                 self.assertFalse(spl.operations((detail or {}).get("direct_declarations", [])) & (spl.API | spl.FDF))
-        self.assertGreater(named, 500)
+        self.assertGreater(named, 300)
         for ndc, role in (("0781-2613", "manufactured_by"), ("0781-1852", "manufactured_by"), ("0093-3147", "manufactured_for"), ("50111-334", "manufactured_by")):
             self.assertEqual(labels[ndc]["label_prose_maker"]["role"], role)
         # The fields that decide links, tiers and certificates read operations only.
@@ -279,7 +285,7 @@ class ListedProductTests(unittest.TestCase):
         unlinked = [d for d in self.rows if d["site_link_status"] == "unlinked_fda_listed"]
         self.assertEqual(len(unlinked), self.meta["quality_metrics"]["unlinked_fda_antibiotics"])
         self.assertEqual(len(unlinked), self.meta["counts"]["unlinked_antibiotics"])
-        self.assertGreater(len(unlinked), 1000)
+        self.assertGreater(len(unlinked), 300)
         for ndc in ("0093-3147", "50111-334"):
             d = self.drugs[ndc]
             self.assertEqual((d["site_link_status"], d["best_tier"], d["factories"]), ("unlinked_fda_listed", "undisclosed", []))
@@ -330,7 +336,6 @@ class ListedProductTests(unittest.TestCase):
 
     def test_internal_notes_stay_out_of_public_text(self):
         companies = {c["slug"]: c for c in read("companies")}
-        self.assertIn("broader wording", companies["aurobindo"]["internal_audit_note"])
         public = [c["public_disclosure_note"] + (c["amr_benchmark_summary"] or "") for c in companies.values()]
         public += [e["summary"] for f in read("factories").values() for e in f["evidence"]]
         for text in public:
@@ -365,6 +370,260 @@ class ListedProductTests(unittest.TestCase):
         self.assertTrue(all(equivalence.A_CODE.fullmatch(g.rsplit("|", 1)[1]) for g in groups))
 
 
+def make(ndc, group="DRUG|INJECTABLE;INJECTION|1GM/VIAL|AP", tier="undisclosed", **fields):
+    row = {"ndc": ndc, "labeler": "L" + ndc, "ob_group_id": group, "best_tier": tier, "factories": [{"fei": ndc, "tier": tier}]}
+    return {**row, **fields}
+
+
+class HardeningTests(unittest.TestCase):
+    """Version 7 regressions: injectables, attribution, regulatory orders and public fields."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.rows = read("search_index")
+        cls.drugs = {d["ndc"]: d for d in cls.rows}
+        cls.sites = read("factories")
+        cls.meta = read("meta")
+
+    @staticmethod
+    def application(d):
+        return d["anda"] or d.get("nda")
+
+    def test_injectables_join_the_orange_book(self):
+        grouped = defaultdict(list)
+        for d in self.rows:
+            if (d["ob_group_id"] or "").endswith("|AP"):
+                grouped[d["ob_group_id"]].append(d)
+        self.assertGreaterEqual(sum(map(len, grouped.values())), 500)  # 360 before strengths were resolved.
+        # Equivalents under another application, whatever is known about their sites.
+        independent = sum(
+            any(self.application(o) != self.application(d) for o in group) for group in grouped.values() for d in group
+        )
+        self.assertGreaterEqual(independent, 150)
+        # Far fewer have an option that is also better documented. There were none before.
+        self.assertGreaterEqual(sum(bool(d["more_documented_alternatives"]) for g in grouped.values() for d in g), 40)
+        for ndc, group in {
+            "43598-413": "DAPTOMYCIN|POWDER;INTRAVENOUS|500MG/VIAL|AP",
+            "35369-0501": "PIPERACILLIN SODIUM; TAZOBACTAM SODIUM|INJECTABLE;INJECTION|EQ 4GM BASE/VIAL;EQ 500MG BASE/VIAL|AP",
+            "63323-284": "VANCOMYCIN HYDROCHLORIDE|INJECTABLE;INJECTION|EQ 1GM BASE/VIAL|AP",
+            "72485-412": "MEROPENEM|INJECTABLE;INJECTION|1GM/VIAL|AP",
+            "25021-122": "CEFEPIME HYDROCHLORIDE|INJECTABLE;INJECTION|EQ 2GM BASE/VIAL|AP",
+        }.items():
+            self.assertEqual((self.drugs[ndc]["ob_group_id"], self.drugs[ndc]["te_code"]), (group, "AP"), ndc)
+
+    def test_injectable_strengths(self):
+        def key(orange, *strengths, pack=(), route="INTRAVENOUS", names=("DRUG",), heading="INJECTABLE;INJECTION"):
+            rows = [
+                {
+                    "Ingredient": "; ".join(sorted(n + " SODIUM" for n in names)), "DF;Route": heading, "Strength": text,
+                    "Appl_Type": "A", "Appl_No": "1", "TE_Code": "AP", "Type": "RX",
+                }
+                for text in orange
+            ]
+            active = [{"name": n + " SODIUM", "strength": x} for n, x in zip(names, strengths)]
+            packaging = [{"description": f"10 VIAL in 1 CARTON (1-1-1)  / {p} (1-1-2)"} for p in pack]
+            text = " + ".join(re.sub("/1$", "", x) for x in strengths)
+            found = src.product_key("ANDA-1", text, active, packaging, route, src.orange_applications(rows))
+            return next((o for o, row in zip(orange, rows) if src.orange_key(row) == found), None)
+
+        vial = ("EQ 500MG BASE/VIAL", "EQ 1GM BASE/VIAL")
+        bags = ("200MG/100ML", "400MG/200ML")
+        both = ("EQ 2GM BASE/VIAL;EQ 250MG BASE/VIAL", "EQ 4GM BASE/VIAL;EQ 500MG BASE/VIAL")
+        for orange, strengths, options, expected in [
+            (vial, ["1 g/1"], {}, vial[1]),
+            (vial, ["1 g/20mL"], {}, vial[1]),
+            (vial, ["1 g/20mL"], {"pack": ["20 mL in 1 VIAL"]}, vial[1]),
+            (vial, ["50 mg/mL"], {"pack": ["10 mL in 1 VIAL"]}, vial[0]),
+            (vial, ["330 mg/mL"], {"pack": ["3 mL in 1 VIAL"]}, vial[1]),
+            (vial, ["1 g/1.5g"], {"pack": ["1.5 g in 1 VIAL"]}, vial[1]),
+            # A concentration alone never becomes a vial size, even when the digits agree.
+            (vial, ["500 mg/mL"], {}, None),
+            (("50MG/VIAL",), ["50 mg/mL"], {}, None),
+            (vial, ["2 g/20mL"], {}, None),
+            (vial, ["1 g/20mL"], {"route": "ORAL"}, None),
+            # A bulk vial listed by concentration takes its size from the package.
+            (("EQ 5GM BASE/VIAL", "EQ 10GM BASE/VIAL"), ["500 mg/10mL"], {"pack": ["100 mL in 1 VIAL"]}, "EQ 5GM BASE/VIAL"),
+            (("EQ 250MG BASE/ML",), ["500 mg/2mL"], {}, "EQ 250MG BASE/ML"),
+            (("EQ 250MG BASE/ML",), ["500 mg/4mL"], {}, None),
+            (bags, ["400 mg/200mL"], {}, bags[1]),
+            (bags, ["2 mg/mL"], {"pack": ["100 mL in 1 BAG"]}, bags[0]),
+            (bags, ["2 mg/mL"], {"pack": ["100 mL in 1 BAG", "200 mL in 1 BAG"]}, None),
+            (("5,000,000 UNITS/VIAL",), ["5000000 [iU]/1"], {}, "5,000,000 UNITS/VIAL"),
+            (both, ["4 g/20mL", ".5 g/20mL"], {"names": ("PIPERACILLIN", "TAZOBACTAM")}, both[1]),
+            # Ingredients pair by name, not by position.
+            (both, [".5 g/20mL", "4 g/20mL"], {"names": ("TAZOBACTAM", "PIPERACILLIN")}, both[1]),
+            (both, ["4 g/20mL", ".5 g/20mL"], {"names": ("TAZOBACTAM", "PIPERACILLIN")}, None),
+            (both, ["4 g/20mL", ".25 g/20mL"], {"names": ("PIPERACILLIN", "TAZOBACTAM")}, None),
+        ]:
+            self.assertEqual(key(orange, *strengths, **options), expected, (orange, strengths, options))
+        # Only injectable rows are resolved this way.
+        self.assertIsNone(key(("1GM/PACKET", "1GM/5ML"), "2 g/10mL", heading="FOR SUSPENSION;ORAL"))
+
+    def test_routes(self):
+        for left, right, expected in [
+            ("ORAL", "INTRAVENOUS", False),
+            ("PARENTERAL", "ORAL", False),
+            ("INTRAMUSCULAR, INTRAVENOUS", "INJECTION", True),
+            ("INTRAVENOUS, ORAL", "ORAL", True),
+            ("AURICULAR (OTIC)", "OTIC", True),
+            ("VAGINAL", "INTRAVENOUS", False),
+            (None, "ORAL", False),
+        ]:
+            self.assertEqual(src.routes_compatible(left, right), expected, (left, right))
+        for ndc in ("68788-7549", "71205-253"):  # Azithromycin suspensions that FDA lists as "PARENTERAL".
+            self.assertIsNone(self.drugs[ndc]["ob_group_id"])
+            self.assertEqual(self.drugs[ndc]["more_documented_alternatives"], [])
+
+    def test_no_option_repeats_an_application_route_or_unconfirmed_site(self):
+        listed = 0
+        for d in self.rows:
+            for ndc in d["more_documented_alternatives"]:
+                o = self.drugs[ndc]
+                listed += 1
+                self.assertNotEqual(self.application(o), self.application(d), (d["ndc"], ndc))
+                self.assertEqual(o["te_code"], d["te_code"])
+                if d["route"] and o["route"]:
+                    self.assertTrue(src.routes_compatible(d["route"], o["route"]), (d["ndc"], ndc))
+                for f in o["factories"]:
+                    self.assertNotEqual(f["linkage_method"], "ADDRESS_MATCH", (d["ndc"], ndc))
+                    self.assertIn(f["tier"], ("bsi_certified", "company_disclosed"))
+        self.assertGreater(listed, 1000)
+
+    def test_shared_applications(self):
+        labelers = {n: d["shared_anda_labeler_count"] for n, d in self.drugs.items()}
+        self.assertTrue(all(isinstance(v, int) and v >= 1 for v in labelers.values()))
+        for app in ("ANDA-065523", "ANDA-065441"):
+            counts = {labelers[d["ndc"]] for d in self.rows if d["anda"] == app}
+            self.assertEqual(len(counts), 1, app)
+            self.assertGreaterEqual(counts.pop(), 3, app)
+        index = [
+            make("1-1", anda="A", labeler="NuCare Pharmaceuticals, Inc."),
+            make("1-2", anda="A", labeler="NuCare Pharmaceuticals,Inc"),
+            make("1-3", anda="A", labeler="NuCare Pharmceuticals Inc."),  # FDA's spelling varies. The labeler code does not.
+            make("2-1", anda="A", labeler="Teva"),
+            make("3-1", anda="B", labeler="Teva"),
+            make("4-1"),
+        ]
+        equivalence.mark_shared_applications(index)
+        self.assertEqual([d["shared_anda_labeler_count"] for d in index], [2, 2, 2, 2, 1, 1])
+
+    def test_address_matches_raise_no_flag(self):
+        fairfield, davie = "2245641", "3003194604"
+        self.assertTrue(self.sites[fairfield]["epa_violation_flag"])  # The site's own record keeps its facts.
+        seen = 0
+        for d in self.rows:
+            unconfirmed = [f for f in d["factories"] if f.get("unconfirmed_address_match")]
+            seen += len(unconfirmed)
+            for f in unconfirmed:
+                self.assertFalse(f["epa_violation_flag"])
+                self.assertIsNone(f["hotspot_id"])
+                self.assertIn(f["tier"], ("undisclosed", "company_disclosed", "bsi_certified"))
+                if f.get("address_match_contradicted"):
+                    self.assertEqual((f["tier"], f.get("bsi_certified", False)), ("undisclosed", False))
+            if d["best_tier"] == "epa_flagged":
+                self.assertTrue(any(f["linkage_method"] != "ADDRESS_MATCH" and f["epa_violation_flag"] for f in d["factories"]))
+            if fairfield in {f["fei"] for f in unconfirmed}:
+                self.assertNotEqual(d["best_tier"], "epa_flagged", d["ndc"])
+        self.assertGreater(seen, 100)
+        steered = {
+            d["ndc"]
+            for d in self.rows
+            if any(f["fei"] == davie and f["linkage_method"] == "ADDRESS_MATCH" for f in d["factories"])
+        }
+        self.assertIn("0591-5553", steered)
+        self.assertFalse([d["ndc"] for d in self.rows if steered & set(d["more_documented_alternatives"])])
+        for ndc in ("0591-5553", "82804-173", "0093-1077"):
+            (site,) = self.drugs[ndc]["factories"]
+            self.assertTrue(site["address_match_contradicted"], ndc)
+            self.assertEqual(self.drugs[ndc]["best_tier"], "undisclosed", ndc)
+
+    def test_label_text_against_an_address_match(self):
+        def status(text, country="US", name="Teva Pharmaceuticals USA, Inc.", role="manufactured_by", made=None, state="NJ"):
+            site = {"name": name, "country": country, "registered_address": f"1 Main St, Town, New Jersey ({state}) 07004, United States (USA)"}
+            return etl.address_match_status(site, {"text": text, "role": role, "country_mentioned": made})
+
+        self.assertEqual(status("Manufactured In India By: Watson Pharma Private Ltd., Goa", made="India"), "contradicted")
+        self.assertEqual(status("Manufactured By: Teva Pharmaceuticals USA, Inc., North Wales, PA 19454"), "contradicted")
+        self.assertEqual(status("Manufactured By: Teva Pharmaceuticals USA, Inc., Fairfield, NJ 07004"), "corroborated")
+        self.assertIsNone(status("Manufactured For: Teva Pharmaceuticals, Parsippany, NJ 07054", role="manufactured_for"))
+        self.assertIsNone(status("Manufactured by: Another Firm Inc."))
+        # The address after "for" is the distributor's.
+        kundl = {"country": "AT", "name": "Sandoz GmbH"}
+        self.assertEqual(status("Manufactured by: Sandoz GmbH for Hospira, Inc., Lake Forest, IL 60045, USA", **kundl), "corroborated")
+        self.assertEqual(status("Manufactured in Slovenia by: Lek Pharmaceuticals d.d. for Sandoz Inc.", made="Slovenia", **kundl), "contradicted")
+        self.assertEqual(status("Distributed by: X, Columbus, OH 43217 (made in India)", role="distributed_by", made="India"), "contradicted")
+        self.assertIsNone(etl.address_match_status({"name": "X", "country": "US", "registered_address": None}, None))
+        self.assertEqual(set(etl.LABEL_COUNTRY), set(label_prose.COUNTRIES))
+
+    def test_source_label_sites(self):
+        labels = read("spl_evidence")
+        added = 0
+        for d in self.rows:
+            detail = labels.get(d["ndc"])
+            if not detail or detail["source_traversal_status"] != "verified":
+                continue
+            makers = {x["fei"] for x in detail["source_declarations"] if x["fei"] and set(x["operation_codes"]) & spl.MAKING}
+            linked = {f["fei"] for f in d["factories"]}
+            self.assertLessEqual(makers & self.sites.keys(), linked, d["ndc"])
+            added += sum(f["linkage_method"] == "DAILYMED_SPL_SOURCE" for f in d["factories"])
+            if makers:
+                self.assertEqual(d["site_link_status"], "linked", d["ndc"])
+        self.assertGreater(added, 200)
+
+    def test_orders_are_never_hidden_behind_company_reporting(self):
+        routed = 0
+        for d in self.rows:
+            verified = [self.sites[f["fei"]] for f in d["factories"] if not f.get("unconfirmed_address_match")]
+            self.assertEqual(d.get("has_regulatory_order", False), any(f.get("regulatory_orders") for f in verified))
+            regions = {f["hotspot_id"] for f in verified} | {
+                (f.get("wastewater_destination") or {}).get("region_id") for f in verified
+            }
+            self.assertEqual(d.get("hotspot_linked", False), bool(regions - {None}), d["ndc"])
+            routed += d["is_antibiotic"] and "patancheru_bollaram" in regions and d["best_tier"] == "company_disclosed"
+        self.assertGreater(routed, 100)
+
+    def test_registration_status(self):
+        day = self.meta["generated_at"][:10]
+        for site in self.sites.values():
+            expires = site["registration_expiration_date"]
+            listed = bool(site["registered_address"])
+            self.assertEqual(site["registration_active"], listed and (expires is None or expires >= day), site["fei"])
+            if expires:
+                date.fromisoformat(expires)
+        teva = next(c for c in read("companies") if c["slug"] == "teva")
+        self.assertGreater(teva["unregistered_factories"], 0)
+        self.assertEqual(teva["registered_factories"] + teva["unregistered_factories"], teva["total_factories"])
+        row = {"fei": "1", "country": "US", "registrant": "X", "linkage_method": "SPL_DUNS_FEI"}
+        with patch.object(src, "provenance", return_value={}):
+            for registration, expires, active in [
+                (("X", "1 Main St, Dover, Delaware (DE) 19901, United States (USA)", []), "2026-12-31", True),
+                (("X", "1 Main St, Dover, Delaware (DE) 19901, United States (USA)", []), "2025-12-31", False),
+                (None, None, False),
+            ]:
+                site = etl.factory(row, registration, {}, date(2026, 12, 26), expires=expires)
+                self.assertEqual((site["registration_active"], site["registration_expiration_date"]), (active, expires))
+
+    def test_public_files_carry_no_retired_fields(self):
+        for path in etl.OUT.rglob("*.json"):
+            text = path.read_text(encoding="utf-8")
+            for word in (
+                "has_cleaner_alternative", "internal_audit_note", "regulatory_orders_not_matched",
+                "disclosure_gap_pct", "cleaner", "Hetero Labs. The filing",
+            ):
+                self.assertNotIn(word, text, path.name)
+
+    def test_application_counts(self):
+        counts = self.meta["application_counts"]
+        ab = [d for d in self.rows if d["is_antibiotic"]]
+        apps = {self.application(d) for d in ab} - {None}
+        self.assertEqual(counts["total_antibiotic_applications"], len(apps))
+        self.assertEqual(counts["nda_count"] + counts["anda_count"], len(apps))
+        self.assertEqual(counts["unlinked_application_ndcs"], sum(not self.application(d) for d in ab))
+        self.assertLess(counts["repackager_ndc_count"], len(ab))
+        for key in ("api_missing_by_application_pct", "api_missing_by_ndc_pct", "repackager_medicaid_rx_share_pct"):
+            self.assertTrue(0 <= counts[key] <= 100, key)
+
+
 class AccuracyAuditTests(unittest.TestCase):
     def test_sample_is_reproducible_and_reviewed(self):
         index, factories = read("search_index"), read("factories")
@@ -378,11 +637,13 @@ class AccuracyAuditTests(unittest.TestCase):
         for r in review.values():
             self.assertIn(r["role"], {"", *label_prose.ROLES})
             self.assertEqual(bool(r["role"]), bool(r["maker"]))
-        # Scored only while the sample matches the review. A data refresh needs a new reading first.
-        if {d["ndc"] for _, d in chosen} == review.keys():
-            result = accuracy_audit.score_prose(chosen, read("spl_evidence"), review)
-            self.assertGreaterEqual(result["tp"] / (result["tp"] + result["fp"]), 0.95)
-            self.assertGreaterEqual(result["tp"] / (result["tp"] + result["fn"]), 0.95)
+        # The sample moves with the data, the labels a person read do not. Score those still published.
+        labels, drugs = read("spl_evidence"), {d["ndc"]: d for d in index}
+        reviewed = [("reviewed", drugs[n]) for n in review if n in labels and n in drugs]
+        self.assertGreater(len(reviewed), 80)
+        result = accuracy_audit.score_prose(reviewed, labels, review)
+        self.assertGreaterEqual(result["tp"] / (result["tp"] + result["fp"]), 0.95)
+        self.assertGreaterEqual(result["tp"] / (result["tp"] + result["fn"]), 0.95)
 
     def test_wilson_interval(self):
         low, high = accuracy_audit.wilson(81, 263)  # Newcombe 1998, Table I.

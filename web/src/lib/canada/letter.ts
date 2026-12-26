@@ -3,6 +3,7 @@ import { oneLine } from "../format";
 import { AMRIA_PNEC_URL, WHO_GUIDANCE_URL } from "../pnec";
 import type { IngredientPnec, Pnec } from "../types";
 import type { CanadaRow } from "./audit";
+import { isSoleOwner, NOT_LISTED_LABEL } from "./owners";
 import { brandName, canadaPnecs, formText, ingredientList, ownerName, routeText, strengthList } from "./product";
 import type { CanadaDrugRecord, Lang } from "./types";
 
@@ -123,9 +124,13 @@ function targetLine(p: IngredientPnec, lang: Lang): string {
 
 const listed = (dins: string[], lang: Lang) => dins.slice(0, MAX_CRITICAL).join(", ") + (dins.length > MAX_CRITICAL ? (lang === "fr" ? ` et ${dins.length - MAX_CRITICAL} autres` : ` and ${dins.length - MAX_CRITICAL} more`) : "");
 
+/** Not on the critical list, yet nobody else holds a DIN for the same product. */
+const soleOwned = (s: CanadaSupplier) => s.items.filter((i) => isSoleOwner(i.drug) && !i.drug.critical_vulnerable).map((i) => i.drug.din);
+
 function english(s: CanadaSupplier, targets: IngredientPnec[], o: Record<"organization" | "contact" | "date" | "replyBy", string>): string {
   const shown = s.items.slice(0, MAX_LETTER_DINS);
   const critical = s.items.filter((i) => i.drug.critical_vulnerable).map((i) => i.drug.din);
+  const sole = soleOwned(s);
   const more = s.items.length - shown.length;
   const one = s.items.length === 1;
   return [
@@ -145,10 +150,10 @@ function english(s: CanadaSupplier, targets: IngredientPnec[], o: Record<"organi
     ...(targets.length > 0
       ? [`TARGETS (predicted no-effect concentrations, ng/L)\n${targets.slice(0, MAX_LETTER_PNECS).map((p) => targetLine(p, "en")).join("\n")}${targets.length > MAX_LETTER_PNECS ? `\n- And ${targets.length - MAX_LETTER_PNECS} more, in the product schedule` : ""}`]
       : []),
-    `CONTINUITY OF SUPPLY\nThis request changes no order, contract or formulary listing. Please do not stop, delay or reallocate supply because of it.${
+    `CONTINUITY OF SUPPLY\nThis inquiry does not disrupt active clinical supply. Please do not stop, delay or reallocate supply because of it.${
       critical.length > 0 ? ` Hospital supply of ${critical.length === 1 ? "this DIN" : "these DINs"} must not be disrupted, because the drug is on the Critical and Vulnerable Drug List: ${listed(critical, "en")}.` : " Disclosure must not disrupt hospital supply."
-    } If an answer could affect supply, tell us before you act.`,
-    `Please reply by ${o.replyBy}. A partial answer is useful. For anything you do not hold, tell us who does.`,
+    }${sole.length > 0 ? ` You are the only DIN owner in our index for ${listed(sole, "en")}, so ${sole.length === 1 ? "its" : "their"} supply needs the same protection.` : ""} If an answer could affect supply, tell us before you act.`,
+    `Please reply by ${o.replyBy}. A partial answer is useful. For anything you do not hold, tell us who does. Responses and non-responses are recorded in our P&T Committee and contract-renewal dossier.`,
     `Thank you,\n${o.contact}\n${o.organization}`,
     `References\nCPID template: ${REQUEST_REFERENCES.cpid.en}\nForeign buildings on a DEL (GUI-0080): ${REQUEST_REFERENCES.del.en}\nWHO 2024: ${WHO_GUIDANCE_URL}\nAMRIA PNEC table: ${AMRIA_PNEC_URL}`,
   ].join("\n\n") + "\n";
@@ -157,6 +162,7 @@ function english(s: CanadaSupplier, targets: IngredientPnec[], o: Record<"organi
 function french(s: CanadaSupplier, targets: IngredientPnec[], o: Record<"organization" | "contact" | "date" | "replyBy", string>): string {
   const shown = s.items.slice(0, MAX_LETTER_DINS);
   const critical = s.items.filter((i) => i.drug.critical_vulnerable).map((i) => i.drug.din);
+  const sole = soleOwned(s);
   const more = s.items.length - shown.length;
   const one = s.items.length === 1;
   return [
@@ -176,12 +182,12 @@ function french(s: CanadaSupplier, targets: IngredientPnec[], o: Record<"organiz
     ...(targets.length > 0
       ? [`CIBLES (concentrations prédites sans effet, PNEC, en ng/L)\n${targets.slice(0, MAX_LETTER_PNECS).map((p) => targetLine(p, "fr")).join("\n")}${targets.length > MAX_LETTER_PNECS ? `\n- Et ${targets.length - MAX_LETTER_PNECS} de plus, dans la liste de produits` : ""}`]
       : []),
-    `CONTINUITÉ DE L’APPROVISIONNEMENT\nLa présente demande ne modifie aucune commande, aucun contrat ni aucune inscription au formulaire. Veuillez ne pas interrompre, retarder ni réaffecter l’approvisionnement en raison de celle-ci.${
+    `CONTINUITÉ DE L’APPROVISIONNEMENT\nLa présente demande ne perturbe pas l’approvisionnement clinique en cours. Veuillez ne pas interrompre, retarder ni réaffecter l’approvisionnement en raison de celle-ci.${
       critical.length > 0
         ? ` L’approvisionnement des hôpitaux ne doit pas être perturbé pour ${critical.length === 1 ? "le DIN suivant, inscrit" : "les DIN suivants, inscrits"} à la Liste des médicaments essentiels et vulnérables : ${listed(critical, "fr")}.`
         : " La divulgation ne doit pas perturber l’approvisionnement des hôpitaux."
-    } Si une réponse risque d’avoir une incidence sur l’approvisionnement, avisez-nous avant d’agir.`,
-    `Veuillez répondre au plus tard le ${o.replyBy}. Une réponse partielle est utile. Pour tout élément que vous n’avez pas, indiquez-nous qui le détient.`,
+    }${sole.length > 0 ? ` Vous êtes le seul titulaire d’un DIN dans notre index pour ${listed(sole, "fr")}; ${sole.length === 1 ? "cet approvisionnement exige" : "ces approvisionnements exigent"} la même protection.` : ""} Si une réponse risque d’avoir une incidence sur l’approvisionnement, avisez-nous avant d’agir.`,
+    `Veuillez répondre au plus tard le ${o.replyBy}. Une réponse partielle est utile. Pour tout élément que vous n’avez pas, indiquez-nous qui le détient. Les réponses et les absences de réponse sont consignées au dossier de notre comité de pharmacologie et de renouvellement des contrats.`,
     `Merci de votre collaboration,\n${o.contact}\n${o.organization}`,
     `Références\nModèle de DCIP : ${REQUEST_REFERENCES.cpid.fr}\nBâtiments étrangers sur une LEPP (GUI-0080) : ${REQUEST_REFERENCES.del.fr}\nOMS 2024 (en anglais) : ${WHO_GUIDANCE_URL}\nTableau des PNEC de l’AMRIA (en anglais) : ${AMRIA_PNEC_URL}`,
   ].join("\n\n") + "\n";
@@ -212,7 +218,7 @@ export function canadaScheduleCsv(supplier: CanadaSupplier, table: Pnec[] | null
     head,
     ...supplier.items.map(({ drug: d, units }) => [
       d.din, brandName(d), fr ? frenchList(ingredientList(d)) : ingredientList(d), fr ? frenchStrength(strengthList(d)) : strengthList(d), formText(d), routeText(d), units,
-      d.critical_vulnerable ? (fr ? "oui" : "yes") : fr ? "non" : "no",
+      [d.critical_vulnerable ? (fr ? "Sur la liste de Santé Canada" : "On Health Canada list") : fr ? "Absent de la liste de Santé Canada" : NOT_LISTED_LABEL, isSoleOwner(d) && (fr ? "Seul titulaire du DIN; protéger l’approvisionnement" : "Sole DIN owner; protect supply")].filter(Boolean).join(". "),
       canadaPnecs(d, table).map((p) => targetLine(p, lang).slice(2)).join(" | "),
       "", "", "", "", "", "",
     ]),

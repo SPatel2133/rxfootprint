@@ -116,6 +116,17 @@ def milligrams(text):
     return sorted(round(float(n) * factors[u], 6) for n, u in re.findall(r"(\d*\.?\d+)\s*(GM|G|MG|MCG|UG)\b", text))
 
 
+def same_strength(orange, listed):
+    """Equal amounts per container, or equal milligrams per millilitre. Bracketed repeats are ignored."""
+
+    def per_ml(text):
+        parts = re.findall(r"(\d*\.?\d+)\s*(GM|G|MG)\b[^/;+]*/\s*(\d*\.?\d*)\s*ML", text.upper().replace(",", ""))
+        return sorted(round(float(n) * (1 if u == "MG" else 1000) / float(v or 1), 3) for n, u, v in parts)
+
+    orange = orange.split("(")[0]
+    return milligrams(orange) == milligrams(listed) or bool(per_ml(orange)) and per_ml(orange) == per_ml(listed)
+
+
 def old_only_products(index):
     """v5 claims: grouped by FDA's free-text name, form and strength."""
 
@@ -263,7 +274,7 @@ def main(argv=None):
     marketed, ratings = orange_book()
     grouped = [d for d in rows if d["ob_group_id"]]
     right = [d for d in grouped if d["ob_group_id"] in ratings[d["anda"] or d.get("nda")]
-             and milligrams(d["ob_group_id"].split("|")[2]) == milligrams(d["strength"])]
+             and same_strength(d["ob_group_id"].split("|")[2], d["strength"])]
     print("  sample group is a rating of the product's own application and strength", rate(len(right), len(grouped)))
     every = [d for d in index if d["ob_group_id"]]
     right = [d for d in every if d["ob_group_id"] in ratings[d["anda"] or d.get("nda")]]

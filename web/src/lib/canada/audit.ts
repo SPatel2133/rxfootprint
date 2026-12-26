@@ -4,6 +4,7 @@ import { date, number, percent, plural } from "../format";
 import { AMRIA_PNEC_URL, ngl, strictest, WHO_GUIDANCE_URL } from "../pnec";
 import type { Pnec } from "../types";
 import { couldBeDin, NDC_SHAPE_NOTE, normalizeDin, RESTORED_DIN_NOTE, type DinIndex, type DinReading } from "./din";
+import { isSoleOwner, NOT_LISTED_LABEL, SOLE_OWNER_LABEL } from "./owners";
 import { brandName, canadaPnecs, formText, hasPnec, ingredientList, OWNER_NOTE, ownerAddress, ownerName, routeText, strengthList } from "./product";
 import { codeExplanation, isCodeQuery, namesAnotherDrug, searchCanada, type CanadaIndex } from "./search";
 import type { CanadaDrugRecord, CanadaMeta } from "./types";
@@ -230,6 +231,8 @@ export interface CanadaSummary {
   nameMismatch: number;
   pnec: CanadaMetric;
   critical: CanadaMetric;
+  /** DINs with a single owner for their ingredient, strength, form and route, on the critical list or not. */
+  soleOwner: CanadaMetric;
   /** Annual units on every line, matched or not. Null when the list gives none. */
   totalUnits: number | null;
 }
@@ -254,6 +257,7 @@ export function summariseCanada(rows: CanadaRow[]): CanadaSummary {
     nameMismatch: rows.filter((r) => r.notes.includes(NAME_MISMATCH_NOTE)).length,
     pnec: metric((r) => r.drug !== null && hasPnec(r.drug)),
     critical: metric((r) => r.drug !== null && r.drug.critical_vulnerable),
+    soleOwner: metric((r) => r.drug !== null && isSoleOwner(r.drug)),
     totalUnits: hasUnits ? metric(() => true).units : null,
   };
 }
@@ -279,7 +283,7 @@ export function canadaReportCsv(rows: CanadaRow[], table: Pnec[] | null, meta: C
   return toCsv([
     [
       "line", "input_code", "input_name", "annual_units", "match", "code_type", "din", "brand_name", "active_ingredients", "strength", "dosage_form", "route", "atc_code", "schedule",
-      "din_owner", "din_owner_address", "din_owner_address_note", "public_manufacturing_site", "critical_vulnerable_list",
+      "din_owner", "din_owner_address", "din_owner_address_note", "public_manufacturing_site", "critical_vulnerable_list", "sole_din_owner", "din_owners_in_group", "supply_note",
       "who_2024_lowest_pnec_res_ng_l", "who_2024_lowest_pnec_eco_ng_l", "amria_2026_lowest_pnec_ng_l", "health_canada_dpd_url", "note", "dpd_extract_date",
     ],
     ...rows.map((r) => {
@@ -287,7 +291,8 @@ export function canadaReportCsv(rows: CanadaRow[], table: Pnec[] | null, meta: C
       const pnecs = d ? canadaPnecs(d, table) : [];
       return [
         r.line, r.code, r.name, r.units, r.match, r.reading?.kind, d?.din, d && brandName(d), d && ingredientList(d), d && strengthList(d), d && formText(d), d && routeText(d), d?.atc_code, d?.schedule,
-        d && ownerName(d), d && ownerAddress(d), d && OWNER_NOTE, d && NOT_PUBLIC, d && (d.critical_vulnerable ? "yes" : "no"),
+        d && ownerName(d), d && ownerAddress(d), d && OWNER_NOTE, d && NOT_PUBLIC, d && (d.critical_vulnerable ? "On Health Canada list" : NOT_LISTED_LABEL), d && (d.sole_din_owner_in_group == null ? "not checked" : isSoleOwner(d) ? "yes" : "no"), d?.group_din_owner_count,
+        d && (isSoleOwner(d) ? SOLE_OWNER_LABEL : d.critical_vulnerable ? "Protect supply" : "Not being listed does not mean safe to disrupt"),
         low(pnecs.map((p) => p.who_pnec_res_ng_l)), low(pnecs.map((p) => p.who_pnec_eco_ng_l)), low(pnecs.flatMap((p) => [p.amria_pnec_mic_ng_l, p.amria_pnec_env_ng_l])),
         d?.dpd_url, rowNote(r), d && meta?.dpd_extract_date,
       ];
@@ -315,7 +320,7 @@ export function canadaBrief({ rows, summary: s, table, meta, preparedOn }: {
   ];
   const seen = new Map<string, { drug: CanadaDrugRecord; lines: number[]; units: number }>();
   for (const r of rows) {
-    if (!r.drug?.critical_vulnerable) continue;
+    if (!r.drug || !(r.drug.critical_vulnerable || isSoleOwner(r.drug))) continue;
     const e = seen.get(r.drug.din) ?? { drug: r.drug, lines: [], units: 0 };
     e.lines.push(r.line);
     e.units += r.units ?? 0;
@@ -337,19 +342,20 @@ export function canadaBrief({ rows, summary: s, table, meta, preparedOn }: {
       ["Manufacturing site named in a public Canadian record", "0", "0%", ...(s.matched.units ? ["0%"] : [])],
       ["WHO 2024 or AMRIA 2026 discharge target (PNEC) exists for an ingredient", ...share(s.pnec)],
       ["On Health Canada’s Critical and Vulnerable Drug List", ...share(s.critical)],
+      ["Only one DIN owner for the ingredient, strength, form and route", ...share(s.soleOwner)],
     ])] : []),
     ...(s.nameOnly > 0 ? [`${plural(s.nameOnly, "line")} gave a name and no DIN, so ${s.nameOnly === 1 ? "it is" : "they are"} left out of every figure above.`] : []),
     ...(s.nameMismatch > 0 ? [`On ${plural(s.nameMismatch, "line")}, the drug name and the DIN do not agree. Check ${s.nameMismatch === 1 ? "it" : "them"} before you rely on the figures.`] : []),
     "## 3. Supply comes first",
     ...(critical.length > 0
       ? [
-          "These products are on the Critical and Vulnerable Drug List, which Health Canada keeps by ingredient and route, not by DIN. Being listed does not mean a shortage now. Ask for evidence, and do not stop or delay an order while you wait for it.",
-          mdTable(["DIN", "Product", "DIN owner", "Lines"], critical.slice(0, MAX_BRIEF_LINES).map(({ drug: d, lines }) => [
-            d.din, md(`${brandName(d)}, ${ingredientList(d)} ${strengthList(d)}`), md(ownerName(d)), lines.slice(0, 6).join(", ") + (lines.length > 6 ? ` and ${lines.length - 6} more` : ""),
+          "These products are on the Critical and Vulnerable Drug List, or have a single DIN owner. Health Canada keeps its list by ingredient and route, not by DIN, and the list is not complete: a product that is not on it can still be one a hospital cannot lose. Ask for evidence, and do not stop or delay an order while you wait for it.",
+          mdTable(["DIN", "Product", "DIN owner", "Why it is protected", "Lines"], critical.slice(0, MAX_BRIEF_LINES).map(({ drug: d, lines }) => [
+            d.din, md(`${brandName(d)}, ${ingredientList(d)} ${strengthList(d)}`), md(ownerName(d)), [d.critical_vulnerable && "On Health Canada’s list", isSoleOwner(d) && "Sole DIN owner"].filter(Boolean).join("; "), lines.slice(0, 6).join(", ") + (lines.length > 6 ? ` and ${lines.length - 6} more` : ""),
           ])),
           ...(critical.length > MAX_BRIEF_LINES ? [`And ${number(critical.length - MAX_BRIEF_LINES)} more, in the audit report.`] : []),
         ]
-      : ["No matched line is on Health Canada’s Critical and Vulnerable Drug List. The same rule holds: ask for evidence, and do not stop or delay an order while you wait for it."]),
+      : ["No matched line is on Health Canada’s Critical and Vulnerable Drug List or has a single DIN owner. Not being on the list does not make a product safe to disrupt. The same rule holds: ask for evidence, and do not stop or delay an order while you wait for it."]),
     `**Interchangeability.** ${INTERCHANGE_NOTE} This brief makes no statement about which products can replace each other.`,
     ...(lowest.length > 0
       ? [
@@ -363,8 +369,8 @@ export function canadaBrief({ rows, summary: s, table, meta, preparedOn }: {
     `## ${lowest.length > 0 ? 5 : 4}. Recommended decisions`,
     [
       "1. Approve sending the disclosure request, in English or French, to each DIN owner on the list, starting with the largest by volume.",
-      "2. Ask the group purchasing organization to add the four RFP questions on manufacturing sites, licence annexes, effluent and confidentiality to the next antibiotic tender.",
-      "3. Record each reply, including any claim of confidentiality, and review it at a later meeting. Make no formulary change on the basis of this brief alone.",
+      "2. Ask the group purchasing organization to add the four RFP questions on manufacturing sites, licence annexes, effluent verification and change notice to the next antibiotic tender.",
+      "3. Record each reply, each refusal and any claim of confidentiality in the DIN Owner Follow-Up Register on this page, and review it at a later meeting. Make no formulary change on the basis of this brief alone.",
     ].join("\n"),
     "## Sources",
     [

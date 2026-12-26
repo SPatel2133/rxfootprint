@@ -1,0 +1,61 @@
+MIT License
+
+Copyright (c) 2026 RxFootprint contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
+
+Third-Party Data Notice
+
+The MIT License above covers the original source code only: pipeline/, web/src/,
+scripts/ and tests/. It does not cover data.
+
+The datasets under web/public/data/, the reference tables in pipeline/ (such as
+who_annex_1.csv and the tables in reference_data.py and bsi.py) and the source
+excerpts in tests/fixtures/ combine facts and text from the sources below. Each
+stays under its own terms, and no right to it is granted here. Where several
+apply to one file, meet all of them. The licenses that apply to each published
+file are listed in web/public/data/datapackage.json.
+
+- US FDA, NIH DailyMed, US EPA and CMS: US government works, generally in the US
+  public domain. Label text written by manufacturers may carry separate rights.
+- ProPublica Rx Inspector data: CC BY-NC 4.0 (attribution, noncommercial use).
+  https://github.com/propublica/rx-inspector-data
+- World Health Organization, Guidance on wastewater and solid waste management
+  for manufacturing of antibiotics (2024), Annex 1: CC BY-NC-SA 3.0 IGO
+  (attribution, noncommercial use, share alike). WHO has not endorsed this work.
+- Health Canada Drug Product Database: contains information licensed under the
+  Open Government Licence - Canada.
+  https://open.canada.ca/en/open-government-licence-canada
+- Health Canada web notices, including the Critical and Vulnerable Drug List:
+  Canada.ca terms, noncommercial reproduction with attribution. Commercial use
+  needs permission. https://www.canada.ca/en/transparency/terms.html
+- AMR Industry Alliance (AMRIA) PNEC table: all rights reserved by the AMR
+  Industry Alliance. Referenced for noncommercial research with a link.
+  Permission is required for redistribution.
+- BSI certificate records: rights reserved by BSI. Only facts on a small reviewed
+  set of certificates are included, each linked to BSI's own page.
+- Access to Medicine Foundation AMR Benchmark: subject to the Foundation's terms.
+  Only short factual summaries with links are included.
+
+Because some of these terms forbid commercial use, the combined datasets are not
+cleared for commercial use. Ask each rights holder first.
+
+This notice describes the sources in good faith and is not legal advice.

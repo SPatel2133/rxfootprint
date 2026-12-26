@@ -306,9 +306,12 @@ def orange_groups(case):
             "ob_group_id": groups.get(key),
             "anda": key[0],
             "best_tier": tier,
-            "factories": [{"fei": str(site), "tier": tier}] if site else [],
+            "route": route,
+            "factories": [{"fei": str(site), "tier": tier, **({"unconfirmed_address_match": True} if guess else {})}]
+            if site
+            else [],
         }
-        for i, (key, labeler, tier, site) in enumerate(held)
+        for i, (key, labeler, tier, site, route, guess) in enumerate(held)
     ]
     ordered = {"3"}
     equivalence.alternatives(index, ordered)
@@ -318,11 +321,33 @@ def orange_groups(case):
             o = by_ndc[ndc]
             check(d["ob_group_id"] and o["ob_group_id"] == d["ob_group_id"] and o is not d, (d, o))
             check(o["factories"] and o["factories"][0]["fei"] not in ordered, o)
+            check(o["anda"] != d["anda"], (d, o))
+            check(not o["factories"][0].get("unconfirmed_address_match"), o)
+            check(sources.routes_compatible(d["route"], o["route"]), (d, o))
             check(equivalence.TIERS.index(o["best_tier"]) < equivalence.TIERS.index(d["best_tier"]), (d, o))
     equivalence.mark_other_applicants(index, listed)
     for d in equivalence.only_products(index):
         others = {x["labeler"] for x in index if x["ob_group_id"] == d["ob_group_id"]} - {d["labeler"]}
         check(not others and listed[d["ob_group_id"]] == {d["anda"]}, d)
+
+
+def vials(case):
+    """A vial or bag strength resolves to its own Orange Book row or to none, never to another size."""
+    amounts, chosen, volume, style, listed_size = case
+    rows = [
+        {"Ingredient": "X", "DF;Route": "INJECTABLE;INJECTION", "Strength": f"EQ {a}MG BASE/VIAL", "Appl_Type": "A", "Appl_No": "1"}
+        for a in amounts
+    ]
+    wanted = sources.orange_key(rows[amounts.index(chosen)])
+    text = f"{chosen} mg/{volume}mL" if style == "total" else f"{Decimal(chosen) / volume} mg/mL"
+    packaging = [{"description": f"10 VIAL in 1 CARTON  / {volume} mL in 1 VIAL"}] if listed_size else []
+    found = sources.product_key(
+        "ANDA-1", text, [{"name": "x", "strength": text}], packaging, "INTRAVENOUS", sources.orange_applications(rows)
+    )
+    resolved = found in {sources.orange_key(r) for r in rows}
+    check(found == wanted or not resolved, (case, found))
+    # A stated container always identifies the row. A bare concentration never does.
+    check(resolved == (listed_size or style == "total"), (case, found))
 
 
 def medicaid_totals(rows):
@@ -495,10 +520,23 @@ def main(seed):
             for _ in range(rng.randint(1, 12))
         ]
         held = [
-            (sources.orange_key(rng.choice(orange)), rng.choice("XYZ"), rng.choice(equivalence.TIERS), rng.randint(0, 5))
+            (
+                sources.orange_key(rng.choice(orange)),
+                rng.choice("XYZ"),
+                rng.choice(equivalence.TIERS),
+                rng.randint(0, 5),
+                rng.choice(["ORAL", "ORAL", "INTRAVENOUS", "ORAL, PARENTERAL"]),
+                rng.random() < 0.2,
+            )
             for _ in range(rng.randint(1, 8))
         ]
         run("Orange Book", (orange, held), orange_groups)
+        amounts = rng.sample([250, 500, 750, 1000, 1250, 2000, 5000, 10000], rng.randint(1, 5))
+        run(
+            "vial strength",
+            (amounts, rng.choice(amounts), rng.choice([2, 4, 5, 10, 20, 50]), rng.choice(["total", "per mL"]), rng.random() < 0.5),
+            vials,
+        )
         rows = [
             (
                 rng.choice(["XX", "XX", "NY", "CA"]),

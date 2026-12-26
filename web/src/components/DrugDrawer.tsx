@@ -3,7 +3,7 @@
 import { ArrowRight, ChevronDown, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DOCUMENTATION_NOTE, findAlternatives, hasOrders, OPTIONS_LABEL, OPTIONS_NOT_COMPARED, supplyStatus, type Alternative } from "@/lib/alternatives";
+import { DOCUMENTATION_NOTE, findAlternatives, hasOrders, OPTIONS_NOT_COMPARED, optionsLabel, supplyStatus, type Alternative } from "@/lib/alternatives";
 import { isFdaOnly, type Mode } from "@/lib/buildMode";
 import { dataOf, useDataset } from "@/lib/data";
 import { certificatesOf, evidenceMatrix, evidenceVerdict, expiryAsOf, isFlagged, operationsOf, siteRole, type SiteRole } from "@/lib/evidence";
@@ -11,9 +11,9 @@ import { date, number, place, plural, siteName, titleCase, usd } from "@/lib/for
 import { indexesFor } from "@/lib/indexes";
 import { companyCertificates } from "@/lib/leaderboard";
 import { apiDeclarations, declaredOnLabel, splFor } from "@/lib/spl";
-import { outsideBsiScope, tierInfo } from "@/lib/tiers";
+import { CERTIFIED_ELSEWHERE, holdsBsiCertificate, outsideBsiScope, siteTierMeaning } from "@/lib/tiers";
 import type { Company, Drug, Factory, FactoryLink, FactoryMap, Source as DataSource } from "@/lib/types";
-import { CertificateScope, EvidenceMatrix, ExpiryNotice, MixedNotice, OverlapNote, PnecTargets, SupplySafeguard } from "./Evidence";
+import { CertificateScope, ChangeChecks, EvidenceMatrix, ExpiryNotice, MixedNotice, OverlapNote, PnecTargets, SharedApplicationBadge, SupplySafeguard } from "./Evidence";
 import { EpaRecord } from "./EpaRecord";
 import { LabelDeclarations, LabelProse, LotNote } from "./LabelDeclarations";
 import { RegulatoryOrders, WastewaterDestination } from "./Orders";
@@ -25,6 +25,8 @@ const LINKAGE: Record<string, string> = {
     "The drug's FDA label lists the establishment by its DUNS number, and that number maps to this FDA facility ID.",
   DAILYMED_SPL:
     "The drug's current DailyMed SPL label declares this establishment by DUNS number for this NDC, mapped to its FDA facility ID.",
+  DAILYMED_SPL_SOURCE:
+    "This label names the product it was repacked from. That source product's label declares this establishment by DUNS number, mapped to its FDA facility ID.",
   ADDRESS_MATCH:
     "The maker's name and address on the FDA label were matched to a registered facility. This is less certain than an ID match.",
   WHO_PQP: "Matched through the WHO Prequalification listing.",
@@ -78,7 +80,8 @@ export function RoleText({ role, labelState, labelRead = true, labelNamesOthers,
   );
 }
 
-function SitePanel({
+/** Exported for tests, which check that a certified site is never told it holds no certificate. */
+export function SitePanel({
   link,
   factory,
   loading,
@@ -141,7 +144,7 @@ function SitePanel({
       {open && (
         <div id={id}>
           <div className="px-4 pb-4">
-            <p className="text-sm text-ink-2">{tierInfo(link.tier, buildMode).meaning}</p>
+            <p className="text-sm text-ink-2">{siteTierMeaning(link.tier, factory, buildMode)}</p>
             {outsideScope && link.tier === "bsi_certified" && (
               <p className="mt-2 text-sm font-medium">The certificates we found for this site do not name this drug.</p>
             )}
@@ -176,6 +179,14 @@ function SitePanel({
               <Fact term="How we linked it">
                 {LINKAGE[link.linkage_method] ?? "See the methods page."}{" "}
                 <span className="font-mono text-xs text-ink-2">{link.linkage_method}</span>
+                {link.unconfirmed_address_match && (
+                  <span className="mt-1 block font-medium text-amber-900">
+                    Unconfirmed address match.{link.address_match_contradicted ? " The label’s own text names another place." : ""}{" "}
+                    {link.bsi_certified
+                      ? "Label text names the same manufacturer, so the site’s certificate is retained on this product, but this link carries no regulatory or EPA entry and never supports an option."
+                      : "We pass on no certificate, order or EPA entry of this site to the product, and it never supports an option."}
+                  </span>
+                )}
                 {source && (
                   <span className="mt-1 block">
                     <Source href={source.url}>{source.name}</Source>
@@ -213,7 +224,9 @@ function SitePanel({
               <p className="mt-2 text-sm text-ink-2">
                 {fdaOnly
                   ? `${echo ? "" : "No US EPA record is matched to this site. "}This build does not load certification or company disclosure, so neither was checked.`
-                  : `This site is not in our reviewed BSI set, and we found no public disclosure${echo || orders > 0 ? "" : " or enforcement record"} for it.`}{" "}
+                  : holdsBsiCertificate(factory)
+                    ? `${CERTIFIED_ELSEWHERE} We found no public disclosure by the company.`
+                    : `This site is not in our reviewed BSI set, and we found no public disclosure${echo || orders > 0 ? "" : " or enforcement record"} for it.`}{" "}
                 That is a gap in the record, not proof of pollution.
               </p>
             )}
@@ -310,11 +323,11 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
   const fdaOnly = isFdaOnly(buildMode);
   const companies = dataOf(useDataset("companies", drug !== null).state);
   const linkSource = meta?.sources.find((s) => s.id === (fdaOnly ? "dailymed_spl" : "propublica_rx_inspector"));
-  const { alternatives, supply } = useMemo(() => {
+  const { alternatives, supply, equivalents } = useMemo(() => {
     const { equivalents } = indexesFor(drugs, factoryMap);
     return drug
-      ? { alternatives: findAlternatives(drug, equivalents), supply: supplyStatus(drug, equivalents) }
-      : { alternatives: [], supply: "not_comparable" as const };
+      ? { alternatives: findAlternatives(drug, equivalents), supply: supplyStatus(drug, equivalents), equivalents }
+      : { alternatives: [], supply: "not_comparable" as const, equivalents };
   }, [drug, drugs, factoryMap]);
   const verdict = drug && evidenceVerdict(drug, evidenceMatrix(drug, factoryMap, { spl: splMap, buildMode }), splMap);
   const ready = factories.state.status !== "loading" && spl.state.status !== "loading";
@@ -396,6 +409,7 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                 )}
               </dl>
               <div className="mt-4 space-y-4 empty:hidden">
+                <SharedApplicationBadge drug={drug} index={equivalents} />
                 <ExpiryNotice drug={drug} factories={factoryMap} asOf={asOf} />
                 <MixedNotice drug={drug} />
               </div>
@@ -489,20 +503,23 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
             </section>
 
             <section>
-              <h3 className="text-lg font-semibold">{OPTIONS_LABEL}</h3>
+              <h3 className="text-lg font-semibold">{optionsLabel(drug)}</h3>
               <p className="mt-1 mb-3 text-sm text-ink-2">{fdaOnly ? OPTIONS_NOT_COMPARED : DOCUMENTATION_NOTE}</p>
               {alternatives.length > 0 ? (
                 <>
                   <p className="mb-3 text-sm text-ink-2">
-                    Same drug, form, strength, route and FDA equivalence code, linked only to more fully documented sites. A
+                    Same drug, form, strength, route and FDA equivalence code, under a different FDA application, linked only to more fully documented sites. A
                     certificate may not cover every product from a site.
                   </p>
                   <OverlapNote items={alternatives} />
                   <AlternativeList key={drug.ndc} items={alternatives} factories={factoryMap} onSelect={onSelect} />
                 </>
               ) : (
-                <SupplySafeguard drug={drug} status={supply} />
+                <SupplySafeguard drug={drug} status={supply} index={equivalents} />
               )}
+              <div className="mt-4">
+                <ChangeChecks drug={drug} meta={meta} />
+              </div>
               <p className="mt-4 rounded-md border border-line bg-canvas p-3 text-sm">{CLINICAL_NOTE}</p>
             </section>
           </div>

@@ -11,7 +11,7 @@ import { dataOf, useDataset } from "@/lib/data";
 import { leaveDrawerEntry, pushDrawerEntry, replaceUrl } from "@/lib/drawerHistory";
 import { date, number, plural } from "@/lib/format";
 import type { Pnec } from "@/lib/types";
-import { CanadaDrugDrawer, CriticalBadge } from "./CanadaDrugDrawer";
+import { CanadaDrugDrawer, SupplyStatusBadges } from "./CanadaDrugDrawer";
 import { LoadError, SkeletonRows } from "./ui";
 
 const QUICK = ["Ceftriaxone 1 g", "02292270", "Clavulin", "Vancomycin 500 mg", "Pip-tazo 4.5 g"];
@@ -58,11 +58,9 @@ function DinRow({ drug: d, table, onOpen }: { drug: CanadaDrugRecord; table: Pne
         <span className="min-w-0 text-sm">
           <span className="block first-letter:uppercase">{formText(d)}</span>
           <span className="block text-ink-2 first-letter:uppercase">{routeText(d)}</span>
-          {d.critical_vulnerable && (
-            <span className="mt-1 block">
-              <CriticalBadge />
-            </span>
-          )}
+          <span className="mt-1 block">
+            <SupplyStatusBadges drug={d} />
+          </span>
         </span>
         <span className="text-[13px]">
           <Pnecs drug={d} table={table} />

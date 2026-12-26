@@ -15,7 +15,8 @@ else:
 
 TIERS = ("bsi_certified", "company_disclosed", "undisclosed", "epa_flagged", "hotspot_undisclosed")
 A_CODE = re.compile(r"A[A-Z]\d*")
-AB_CODE = re.compile(r"AB\d*")
+# AB for ordinary dosage forms, AP for injected solutions and powders. The code must match exactly.
+OPTION_CODE = re.compile(r"AP|AB\d*")
 MARKETED = {"RX", "OTC"}
 
 
@@ -64,10 +65,30 @@ def ob_group_id(d):
     return None if d.get("orange_book_discontinued") else d.get("ob_group_id")
 
 
+def group_route(group):
+    """The route in a group's "INJECTABLE;INJECTION" heading."""
+    return group.split("|")[1].rpartition(";")[2]
+
+
 def comparable(d):
-    """The group used to offer options. Only AB ratings are offered, as the interface says."""
+    """The group used to offer options. Only AB and AP ratings are offered, as the interface says."""
     group = ob_group_id(d)
-    return group if group and AB_CODE.fullmatch(group.rsplit("|", 1)[1]) else None
+    return group if group and OPTION_CODE.fullmatch(group.rsplit("|", 1)[1]) else None
+
+
+def application(d):
+    return d.get("anda") or d.get("nda")
+
+
+def independent(d, option):
+    """Another labeler's copy of the same FDA application comes from the same source, so it is no alternative."""
+    own, other = application(d), application(option)
+    routes = d.get("route"), option.get("route")
+    return (
+        option["ndc"] != d["ndc"]
+        and not (own and own == other)
+        and (not all(routes) or src.routes_compatible(*routes))
+    )
 
 
 def options_overlap(options):
@@ -83,10 +104,17 @@ def options_overlap(options):
 
 
 def qualifies(d, ordered=frozenset()):
-    """The product's weakest site tier, or None when any site is flagged, regional, or under an order."""
+    """The product's weakest site tier.
+
+    None when any site is flagged, regional, under an order, or known only from an address match.
+    """
     sites = d["factories"]
     if not sites or any(
-        f.get("epa_violation_flag") or f.get("hotspot_id") or f.get("fei") in ordered for f in sites
+        f.get("epa_violation_flag")
+        or f.get("hotspot_id")
+        or f.get("unconfirmed_address_match")
+        or f.get("fei") in ordered
+        for f in sites
     ):
         return None
     worst = max(TIERS.index(f["tier"]) for f in sites)
@@ -97,7 +125,7 @@ def alternatives(index, ordered=frozenset()):
     """List equivalents whose every site is better documented. `ordered` holds FEIs with regulatory orders."""
     members = defaultdict(list)
     for d in index:
-        d["has_cleaner_alternative"] = False
+        d["has_more_documented_option"] = False
         d["more_documented_alternatives"] = []
         d["options_overlap"] = None
         if group := comparable(d):
@@ -106,15 +134,43 @@ def alternatives(index, ordered=frozenset()):
         candidates = [(d, worst) for d in group if (worst := qualifies(d, ordered)) is not None]
         for d in group:
             options = [
-                o for o, worst in candidates if o["ndc"] != d["ndc"] and worst < TIERS.index(d["best_tier"])
+                o for o, worst in candidates if worst < TIERS.index(d["best_tier"]) and independent(d, o)
             ]
             d["more_documented_alternatives"] = [o["ndc"] for o in options]
             d["options_overlap"] = options_overlap(options)
-            d["has_cleaner_alternative"] = bool(options)
+            d["has_more_documented_option"] = bool(options)
+
+
+def labeler_ids(index):
+    """One ID per labeler. FDA spells some names several ways, and some firms hold several labeler codes."""
+    parent = {}
+
+    def root(key):
+        while parent.setdefault(key, key) != key:
+            key = parent[key]
+        return key
+
+    for d in index:
+        code, name = root(("code", d["ndc"].split("-")[0])), root(("name", src.firm(d["labeler"])))
+        parent[max(code, name)] = min(code, name)
+    return {d["ndc"]: root(("code", d["ndc"].split("-")[0])) for d in index}
+
+
+def mark_shared_applications(index):
+    """Count the labelers here selling each product's exact FDA application, its own labeler included.
+
+    Several labels on one application lead back to one application holder, whatever the names on the box.
+    """
+    ids, labelers = labeler_ids(index), defaultdict(set)
+    for d in index:
+        if app := application(d):
+            labelers[app].add(ids[d["ndc"]])
+    for d in index:
+        d["shared_anda_labeler_count"] = len(labelers.get(application(d), ())) or 1
 
 
 def without_other_labeler(index):
-    """AB-rated products with no equivalent from another labeler in this index."""
+    """AB- or AP-rated products with no equivalent from another labeler in this index."""
     labelers = defaultdict(set)
     for d in index:
         if group := comparable(d):
@@ -128,7 +184,7 @@ def mark_other_applicants(index, applications):
     Without this a gap in our index would read as a sole-source product.
     """
     for d in without_other_labeler(index):
-        others = applications.get(d["ob_group_id"], set()) - {d.get("anda") or d.get("nda")}
+        others = applications.get(d["ob_group_id"], set()) - {application(d)}
         if others:
             d["orange_book_other_applications"] = len(others)
 

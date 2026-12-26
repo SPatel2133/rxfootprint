@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { GPO_DISCLAIMER, GPO_TEXT, gpoInsert } from "@/lib/canada/gpoInsert";
+import { GPO_DISCLAIMER, GPO_TEXT, gpoInsert, maxPoints, pointsText } from "@/lib/canada/gpoInsert";
 import type { Lang } from "@/lib/canada/types";
 import { LanguageToggle, TextActions } from "./CanadaLetter";
 
@@ -13,7 +13,7 @@ export function GpoInsertPanel() {
     <section id="gpo-insert" className="shell scroll-mt-28">
       <h2 className="text-[26px] font-semibold sm:text-3xl">Four questions for the next antibiotic tender</h2>
       <p className="mt-3 max-w-[70ch] text-ink-2 sm:text-base">
-        Hospitals mostly buy through a group. This page puts the disclosure request where it carries weight: beside the ESG and water stewardship items in the group’s RFP.
+        Hospitals mostly buy through a group. This page puts the disclosure request where it carries weight: beside the ESG and water stewardship items in the group’s RFP. Effluent verification carries 4 of the 10 points.
       </p>
       <div className="card mt-6 max-w-[860px] overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
@@ -29,14 +29,14 @@ export function GpoInsertPanel() {
             {t.questions.map((q, i) => (
               <li key={q.title}>
                 <h4 className="font-semibold">
-                  {i + 1}. {q.title}
+                  {i + 1}. {q.title} <span className="font-normal text-ink-2">({lang === "fr" ? "maximum" : "up to"} {pointsText(maxPoints(q), lang)})</span>
                 </h4>
                 <p className="mt-1 text-sm">{q.ask}</p>
                 <dl className="mt-2 divide-y divide-line border-y border-line text-sm">
-                  {q.score.map((s, n) => (
-                    <div key={s} className="grid grid-cols-[72px_minmax(0,1fr)] gap-3 py-1.5">
-                      <dt className="font-medium">{t.points[n]}</dt>
-                      <dd className="text-ink-2">{s}</dd>
+                  {q.score.map((s) => (
+                    <div key={s.points} className="grid grid-cols-[72px_minmax(0,1fr)] gap-3 py-1.5">
+                      <dt className="font-medium">{pointsText(s.points, lang)}</dt>
+                      <dd className="text-ink-2">{s.for}</dd>
                     </div>
                   ))}
                 </dl>

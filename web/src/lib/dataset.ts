@@ -2,7 +2,7 @@ import { isFdaOnly } from "./buildMode";
 import type { Meta } from "./types";
 
 /** The parts of meta.json that a citation needs. Read at build time, so any of it may be missing. */
-export type CitedMeta = Partial<Pick<Meta, "generated_at" | "build_mode" | "sources">>;
+export type CitedMeta = Partial<Pick<Meta, "generated_at" | "build_mode" | "sources" | "data_licensing">>;
 
 /** The title that CITATION.cff and datapackage.json use. */
 const NAME = "RxFootprint: antibiotic products, factories and environmental evidence";

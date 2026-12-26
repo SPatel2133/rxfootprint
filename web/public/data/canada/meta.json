@@ -1,9 +1,10 @@
 {
-  "generated_at": "2026-12-26T03:49:04+00:00",
-  "version": "6.1.0",
+  "generated_at": "2026-12-26T05:52:13+00:00",
+  "version": "7.0.0",
   "dpd_extract_date": "2026-12-01",
   "dpd_source_url": "https://www.canada.ca/content/dam/hc-sc/documents/services/drug-product-database/allfiles.zip",
   "dpd_license": "Open Government Licence - Canada",
+  "critical_list_license": "Health Canada Critical and Vulnerable Drug List web page. Canada.ca default terms: noncommercial reproduction with attribution. Commercial use needs permission. Not under the Open Government Licence.",
   "critical_list_source_url": "https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/drug-shortages/critical-vulnerable-list.html",
   "critical_list_checked_at": "2026-12-25",
   "critical_list_modified": "2026-04-13",
@@ -34,6 +35,7 @@
     "metronidazole, parenteral",
     "penicillin G, parenteral",
     "piperacillin and tazobactam, parenteral",
+    "pyrazinamide, oral",
     "rifampin, oral",
     "sulfamethoxazole and trimethoprim, parenteral",
     "tigecycline, parenteral",
@@ -42,12 +44,13 @@
   "counts": {
     "total_marketed_human_dins": 11515,
     "total_marketed_rx_human_dins": 8432,
-    "indexed_antibiotic_dins": 567,
+    "indexed_antibiotic_dins": 569,
     "systemic_j01_dins": 455,
     "j01_with_pnec": 445,
     "unique_din_owners": 69,
-    "critical_vulnerable_dins": 224,
-    "leading_zero_dins": 567
+    "critical_vulnerable_dins": 225,
+    "sole_din_owner_dins": 126,
+    "leading_zero_dins": 569
   },
   "transparency_status": {
     "del_database_status": "Temporarily offline as of 18 December 2026 (Health Canada notice); initial inspection deficiencies discontinued 21 October 2026",

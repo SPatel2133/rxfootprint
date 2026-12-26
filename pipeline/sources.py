@@ -9,6 +9,7 @@ import time
 import zipfile
 from datetime import datetime, timezone
 from decimal import Decimal, DecimalException
+from fractions import Fraction
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -186,6 +187,20 @@ def registrations():
     return result
 
 
+def registration_expirations():
+    """ISO expiration date by FEI, from the same registration row registrations() keeps."""
+    with zipfile.ZipFile(CACHE / "decrs.zip") as z:
+        rows = z.read("drls_reg.txt").decode("cp1252").splitlines()
+    result = {}
+    for line in rows[1:]:
+        cols = [v.strip() for v in line.split("\t")]
+        if len(cols) < 14 or not cols[0].isdigit() or cols[13] == "Y":
+            continue
+        found = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", cols[4])
+        result[str(int(cols[0]))] = f"{found[3]}-{int(found[1]):02}-{int(found[2]):02}" if found else None
+    return result
+
+
 def address_parts(raw):
     if not raw:
         return None, None, None, None
@@ -335,6 +350,151 @@ def normalized_strength(value):
 
     # Require the decimal point between digit runs to avoid retrying every possible split.
     return re.sub(rf"(?:^|(?<=\+))(\d+(?:\.\d+)?|\.\d+)({mass_unit})", milligrams, value)
+
+
+PARENTERAL_ROUTE = re.compile(r"INTRA(?!NASAL|VAGINAL|UTERINE)|PARENTERAL|INJECTION|SUBCUTANEOUS|SUBCONJUNCTIVAL|EPIDURAL|INFILTRATION")
+ROUTE_NAMES = {"AURICULAR (OTIC)": "OTIC", "RESPIRATORY (INHALATION)": "INHALATION"}
+
+
+def route_classes(text):
+    """Comparable routes from an NDC route list or an Orange Book route. All injected routes are one class."""
+    parts = (" ".join(part.upper().split()) for part in re.split(r"[,;]", text or ""))
+    return {"PARENTERAL" if PARENTERAL_ROUTE.search(p) else ROUTE_NAMES.get(p, p) for p in parts if p}
+
+
+def routes_compatible(left, right):
+    """An oral product never matches an injected one. An unknown route matches nothing."""
+    return bool(route_classes(left) & route_classes(right))
+
+
+# --- Injectable strengths ---------------------------------------------------
+#
+# The Orange Book lists a powder vial by its content ("EQ 1GM BASE/VIAL") and a solution by its
+# concentration ("EQ 250MG BASE/ML"). The NDC Directory lists either one per reconstituted volume
+# ("1 g/20mL", "500 mg/2mL", "50 mg/mL"). Both describe one application, so a strength is resolved
+# only among that application's own rows, and only when a single row fits.
+
+UNIT = {
+    "g": ("mg", 1000), "gm": ("mg", 1000), "mg": ("mg", 1),
+    "mcg": ("mg", Fraction(1, 1000)), "ug": ("mg", Fraction(1, 1000)),
+    "ml": ("ml", 1), "l": ("ml", 1000),
+    "[iu]": ("unit", 1), "[usp'u]": ("unit", 1), "units": ("unit", 1), "unit": ("unit", 1),
+}
+NUMBER = r"(\d[\d,]*(?:\.\d+)?|\.\d+)"
+ORANGE_PART = re.compile(
+    rf"(?:eq )?{NUMBER} ?(gm|g|mg|mcg|units)(?: base)?(?:/(vial|ml|{NUMBER} ?ml))?(?: \((?:eq )?{NUMBER} ?(?:mg|gm|mcg)(?: base)?/ml\))?"
+)
+NDC_PART = re.compile(rf"{NUMBER} (g|mg|ug|mcg|\[iu\]|\[usp'u\])/(?:{NUMBER}(?: ?(ml|l|g|mg))?|(ml|g|mg))")
+CONTAINER = re.compile(rf"{NUMBER} (ml|l|g|mg) in 1 (?:vial|bag|bottle|syringe|ampule|container|cartridge)")
+# Labels round the reconstituted volume: "330 mg/mL" in a 3 mL vial is the 1 g product.
+ROUNDING = Fraction(2, 100)
+
+
+def quantity(number, unit):
+    kind, factor = UNIT[unit]
+    return kind, Fraction(number.replace(",", "")) * factor
+
+
+def orange_components(strength):
+    """[(unit, amount, millilitres or None for a whole container)], or None when not plainly stated."""
+    result = []
+    for part in " ".join(strength.lower().split("**", 1)[0].split()).split(";"):
+        found = ORANGE_PART.fullmatch(part.strip())
+        if not found:
+            return None
+        kind, amount = quantity(found[1], found[2])
+        per = found[3]
+        volume = None if per in (None, "vial") else Fraction(1) if per == "ml" else Fraction(found[4].replace(",", ""))
+        result.append((kind, amount, volume))
+    return result
+
+
+def ndc_components(active):
+    """[(unit, amount, denominator unit or None, denominator)] for each active ingredient, or None."""
+    result = []
+    for item in active:
+        found = NDC_PART.fullmatch((item.get("strength") or "").strip().lower())
+        if not found:
+            return None
+        kind, amount = quantity(found[1], found[2])
+        unit = found[4] or found[5]
+        per, volume = quantity(found[3] or "1", unit) if unit else (None, Fraction(found[3].replace(",", "")))
+        result.append((kind, amount, per, volume))
+    return result or None
+
+
+def container_sizes(packaging, unit):
+    """Contents of the innermost container of each package, in mL or mg."""
+    sizes = set()
+    for package in packaging or ():
+        inner = (package.get("description") or "").lower().rsplit(" / ", 1)[-1]
+        if (found := CONTAINER.match(inner.strip())) and UNIT[found[2]][0] == unit:
+            sizes.add(quantity(found[1], found[2])[1])
+    return sizes
+
+
+def same_ingredient_order(row, active):
+    """Active ingredients in the Orange Book's order, or None when the names cannot be paired one to one."""
+    names = [words(part)[:1] for part in row["Ingredient"].split(";")]
+    listed = [words(item.get("name"))[:1] for item in active]
+    if len(names) != len(listed) or len(set(map(tuple, listed))) != len(listed):
+        return None
+    if len(names) == 1:
+        return list(active)
+    if sorted(names) != sorted(listed):
+        return None
+    return [active[listed.index(name)] for name in names]
+
+
+def container_matches(orange, listed, packaging):
+    """Whether a listed strength is the Orange Book's amount per container or per millilitre."""
+    if not orange or not listed or len(orange) != len(listed):
+        return False
+    denominators = {(per, volume) for _, _, per, volume in listed}
+    if len(denominators) != 1 or any(o[0] != n[0] for o, n in zip(orange, listed)):
+        return False
+    ((per, volume),) = denominators
+    # A denominator above 1 mL is itself a container ("1 g/20mL"). "50 mg/mL" needs the package volume.
+    sizes = {volume} if per is None else container_sizes(packaging, per) | ({volume} if volume != 1 else set())
+
+    def fits(size):
+        for (_, amount, millilitres), (_, numerator, _, _) in zip(orange, listed):
+            concentration = numerator / volume
+            if millilitres is None:
+                if size is None or abs(concentration * size - amount) > amount * ROUNDING:
+                    return False
+            # "250MG/50ML" is one bag size. "250MG/ML" leaves the vial size open.
+            elif per != "ml" or concentration != amount / millilitres or millilitres not in (1, size):
+                return False
+        return True
+
+    return any(map(fits, sizes or {None}))
+
+
+def orange_applications(rows):
+    """Injectable Orange Book rows by application, for resolving strengths the text match misses."""
+    result = {}
+    for row in rows:
+        key = orange_key(row)
+        entry = result.setdefault(key[0], {"keys": set(), "rows": []})
+        entry["keys"].add(key)
+        if route_classes(row["DF;Route"].rpartition(";")[2]) == {"PARENTERAL"}:
+            entry["rows"].append((key, row, orange_components(row["Strength"])))
+    return result
+
+
+def product_key(app, strength, active=(), packaging=(), route=None, applications=None):
+    """The Orange Book key for one listing: its text strength, or the only injectable row it can be."""
+    key = (app, normalized_strength(strength))
+    entry = (applications or {}).get(app)
+    if not entry or key in entry["keys"] or "PARENTERAL" not in route_classes(route):
+        return key
+    found = set()
+    for candidate, row, components in entry["rows"]:
+        ordered = same_ingredient_order(row, active)
+        if ordered and container_matches(components, ndc_components(ordered), packaging):
+            found.add(candidate)
+    return found.pop() if len(found) == 1 else key
 
 
 def orange_rows():

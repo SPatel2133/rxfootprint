@@ -1,18 +1,19 @@
-import { CERTIFIED_SITE, findAlternatives, hasOrders, optionsOverlap, OVERLAP_NOTICE, PRESERVE_SUPPLY, supplyStatus, type Alternative, type EquivalenceIndex, type SupplyStatus } from "./alternatives";
+import { applicationText, CERTIFIED_SITE, findAlternatives, optionsOverlap, OVERLAP_NOTICE, PRESERVE_SUPPLY, sharedLabelers, supplyStatus, type Alternative, type EquivalenceIndex, type SupplyStatus } from "./alternatives";
 import { isFdaOnly, type Mode } from "./buildMode";
+import { parseContractDate, renewalStatus, RENEWAL_TAG, unitsInUse, type ContractTerms } from "./contract";
 import { toCsv } from "./csv";
 import { matchName, type NameIndex } from "./drugNames";
 import { evidenceMatrix, mixedEvidence, rowStatusLabel } from "./evidence";
-import { readColumns, type ColumnIndex, type ColumnMap, type FormularyLayout } from "./formularyColumns";
-import { place, plural, siteName } from "./format";
-import { destinationText, orderText } from "./orders";
+import { readColumns, type ColumnIndex, type ColumnMap, type FormularyLayout, type LineParts } from "./formularyColumns";
+import { isoDay, place, plural, siteName } from "./format";
+import { destinationText, orderedSites, orderText } from "./orders";
 import { pnecRow } from "./pnec";
 import { declarationTexts, directDeclarations, sourceDeclarations, splFor } from "./spl";
 import { cleanNdc, isScientific, ndcKeys, RESTORED_ZERO_NOTE, resolveNdc, restoredZeroKeys } from "./ndc";
-import { bsiScope, hasEpaFlag, hasHotspotSite, productTierLabel, tierInfo, TIERS } from "./tiers";
+import { bsiScope, hasEpaFlag, hasHotspotSite, holdsBsiCertificate, isUndisclosed, productTierLabel, tierInfo, TIERS } from "./tiers";
 import type { Drug, EvidenceKey, FactoryMap, SplMap, Tier } from "./types";
 
-export interface FormularyLine {
+export interface FormularyLine extends ContractTerms {
   /** 1-based row in the file, counting titles, blank rows and the header, so it matches a spreadsheet. */
   line: number;
   ndc: string | null;
@@ -42,6 +43,8 @@ export interface AuditRow extends FormularyLine {
   reason: string | null;
   /** What was changed in the NDC before it matched. */
   ndcNormalizedNote?: string;
+  /** Labelers that share this product's FDA application. Set only when there is more than one. */
+  sharedLabelers?: number;
 }
 
 export interface AuditSummary {
@@ -72,10 +75,20 @@ function parseUnits(cell: string | undefined): Pick<FormularyLine, "units" | "ba
   return Number.isSafeInteger(n) && n > 0 ? { units: n } : { units: null, badUnits: cell!.trim() };
 }
 
+function contractTerms(c: LineParts["contract"]): ContractTerms {
+  if (!c) return {};
+  const expiry = c.contract_expiry ? parseContractDate(c.contract_expiry) : null;
+  const terms: ContractTerms = {
+    contractNumber: c.contract_number, awardTier: c.award_tier, contractExpiry: expiry ?? undefined, badExpiry: c.contract_expiry && !expiry ? c.contract_expiry : undefined,
+    unitPrice: c.unit_price, unitOfMeasure: c.unit_of_measure,
+  };
+  return Object.fromEntries(Object.entries(terms).filter(([, v]) => v !== undefined));
+}
+
 /** Reads a CSV with or without a header, or a pasted list of NDCs and drug names. The index, where given, settles which column holds the NDCs. */
 export function readFormulary(text: string, index: ColumnIndex | null = null, chosen: ColumnMap | null = null): { lines: FormularyLine[]; layout: FormularyLayout } {
   const { parts, layout } = readColumns(text, index, chosen);
-  return { lines: parts.map(({ units, ...p }) => ({ ...p, ...parseUnits(units) })), layout };
+  return { lines: parts.map(({ units, contract, ...p }) => ({ ...p, ...parseUnits(units), ...contractTerms(contract) })), layout };
 }
 
 export const parseFormulary = (text: string, index: ColumnIndex | null = null): FormularyLine[] => readFormulary(text, index).lines;
@@ -114,6 +127,7 @@ export function auditLine(line: FormularyLine, index: AuditIndex): AuditRow {
         ].filter(Boolean).join(" "),
       );
     }
+    const labelers = sharedLabelers(drug, index.equivalents);
     return {
       ...line,
       match: "ndc",
@@ -125,6 +139,7 @@ export function auditLine(line: FormularyLine, index: AuditIndex): AuditRow {
       supply: supplyStatus(drug, index.equivalents),
       reason: null,
       ...(restored ? { ndcNormalizedNote: RESTORED_ZERO_NOTE } : {}),
+      ...(labelers > 1 ? { sharedLabelers: labelers } : {}),
     };
   }
 
@@ -179,6 +194,7 @@ function exportNote(r: AuditRow): string | null {
     r.ndcNormalizedNote && `${r.ndcNormalizedNote}.`,
     r.match === "name" && `Name only: ${r.candidates.length} possible products. Add an NDC to identify the factory.`,
     r.badUnits !== undefined && `Quantity "${r.badUnits}" ignored: not a positive whole number.`,
+    r.badExpiry !== undefined && `Contract expiry "${r.badExpiry}" ignored: not a date we can read.`,
   ].filter(Boolean);
   return notes.join(" ") || null;
 }
@@ -213,7 +229,7 @@ export function summarise(rows: AuditRow[]): AuditSummary {
 
 /** Every product the line could mean has a linked site with a US EPA flag or an order from an Indian regulator. */
 export const hasRegulatoryFlag = (r: AuditRow, factories: FactoryMap | null): boolean =>
-  r.tier !== null && r.candidates.every((d) => hasEpaFlag(d) || d.factories.some((f) => hasOrders(factories?.[f.fei])));
+  r.tier !== null && r.candidates.every((d) => hasEpaFlag(d) || orderedSites(d.factories, factories).length > 0);
 
 /** What stands behind "share of volume". Medicaid prescriptions step in only when the list gives no quantity at all. */
 export type VolumeBasis = "units" | "medicaid";
@@ -228,7 +244,19 @@ export interface FormularyVolume {
   lines: number;
 }
 
+/** The different units of measure behind the matched quantities, such as carton and vial. Empty when they can be added up. */
+export function mixedUnits(rows: AuditRow[]): string[] {
+  const found = unitsInUse(rows.filter((r) => r.tier !== null));
+  return found.length > 1 ? found : [];
+}
+
+/** Matched lines at an undisclosed site that nevertheless holds BSI certificates, for other products or stages. */
+export const certifiedElsewhere = (r: AuditRow, factories: FactoryMap | null): boolean =>
+  r.tier !== null && r.tier !== "varies" && isUndisclosed(r.tier) && r.candidates.every((d) => d.factories.some((f) => holdsBsiCertificate(factories?.[f.fei])));
+
+/** Null when no line carries a quantity, and when the quantities are in different units: a carton plus a vial is not a volume. */
 export function formularyVolume(rows: AuditRow[]): FormularyVolume | null {
+  if (mixedUnits(rows).length > 0) return null;
   const basis: VolumeBasis = rows.some((r) => r.units !== null) ? "units" : "medicaid";
   // Several lines can name one product. Its Medicaid volume is national, so it counts once.
   const first = new Map<string, AuditRow>();
@@ -262,7 +290,18 @@ export const metricVolume = (rows: AuditRow[], volume: FormularyVolume, factorie
 
 const MATRIX_COLUMNS: EvidenceKey[] = ["api_identity", "fdf_identity", "certificate_scope", "company_reporting", "regulatory_record"];
 
-export function auditReportCsv(rows: AuditRow[], factories: FactoryMap | null, generatedAt: string, spl: SplMap | null = null, buildMode?: Mode): string {
+const CONTRACT_FIELDS: [string, (r: AuditRow, today: string) => string | null | undefined][] = [
+  ["contract_number", (r) => r.contractNumber],
+  ["award_tier", (r) => r.awardTier],
+  ["contract_expiry", (r) => r.contractExpiry],
+  ["contract_renewal", (r, today) => ({ renewal_window: RENEWAL_TAG, expired: "Contract expired", later: null })[renewalStatus(r.contractExpiry, today) ?? "later"]],
+  ["unit_price", (r) => r.unitPrice],
+  ["unit_of_measure", (r) => r.unitOfMeasure],
+];
+
+export function auditReportCsv(rows: AuditRow[], factories: FactoryMap | null, generatedAt: string, spl: SplMap | null = null, buildMode?: Mode, today = isoDay()): string {
+  // A list without contract terms gets a report without empty columns for them.
+  const contract = rows.some((r) => CONTRACT_FIELDS.some(([, get]) => get(r, today))) ? CONTRACT_FIELDS : [];
   const fdaOnly = isFdaOnly(buildMode);
   /** A blank or a zero would read as "searched and not found". */
   const loaded = <T,>(value: T) => (fdaOnly ? "not checked in this build" : value);
@@ -272,7 +311,7 @@ export function auditReportCsv(rows: AuditRow[], factories: FactoryMap | null, g
       "labeler", "factories", "accountability_tier", "bsi_scope_status", "all_site_tiers", "hotspot_linked",
       "mixed_or_conflicting_site_evidence", "fda_label_declarations", "source_label_declarations", "source_label_discrepancy", ...MATRIX_COLUMNS, "amria_2026_lowest_pnec_ng_l", "who_2024_pnec_res_ng_l", "who_2024_pnec_eco_ng_l",
       "more_documented_option_count", "more_documented_options", "option_distinct_andas", "option_distinct_linked_establishments", "option_overlap_note", "supply_action", "note",
-      "regulatory_orders", "wastewater_destination", "medicaid_rx_2025", "medicaid_spend_2025_usd_before_rebates", "data_generated_at",
+      "regulatory_orders", "wastewater_destination", "medicaid_rx_2025", "medicaid_spend_2025_usd_before_rebates", "fda_application", "shared_application_labeler_count", ...contract.map(([name]) => name), "data_generated_at",
     ],
     ...rows.map((r) => {
       const d = r.drug;
@@ -302,9 +341,9 @@ export function auditReportCsv(rows: AuditRow[], factories: FactoryMap | null, g
         overlap?.andas, overlap?.sites, overlap?.concentrated ? OVERLAP_NOTICE : null,
         needsEscalation(r) ? PRESERVE_SUPPLY : null,
         exportNote(r),
-        d?.factories.flatMap((f) => (factories?.[f.fei]?.regulatory_orders ?? []).map((o) => `FEI ${f.fei}: ${orderText(o)}`)).join(" | "),
+        d && orderedSites(d.factories, factories).flatMap((f) => (factories?.[f.fei]?.regulatory_orders ?? []).map((o) => `FEI ${f.fei}: ${orderText(o)}`)).join(" | "),
         d?.factories.flatMap((f) => destinationText(factories?.[f.fei]) ?? []).join(" | "),
-        d?.medicaid_rx_2025, d?.medicaid_spend_2025,
+        d?.medicaid_rx_2025, d?.medicaid_spend_2025, d && applicationText(d), d && (r.sharedLabelers ?? 1), ...contract.map(([, get]) => get(r, today)),
         generatedAt,
       ];
     }),

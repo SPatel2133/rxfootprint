@@ -16,8 +16,10 @@ from email.utils import parsedate_to_datetime
 from urllib.request import Request
 
 if __package__:
+    from . import reference_data as ref
     from . import sources as src
 else:
+    import reference_data as ref
     import sources as src
 
 YEAR = 2025
@@ -174,6 +176,8 @@ def summary(index, source):
     rows = [d for d in index if d["is_antibiotic"] and d["medicaid_rx_2025"] is not None]
     documented = {"has_bsi_certified", "has_company_disclosed"}
     silent = [d for d in rows if not documented & d["evidence_flags"].keys()]
+    # The labeler may report publicly even where no source names the factory.
+    unreported = [d for d in silent if ref.company(d["labeler"]) not in ref.QUANTIFIED]
     total = sum(d["medicaid_rx_2025"] for d in rows)
     api = sum(d["medicaid_rx_2025"] for d in rows if d["evidence_summary"]["api_identity"] == "documented")
     return {
@@ -184,9 +188,13 @@ def summary(index, source):
         "matched_antibiotic_ndcs": len(rows),
         "total_antibiotic_rx": total,
         "total_antibiotic_spend_usd": sum(d["medicaid_spend_2025"] for d in rows),
+        # Kept under its earlier name for existing readers. The same figure as the next field.
         "undisclosed_rx_share_pct": share(sum(d["medicaid_rx_2025"] for d in silent), total),
+        "undisclosed_rx_share_factory_only_pct": share(sum(d["medicaid_rx_2025"] for d in silent), total),
+        "undisclosed_rx_share_with_labeler_pct": share(sum(d["medicaid_rx_2025"] for d in unreported), total),
         "undisclosed_spend_usd": sum(d["medicaid_spend_2025"] for d in silent),
-        "undisclosed_basis": "No linked site has a matching BSI certificate scope or a company with public "
-        "wastewater reporting. Products with no linked site are included.",
+        "undisclosed_basis": "Factory only: no linked site has a matching BSI certificate scope or a company that "
+        "publishes compliance results. Products with no linked site are included. With labeler: the company named on "
+        "the label does not publish them either. A labeler's reporting does not show who made the product.",
         "api_documented_rx_share_pct": share(api, total),
     }

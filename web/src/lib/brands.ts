@@ -21,6 +21,7 @@ export const BRANDS: Record<string, string[]> = {
 /** Names used outside US labels, and shorthand from orders. */
 export const NAME_SYNONYMS: Record<string, string[]> = {
   clavulanic: ["clavulanate"], coamoxiclav: AMOX_CLAV, amoxiclav: AMOX_CLAV, cotrimoxazole: TMP_SMX, tmpsmx: TMP_SMX, smxtmp: TMP_SMX, smztmp: TMP_SMX,
+  piptazo: ["piperacillin", "tazobactam"], vanco: ["vancomycin"],
   smx: ["sulfamethoxazole"], smz: ["sulfamethoxazole"], tmp: ["trimethoprim"],
   rifampicin: ["rifampin"], rifampin: ["rifampicin"], cefalexin: ["cephalexin"], cefazoline: ["cefazolin"], hcl: ["hydrochloride"], hbr: ["hydrobromide"], sulphate: ["sulfate"],
 };
@@ -31,7 +32,8 @@ export const joinBrandSpellings = (text: string): string =>
     .replace(/\bz[\s-]?pa(?:k|c|ck)s?\b/gi, "zpak")
     .replace(/\bco[\s-](amoxiclav|trimoxazole)\b/gi, "co$1")
     .replace(/\b(tmp|sm[xz])\s*[-/]\s*(tmp|sm[xz])\b/gi, "$1 $2")
-    .replace(/\bclavulanic\s+acid\b/gi, "clavulanic");
+    .replace(/\bclavulanic\s+acid\b/gi, "clavulanic")
+    .replace(/\bpip(?:eracillin)?\s*[-/ ]\s*tazo\b/gi, "piptazo");
 
 /** "Bactrim DS" is the double-strength tablet, 800 mg with 160 mg. */
 export const isDoubleStrength = (words: string[]): boolean =>

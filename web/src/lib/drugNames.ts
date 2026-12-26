@@ -1,5 +1,6 @@
 import { BRANDS, DOUBLE_STRENGTH_MG, isDoubleStrength, joinBrandSpellings, NAME_SYNONYMS } from "./brands";
 import { comparableDoses, doseMatches, readDoses, recordDoses } from "./doses";
+import { routeKinds } from "./alternatives";
 import { stripPackSize } from "./packSize";
 import type { Drug } from "./types";
 
@@ -15,7 +16,7 @@ export const SALTS = new Set(
     "chloride bicarbonate carbonate gluconate axetil proxetil").split(" "),
 );
 
-const SYNONYMS: Record<string, string> = { hcl: "hydrochloride", hbr: "hydrobromide", sulphate: "sulfate", clav: "clavulanate", amox: "amoxicillin" };
+const SYNONYMS: Record<string, string> = { hcl: "hydrochloride", hbr: "hydrobromide", sulphate: "sulfate", clav: "clavulanate", amox: "amoxicillin", sod: "sodium" };
 
 const NOISE = new Set("and with for oral iv im po usp bp the in of mg mcg ug ml iu unit units kg per sdv mdv pf ds rx".split(" "));
 
@@ -34,6 +35,18 @@ export const FORMS: Record<string, string> = {
 
 /** A container is a weaker hint than a form: it narrows the match where it can and is ignored where it cannot. */
 const CONTAINERS = new Set(["vial", "vials", "syringe", "syringes"]);
+
+/** A route written on the order. Weaker orders leave it out, so only these words count. */
+const ROUTES: Record<string, string> = { iv: "PARENTERAL", im: "PARENTERAL", intravenous: "PARENTERAL", intramuscular: "PARENTERAL", po: "ORAL", oral: "ORAL" };
+
+/** Drops products that FDA lists for other routes only. One without a route on record stays, because it may still fit. */
+function byRoute(list: Drug[], text: string): Drug[] {
+  const given = new Set(text.toLowerCase().split(/[^a-z]+/).flatMap((w) => (Object.hasOwn(ROUTES, w) ? [ROUTES[w]!] : [])));
+  return given.size === 0 ? list : list.filter((d) => {
+    const listed = routeKinds(d.route);
+    return listed.size === 0 || [...given].some((r) => listed.has(r));
+  });
+}
 
 const words = (text: string): string[] =>
   readDoses(text)
@@ -108,9 +121,12 @@ export function matchName(written: string, index: NameIndex): NameMatch {
   if (contained.length > 0) byForm = contained;
   if (byForm.length === 0) return { drugs: [], reason: "Drug found, but not in that dosage form." };
 
+  const routed = byRoute(byForm, input);
+  if (routed.length === 0) return { drugs: [], reason: "Drug found, but not for that route." };
+
   const wanted = readDoses(input).doses;
   if (wanted.length === 0 && isDoubleStrength(input.toLowerCase().split(/[^a-z]+/))) wanted.push(...readDoses(`${DOUBLE_STRENGTH_MG} mg`).doses);
-  const byStrength = byForm.filter((d) => {
+  const byStrength = routed.filter((d) => {
     const have = comparableDoses(recordDoses(d.strength, d.dosage_form), d.generic_name, wanted.length);
     return wanted.every((w) => have.some((h) => doseMatches(w, h)));
   });

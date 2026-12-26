@@ -1,9 +1,10 @@
 "use client";
 
-import { TriangleAlert, X } from "lucide-react";
+import { ShieldAlert, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCanadaDataset } from "@/lib/canada/data";
 import { ownerOf, REQUEST_REFERENCES } from "@/lib/canada/letter";
+import { isSoleOwner, NOT_LISTED_LABEL, SOLE_OWNER_LABEL, SOLE_OWNER_NOTE } from "@/lib/canada/owners";
 import {
   brandName, canadaPnecs, CRITICAL_NOTE, formText, ingredientList, ingredientName, OWNER_NOTE, ownerAddress, ownerName, routeText, strengthList, strengthOf, TRANSPARENCY_HEADLINE, withoutPnec,
 } from "@/lib/canada/product";
@@ -20,6 +21,25 @@ export function CriticalBadge() {
     <span className="inline-flex items-center gap-1.5 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[13px] leading-5 font-medium text-amber-950">
       <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
       Critical / Vulnerable list
+    </span>
+  );
+}
+
+export function SoleOwnerBadge() {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[13px] leading-5 font-medium text-amber-950">
+      <ShieldAlert className="size-3.5 shrink-0" aria-hidden="true" />
+      {SOLE_OWNER_LABEL}
+    </span>
+  );
+}
+
+/** Both facts together. "Not on the list" alone reads as "safe to disrupt", which nobody has said. */
+export function SupplyStatusBadges({ drug: d }: { drug: CanadaDrugRecord }) {
+  return (
+    <span className="flex flex-wrap items-center gap-1.5">
+      {d.critical_vulnerable ? <CriticalBadge /> : <span className="text-[13px] text-ink-2">{NOT_LISTED_LABEL}</span>}
+      {isSoleOwner(d) && <SoleOwnerBadge />}
     </span>
   );
 }
@@ -72,6 +92,15 @@ export function CanadaDrugDetails({ drug: d, meta }: { drug: CanadaDrugRecord; m
         </section>
       )}
 
+      {isSoleOwner(d) && (
+        <section aria-label="Sole DIN owner" className="rounded-card border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+          <p className="flex items-center gap-2 font-semibold">
+            <ShieldAlert className="size-4 shrink-0" aria-hidden="true" /> {SOLE_OWNER_LABEL}
+          </p>
+          <p className="mt-1">{SOLE_OWNER_NOTE}</p>
+        </section>
+      )}
+
       <section aria-label="Health Canada record">
         <h3 className="text-lg font-semibold">Health Canada record</h3>
         <dl className="mt-2 border-t border-line pt-2">
@@ -97,6 +126,10 @@ export function CanadaDrugDetails({ drug: d, meta }: { drug: CanadaDrugRecord; m
           <Fact term="Route">{titleCase(d.route) || "Not listed"}</Fact>
           <Fact term="ATC code">{d.atc_code ? `${d.atc_code}${d.atc_name ? `, ${d.atc_name.toLowerCase()}` : ""}${d.is_systemic_j01 ? " (systemic antibacterial)" : ""}` : "Not listed"}</Fact>
           <Fact term="Schedule">{d.schedule || "Not listed"}</Fact>
+          <Fact term="Critical and Vulnerable">
+            <SupplyStatusBadges drug={d} />
+            {!d.critical_vulnerable && <span className="mt-0.5 block text-[13px] text-ink-2">That is not a finding that supply is secure.</span>}
+          </Fact>
           <Fact term="Factory">Not public in Canada</Fact>
           <Fact term="Source">
             <Source href={d.dpd_url}>Health Canada Drug Product Database, DIN {d.din}</Source>

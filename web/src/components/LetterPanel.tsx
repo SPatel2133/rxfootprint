@@ -4,12 +4,13 @@ import { Check, Copy, Download } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useDataset } from "@/lib/data";
 import { download, slug } from "@/lib/download";
-import { isoDay, number, plural } from "@/lib/format";
+import { date, isoDay, number, plural } from "@/lib/format";
 import {
-  defaultRecipient, defaultRecipientMode, disclosureLetter, FDA_ONLY_NOTICE, letterOpenings, OPENING_LABEL, productCount, productScheduleCsv, RANKING_NOTE,
+  defaultRecipient, defaultRecipientMode, disclosureLetter, FDA_ONLY_NOTICE, GROUP_LABEL, letterOpenings, nextRenewal, OPENING_LABEL, productCount, productScheduleCsv, RANKING_NOTE,
   RECIPIENT_MODES, REFERENCES, supplierExpiryWarnings, supplierLabel, technicalAnnex,
-  type LetterOptions, type RecipientMode, type Supplier,
+  type GroupBy, type LetterCoverage, type LetterOptions, type RecipientMode, type Supplier,
 } from "@/lib/letter";
+import { renewalStatus, RENEWAL_TAG } from "@/lib/contract";
 import type { VolumeBasis } from "@/lib/formulary";
 import type { BuildMode } from "@/lib/types";
 import { useCopy } from "@/lib/useCopy";
@@ -21,15 +22,54 @@ type Shared = Pick<LetterOptions, "organization" | "contact" | "date" | "replyBy
 /** What the reader changed for one supplier. Anything unset uses the default for that supplier. */
 type Choice = { mode?: RecipientMode; recipient?: string };
 
+/** Only for a contract that ends soon or has ended. */
+export function RenewalTag({ expiry, asOf }: { expiry: string | null | undefined; asOf: string }) {
+  const status = renewalStatus(expiry, asOf);
+  if (status !== "renewal_window" && status !== "expired") return null;
+  return (
+    <span className={`inline-block rounded border px-2 py-0.5 text-[13px] leading-5 font-medium ${status === "expired" ? "border-rose-300 bg-rose-50 text-rose-900" : "border-amber-300 bg-amber-50 text-amber-950"}`}>
+      {status === "expired" ? "Contract expired" : RENEWAL_TAG}
+    </span>
+  );
+}
+
 const MODES = Object.keys(RECIPIENT_MODES) as RecipientMode[];
 
+const GROUPS = Object.keys(GROUP_LABEL) as GroupBy[];
+const GROUP_HELP: Record<GroupBy, string> = {
+  labeler: "One letter for each firm named on the label, the one you buy from. It covers products with no factory on record too.",
+  factory: "One letter for each maker behind the linked sites. For buyers who write to manufacturers directly.",
+};
+
+/** How many audited lines the letters reach, and what became of the rest. */
+export function CoverageNote({ c, groupBy }: { c: LetterCoverage; groupBy: GroupBy }) {
+  const rest = [
+    c.unlinked > 0 && `${plural(c.unlinked, "line has", "lines have")} no linked factory, so only the ${GROUP_LABEL.labeler.toLowerCase()} view writes about ${c.unlinked === 1 ? "it" : "them"}`,
+    c.settled > 0 && `${plural(c.settled, "line has", "lines have")} no open question`,
+    c.unidentified > 0 && `${plural(c.unidentified, "line has", "lines have")} no NDC match, so nobody to write to`,
+  ].filter(Boolean);
+  return (
+    <p data-coverage={`${c.covered}/${c.total}`} className={`mt-3 max-w-[80ch] text-sm ${c.unlinked > 0 && groupBy === "factory" ? "rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-950" : "text-ink-2"}`}>
+      <strong className="font-semibold text-ink">
+        Letters cover {number(c.covered)} of {plural(c.total, "audited line")}.
+      </strong>{" "}
+      {rest.length > 0 && `${rest.join(". ")}.`}
+    </p>
+  );
+}
+
 /** Rendered only after an audit has run in the browser, so reading today's date here is safe. */
-export function LetterPanel({ suppliers, asOf, buildMode, basis = null }: {
+export function LetterPanel({ suppliers, asOf, buildMode, basis = null, groupBy = "labeler", onGroupBy, coverage = null, mixedUnits = false }: {
   suppliers: Supplier[];
   asOf: string;
   buildMode?: BuildMode | null;
   /** What ranks the suppliers, where the list or the index gives a volume. */
   basis?: VolumeBasis | null;
+  groupBy?: GroupBy;
+  onGroupBy?: (g: GroupBy) => void;
+  coverage?: LetterCoverage | null;
+  /** The quantities are in different units, so they rank nothing. */
+  mixedUnits?: boolean;
 }) {
   const pnec = useDataset("pnec_table");
   const [selected, setSelected] = useState<string | null>(null);
@@ -58,12 +98,21 @@ export function LetterPanel({ suppliers, asOf, buildMode, basis = null }: {
     () =>
       suppliers.map((s) => (
         <option key={s.key} value={s.key}>
-          {supplierLabel(s)} ({productCount(s)}) – {OPENING_LABEL[letterOpenings(s, buildMode)[0]!]}
+          {supplierLabel(s)} ({productCount(s)}) – {nextRenewal(s, asOf) ? RENEWAL_TAG : OPENING_LABEL[letterOpenings(s, buildMode)[0]!]}
         </option>
       )),
-    [suppliers, buildMode],
+    [suppliers, buildMode, asOf],
   );
-  const names = useMemo(() => suppliers.map((s) => ({ key: s.key, name: supplierLabel(s) })), [suppliers]);
+  const names = useMemo(
+    () =>
+      suppliers.map((s) => {
+        const numbers = [...new Set((s.contracts ?? []).flatMap((c) => c.number ?? []))];
+        const ends = (s.contracts ?? []).flatMap((c) => c.expiry ?? []).sort();
+        return { key: s.key, name: supplierLabel(s), contractRef: numbers.join(", "), contractExpiry: ends[0] ?? "" };
+      }),
+    [suppliers],
+  );
+  const contracts = supplier?.contracts ?? [];
 
   const set = (patch: Partial<Shared>) => setOptions((o) => ({ ...o, ...patch }));
   const choose = (patch: Choice) => supplier && setChoices((c) => ({ ...c, [supplier.key]: { ...c[supplier.key], ...patch } }));
@@ -80,11 +129,37 @@ export function LetterPanel({ suppliers, asOf, buildMode, basis = null }: {
         <p className="mt-3 max-w-[70ch] rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">{FDA_ONLY_NOTICE}</p>
       )}
 
+      {onGroupBy && (
+        <fieldset className="mt-5">
+          <legend className="sr-only">Group letters by</legend>
+          <div className="flex flex-wrap items-center gap-3">
+            <span aria-hidden="true" className="text-sm font-medium">
+              Group by
+            </span>
+            <span className="inline-flex overflow-hidden rounded-md border border-line-strong">
+              {GROUPS.map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  aria-pressed={groupBy === g}
+                  onClick={() => onGroupBy(g)}
+                  className="min-h-10 bg-surface px-3.5 text-sm font-medium text-ink-2 hover:text-ink focus-visible:-outline-offset-2 aria-pressed:bg-ink aria-pressed:text-white"
+                >
+                  {GROUP_LABEL[g]}
+                </button>
+              ))}
+            </span>
+            <span className="text-[13px] text-ink-2">{GROUP_HELP[groupBy]}</span>
+          </div>
+        </fieldset>
+      )}
+      {coverage && <CoverageNote c={coverage} groupBy={groupBy} />}
+
       {!supplier || !current ? (
         <div className="card mt-5 p-5">
           <p className="font-medium">No letters to write from this list.</p>
           <p className="mt-1 max-w-[65ch] text-sm text-ink-2">
-            Letters need at least one line matched by NDC to a factory with an open evidence question. Lines matched by name
+            Letters need at least one line matched by NDC with an open evidence question. Lines matched by name
             alone are left out, because we do not know whom you buy from.
           </p>
         </div>
@@ -105,8 +180,20 @@ export function LetterPanel({ suppliers, asOf, buildMode, basis = null }: {
                   <span className="mt-1 block text-[13px] font-normal text-ink-2">
                     {plural(suppliers.length, "supplier")} with open questions on this list. {RANKING_NOTE}
                     {basis === "medicaid" && " Volume is 2025 US Medicaid prescriptions, because your list gives no quantities."}
+                    {mixedUnits && " Your quantities use different units of measure, so volume does not count here."}
                   </span>
                 </label>
+                {contracts.length > 0 && (
+                  <ul aria-label="Contracts with this supplier" className="space-y-1.5 text-sm">
+                    {contracts.map((c) => (
+                      <li key={`${c.number}|${c.expiry}`} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="font-medium">{c.number ?? "Contract"}</span>
+                        {c.expiry && <span className="text-ink-2">ends {date(c.expiry)}</span>}
+                        <RenewalTag expiry={c.expiry} asOf={asOf} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <fieldset>
                   <legend className="text-sm font-medium">Who receives it</legend>
                   <div className="mt-1.5 space-y-2">

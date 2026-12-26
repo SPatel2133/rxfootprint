@@ -2,29 +2,29 @@
 
 import { Check, ChevronDown, Copy, Download, FileUp, Lock, RotateCw } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DOCUMENTATION_NOTE, hasOrders, OPTIONS_LABEL, OPTIONS_NOT_COMPARED, PRESERVE_SUPPLY } from "@/lib/alternatives";
+import { DOCUMENTATION_NOTE, hasOrders, OPTIONS_NOT_COMPARED, optionsLabel, PRESERVE_SUPPLY, type EquivalenceIndex } from "@/lib/alternatives";
 import { buildExecutiveBrief } from "@/lib/brief";
 import { CsvError } from "@/lib/csv";
 import { isFdaOnly, type Mode } from "@/lib/buildMode";
 import { dataOf, useBuildMode, useDataset } from "@/lib/data";
 import { download } from "@/lib/download";
 import { expiryAsOf, isFlagged } from "@/lib/evidence";
-import { isoDay, number, percent, place, plural, siteName } from "@/lib/format";
+import { date, isoDay, number, percent, place, plural, siteName } from "@/lib/format";
 import {
-  auditFormulary, auditReportCsv, columnsInDoubt, formularyVolume, hasRegulatoryFlag, metricVolume, readFormulary, ROW_TIERS, rowTierLabel, summarise, supplyLabel, VOLUME_LABEL,
+  auditFormulary, auditReportCsv, certifiedElsewhere, columnsInDoubt, formularyVolume, hasRegulatoryFlag, metricVolume, mixedUnits, readFormulary, ROW_TIERS, rowTierLabel, summarise, supplyLabel, VOLUME_LABEL,
   type AuditRow, type AuditSummary, type FormularyVolume, type Metric, type RowTier,
 } from "@/lib/formulary";
 import type { ColumnMap } from "@/lib/formularyColumns";
 import { indexesFor } from "@/lib/indexes";
-import { openQuestionSuppliers } from "@/lib/letter";
+import { letterCoverage, openQuestionSuppliers, type GroupBy } from "@/lib/letter";
 import { leaveDrawerEntry, onDrawerEntry, pushDrawerEntry } from "@/lib/drawerHistory";
 import { outsideBsiScope } from "@/lib/tiers";
-import type { Drug, FactoryMap, SplMap } from "@/lib/types";
+import type { Drug, FactoryMap, Meta, SplMap } from "@/lib/types";
 import { ColumnMapping } from "./ColumnMapping";
 import { AlternativeList, DrugDrawer } from "./DrugDrawer";
 import { EpaRecord } from "./EpaRecord";
-import { EvidenceMatrix, ExpiryNotice, MixedNotice, MixedTag, OverlapNote, SupplySafeguard } from "./Evidence";
-import { LetterPanel } from "./LetterPanel";
+import { ChangeChecks, EvidenceMatrix, ExpiryNotice, MixedNotice, MixedTag, OverlapNote, SharedApplicationBadge, SupplySafeguard } from "./Evidence";
+import { LetterPanel, RenewalTag } from "./LetterPanel";
 import { RegulatoryOrders, WastewaterDestination } from "./Orders";
 import { Term } from "./Term";
 import { CLINICAL_NOTE, LoadError, ScopeNote, TierBadge, TierBar } from "./ui";
@@ -45,8 +45,10 @@ interface Input {
 }
 
 /** Share of matched lines, with the share of all uploaded lines and of volume beside it, each naming what it is a share of. */
-export function Metrics({ s, epaFlagged, buildMode, volume, volumeOf }: {
+export function Metrics({ s, epaFlagged, elsewhere = 0, buildMode, volume, volumeOf }: {
   s: AuditSummary;
+  /** Undisclosed lines whose linked site holds BSI certificates, for other products or stages. */
+  elsewhere?: number;
   /** Matched lines with a US EPA flag or an Indian regulator's order at a linked site. */
   epaFlagged: number;
   buildMode?: Mode;
@@ -57,7 +59,7 @@ export function Metrics({ s, epaFlagged, buildMode, volume, volumeOf }: {
   const absent = "source not in this build";
   /** Null where the build never loaded the source. A 0% there would read as a finding. */
   const items: [string, number | null, string, Metric?][] = isFdaOnly(buildMode) ? [
-    ["EPA compliance flag", epaFlagged, "a linked US site is flagged", "flagged"],
+    ["EPA compliance flag", epaFlagged, "a linked US site has public ECHO entries that meet our screening threshold", "flagged"],
     ["BSI AMR certification", null, absent],
     ["Company disclosure", null, absent],
     ["Hotspot region", null, absent],
@@ -65,10 +67,10 @@ export function Metrics({ s, epaFlagged, buildMode, volume, volumeOf }: {
   ] : [
     ["BSI AMR Certified", s.counts.bsi_certified, "linked to a certified site", "certified"],
     ["Company Disclosed", s.counts.company_disclosed, "parent company reports", "disclosed"],
-    ["Undisclosed", undisclosed, "no public disclosure found, and not in our reviewed BSI set", "undisclosed"],
-    ["EPA / regulatory flag", epaFlagged, "a linked site has a US EPA flag or an Indian regulator’s order", "flagged"],
+    ["Undisclosed", undisclosed, elsewhere === 0 ? "no public disclosure found, and not in our reviewed BSI set" : `no public disclosure found. On ${plural(elsewhere, "line")}, a linked site holds reviewed BSI certificate(s) for other products or stages`, "undisclosed"],
+    ["EPA / regulatory flag", epaFlagged, "a linked site has public US EPA ECHO entries that meet our screening threshold, or an Indian regulator’s order", "flagged"],
     ["Hotspot-linked", s.hotspot, `a linked site is in a hotspot region${s.hotspotPossible > 0 ? `. Possible for ${number(s.hotspotPossible)} more matched by name` : ""}`, "hotspot"],
-    ["More-documented AB-rated option", s.withAlternative, "same drug, form, strength, route and code", "option"],
+    ["More-documented AB/AP-rated option", s.withAlternative, "same drug, form, strength, route and code, under another FDA application", "option"],
   ];
   return (
     <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-line bg-line md:grid-cols-3">
@@ -104,12 +106,12 @@ export function NoOptionNote({ s }: { s: AuditSummary }) {
     <ul className="space-y-1.5">
       {s.noBetterOption > 0 && (
         <li>
-          <span className="font-medium text-ink">Comparable, no more-documented option: {plural(s.noBetterOption, "line")}.</span> We compared AB-rated equivalents and found none better documented.
+          <span className="font-medium text-ink">Comparable, no more-documented option: {plural(s.noBetterOption, "line")}.</span> We compared AB- and AP-rated equivalents under other FDA applications and found none better documented.
         </li>
       )}
       {s.notComparable > 0 && (
         <li>
-          <span className="font-medium text-ink">Not comparable (missing TE / unlinked): {plural(s.notComparable, "line")}.</span> The FDA record gives no equivalence rating, or one outside the AB group we compare, so we make no claim.
+          <span className="font-medium text-ink">Not comparable (missing TE / unlinked): {plural(s.notComparable, "line")}.</span> The FDA record gives no equivalence rating, or one other than the AB and AP codes we compare, so we make no claim.
         </li>
       )}
       <li>{PRESERVE_SUPPLY}.</li>
@@ -178,8 +180,10 @@ function MobileSwitcher() {
 }
 
 /** Memoized: a list can show thousands of these, and most state on the page does not concern them. */
-const AuditLine = memo(function AuditLine({ row, factories, spl, asOf, onOpen }: {
+const AuditLine = memo(function AuditLine({ row, factories, spl, meta, equivalents, asOf, onOpen }: {
   row: AuditRow;
+  meta: Meta | null;
+  equivalents: EquivalenceIndex;
   factories: FactoryMap | null;
   spl: SplMap | null;
   asOf: string;
@@ -209,13 +213,20 @@ const AuditLine = memo(function AuditLine({ row, factories, spl, asOf, onOpen }:
           <span className="block text-sm text-ink-2">
             {d && `${[d.strength, d.dosage_form?.toLowerCase()].filter(Boolean).join(" ")}, `}
             line {row.line}
-            {row.units !== null && `, ${number(row.units)} units a year`}
+            {row.units !== null && `, ${number(row.units)} ${row.unitOfMeasure ? `(${row.unitOfMeasure}) ` : ""}units a year`}
             {row.badUnits !== undefined && `, quantity “${row.badUnits}” ignored (not a positive whole number)`}
           </span>
           {row.ndc && (d || row.name) && <span className="block font-mono text-[13px] text-ink-2">{row.ndc}</span>}
           {row.ndcNormalizedNote && d && (
             <span className="block text-[13px] text-ink-2">
               {row.ndcNormalizedNote}. Read as <span className="font-mono">{d.ndc}</span>
+            </span>
+          )}
+          {(row.contractNumber || row.awardTier || row.contractExpiry || row.badExpiry) && (
+            <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2">
+              {[row.contractNumber && `Contract ${row.contractNumber}`, row.awardTier && `tier ${row.awardTier.replace(/^tier\s*/i, "")}`, row.contractExpiry && `ends ${date(row.contractExpiry)}`,
+                row.badExpiry && `expiry “${row.badExpiry}” not readable`].filter(Boolean).join(", ")}
+              <RenewalTag expiry={row.contractExpiry} asOf={asOf} />
             </span>
           )}
         </span>
@@ -250,6 +261,11 @@ const AuditLine = memo(function AuditLine({ row, factories, spl, asOf, onOpen }:
           {row.tier ? <TierBadge tier={row.tier} /> : <span className="text-sm text-ink-2">Not matched</span>}
           {d && <ScopeNote outside={outsideBsiScope(d, factories)} />}
           {d && <MixedTag drug={d} />}
+          {d && row.sharedLabelers && (
+            <span className="mt-1.5 block">
+              <SharedApplicationBadge drug={d} index={equivalents} />
+            </span>
+          )}
         </span>
         <span className="text-sm text-ink-2">{supplyLabel(row)}</span>
         <ChevronDown className={`hidden size-4 text-ink-2 transition-transform md:block ${open ? "rotate-180" : ""}`} aria-hidden="true" />
@@ -285,17 +301,18 @@ const AuditLine = memo(function AuditLine({ row, factories, spl, asOf, onOpen }:
               ))}
               {row.alternatives.length > 0 ? (
                 <div>
-                  <h4 className="text-sm font-semibold">{OPTIONS_LABEL}</h4>
+                  <h4 className="text-sm font-semibold">{optionsLabel(d)}</h4>
                   <p className="mt-1 mb-2 text-sm text-ink-2">
-                    Same drug, form, strength, route and equivalence code, linked only to more fully documented sites. {DOCUMENTATION_NOTE}
+                    Same drug, form, strength, route and equivalence code, under a different FDA application, linked only to more fully documented sites. {DOCUMENTATION_NOTE}
                   </p>
                   <OverlapNote items={row.alternatives} />
                   <AlternativeList items={row.alternatives} factories={factories} onSelect={onOpen} />
                   <p className="mt-3 text-sm text-ink-2">{CLINICAL_NOTE}</p>
                 </div>
               ) : (
-                row.supply && <SupplySafeguard drug={d} status={row.supply} />
+                row.supply && <SupplySafeguard drug={d} status={row.supply} index={equivalents} />
               )}
+              <ChangeChecks drug={d} meta={meta} />
               <button type="button" className="btn" onClick={() => onOpen(d)}>
                 Factory and evidence
               </button>
@@ -373,6 +390,7 @@ export function Auditor() {
   const [tier, setTier] = useState<RowTier | "all" | "none">("all");
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState<Drug | null>(null);
+  const [groupBy, setGroupBy] = useState<GroupBy>("labeler");
   const fileRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLHeadingElement>(null);
 
@@ -380,6 +398,8 @@ export function Auditor() {
   const rows = useMemo(() => (read && drugs ? auditFormulary(read.lines, indexesFor(drugs, factoryMap)) : null), [read, drugs, factoryMap]);
   const summary = useMemo(() => (rows ? summarise(rows) : null), [rows]);
   const epaFlagged = useMemo(() => (rows ?? []).filter((r) => hasRegulatoryFlag(r, factoryMap)).length, [rows, factoryMap]);
+  const elsewhere = useMemo(() => (rows ?? []).filter((r) => certifiedElsewhere(r, factoryMap)).length, [rows, factoryMap]);
+  const units = useMemo(() => (rows ? mixedUnits(rows) : []), [rows]);
   const volume = useMemo(() => (rows ? formularyVolume(rows) : null), [rows]);
   const volumeOf = useMemo(() => (rows && volume ? metricVolume(rows, volume, factoryMap) : null), [rows, volume, factoryMap]);
   const fdaOnly = isFdaOnly(meta?.build_mode);
@@ -390,16 +410,17 @@ export function Auditor() {
   // A letter states what we found, so it waits for the records that say so, and for the build mode that says which sources were searched. Labels and company notes only add detail, so an error there does not block it.
   const lettersReady = meta !== null && factoryMap !== null && labels.state.status !== "loading" && companyData.state.status !== "loading";
   const suppliers = useMemo(
-    () => (rows && lettersReady ? openQuestionSuppliers(rows, { factories: factoryMap, spl, companies }, asOf) : []),
-    [rows, lettersReady, factoryMap, spl, companies, asOf],
+    () => (rows && lettersReady ? openQuestionSuppliers(rows, { factories: factoryMap, spl, companies }, asOf, groupBy) : []),
+    [rows, lettersReady, factoryMap, spl, companies, asOf, groupBy],
   );
+  const coverage = useMemo(() => (rows ? letterCoverage(rows, suppliers) : null), [rows, suppliers]);
   const pnecTable = dataOf(useDataset("pnec_table", rows !== null).state);
   const brief = useMemo(
     () =>
       rows && summary
-        ? buildExecutiveBrief({ rows, summary, pnecTable, preparedOn: isoDay(), dataGeneratedAt: meta?.generated_at, buildMode: meta?.build_mode }, factoryMap)
+        ? buildExecutiveBrief({ rows, summary, pnecTable, preparedOn: isoDay(), dataGeneratedAt: meta?.generated_at, buildMode: meta?.build_mode, companies }, factoryMap)
         : "",
-    [rows, summary, pnecTable, meta, factoryMap],
+    [rows, summary, pnecTable, meta, factoryMap, companies],
   );
   const shown = useMemo(
     () => (rows ?? []).filter((r) => tier === "all" || (tier === "none" ? r.tier === null : r.tier === tier)),
@@ -507,6 +528,8 @@ export function Auditor() {
         <p id="list-help" className="mt-2 text-[13px] text-ink-2">
           CSV columns: <code className="font-mono">ndc</code>, <code className="font-mono">drug_name</code>,{" "}
           <code className="font-mono">annual_units</code>. Any order, and other headings work too. NDCs identify the factory; a name alone cannot.
+          Optional contract columns: <code className="font-mono">contract_number</code>, <code className="font-mono">award_tier</code>, <code className="font-mono">contract_expiry</code>,{" "}
+          <code className="font-mono">unit_price</code>, <code className="font-mono">unit_of_measure</code>.
         </p>
         {problem && (
           <p role="alert" className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900">
@@ -578,7 +601,7 @@ export function Auditor() {
                 >
                   <Download className="size-4" aria-hidden="true" /> Download audit report (CSV)
                 </button>
-                {summary.matched > 0 && <BriefActions brief={brief} disabled={meta === null || factories.state.status === "loading"} />}
+                {summary.matched > 0 && <BriefActions brief={brief} disabled={meta === null || factories.state.status === "loading" || companyData.state.status === "loading"} />}
               </div>
             </div>
 
@@ -612,8 +635,14 @@ export function Auditor() {
               </div>
             ) : (
               <>
+                {units.length > 0 && (
+                  <p role="alert" className="mt-5 max-w-[80ch] rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                    <strong className="font-semibold">Your quantities use different units of measure: {units.join(", ")}.</strong> A carton and a vial cannot be added up, so we show no share of formulary volume. Convert the
+                    column to one unit and run the audit again to see it.
+                  </p>
+                )}
                 <div className="mt-5">
-                  <Metrics s={summary} epaFlagged={epaFlagged} buildMode={meta?.build_mode} volume={volume} volumeOf={volumeOf} />
+                  <Metrics s={summary} epaFlagged={epaFlagged} elsewhere={elsewhere} buildMode={meta?.build_mode} volume={volume} volumeOf={volumeOf} />
                 </div>
                 <div className="mt-4 max-w-[80ch] space-y-1.5 text-sm text-ink-2">
                   <p>{fdaOnly ? OPTIONS_NOT_COMPARED : DOCUMENTATION_NOTE}</p>
@@ -635,7 +664,7 @@ export function Auditor() {
                   )}
                 </div>
                 <p className="mt-4 text-sm text-ink-2">
-                  Terms used below: <Term id="api-fdf">API and FDF</Term>, <Term id="te-codes">AB rating</Term>, <Term id="pnec">PNEC</Term>,{" "}
+                  Terms used below: <Term id="api-fdf">API and FDF</Term>, <Term id="te-codes">AB and AP ratings</Term>, <Term id="pnec">PNEC</Term>,{" "}
                   <Term id="bsi-set">reviewed BSI set</Term>.
                 </p>
                 <div className="mt-6">
@@ -675,7 +704,7 @@ export function Auditor() {
             </div>
             <ul className="card mt-3 divide-y divide-line overflow-hidden">
               {shown.slice(0, limit).map((r) => (
-                <AuditLine key={r.line} row={r} factories={factoryMap} spl={spl} asOf={asOf} onOpen={openDrug} />
+                <AuditLine key={r.line} row={r} factories={factoryMap} spl={spl} meta={meta} equivalents={indexesFor(drugs!, factoryMap).equivalents} asOf={asOf} onOpen={openDrug} />
               ))}
             </ul>
             {shown.length > limit && (
@@ -697,7 +726,7 @@ export function Auditor() {
           )}
           <CompaniesWarning failed={companyData.state.status === "error"} onRetry={companyData.retry} />
           {lettersReady ? (
-            <LetterPanel suppliers={suppliers} asOf={asOf} buildMode={meta.build_mode} basis={volume?.basis ?? null} />
+            <LetterPanel suppliers={suppliers} asOf={asOf} buildMode={meta.build_mode} basis={volume?.basis ?? null} groupBy={groupBy} onGroupBy={setGroupBy} coverage={coverage} mixedUnits={units.length > 0} />
           ) : (
             factories.state.status !== "error" && metaData.state.status !== "error" && (
               <p role="status" className="mt-14 text-ink-2">

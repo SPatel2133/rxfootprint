@@ -1,7 +1,6 @@
 """Company, region and source descriptions built from the reviewed references."""
 
 from collections import Counter
-from datetime import datetime, timezone
 
 if __package__:
     from . import bsi
@@ -21,55 +20,50 @@ def reviewed(name, url, method):
     return {"source_name": name, "source_url": url, "retrieved_at": ref.REVIEWED, "linkage_method": method}
 
 
-def company_presence(slug, name, build_date, matched, unconfirmed):
-    """What BSI's whole directory lists for a company. Never evidence for a site or product."""
-    everything = {r["license"] for r in ref.BSI_ROWS}
-    held = [r for r in bsi.current(ref.BSI_ROWS, build_date.isoformat()) if ref.bsi_company(r["company"]) == slug]
-    numbers = {r["license"] for r in held}
-    if held:
-        countries = sorted({bsi.site_country(r) for r in held})
-        plural = "" if len(numbers) == 1 else "s"
+def company_presence(slug, name):
+    """What a search of BSI's directory shows for a company. Never evidence for a site or product."""
+    query, count, countries = bsi.COMPANY_SEARCH.get(slug, (name, 0, ()))
+    certificates = [
+        c
+        for site in ref.BSI_SITES.values()
+        for c in site[3]
+        if ref.company(c.get("certificate_holder") or site[1]) == slug
+    ]
+    unconfirmed = sum(bool(c.get("address_ambiguity_note")) for c in certificates)
+    if count:
         note = (
-            f"BSI's directory lists {len(numbers)} current certificate{plural} for {name} or its subsidiaries, "
-            f"covering sites in {', '.join(countries)}. "
-            f"{len(numbers & matched)} matched to a US-linked site by exact name and address. "
-            + (
-                f"{len(numbers & unconfirmed)} at a US-linked address where the match is not fully confirmed. "
-                if numbers & unconfirmed
-                else ""
-            )
+            f"On {bsi.REVIEWED}, BSI's public directory listed {count} current certificate{'s'[: count > 1]} for {name} or "
+            f"its subsidiaries, covering sites in {', '.join(countries)}. "
+            f"{len(certificates) - unconfirmed} matched to a US-linked site by exact name and address. "
+            + (f"{unconfirmed} at a US-linked address where the match is not fully confirmed. " if unconfirmed else "")
             + "This is company-level evidence and certifies no product by itself."
         )
     else:
         note = (
-            f"No current certificate for {name} was found among the {len(everything)} in BSI's directory. "
+            f"No current certificate for {name} was found in BSI's public directory on {bsi.REVIEWED}. "
             "Certificates held under an unrelated company name would not be recognized."
         )
     return {
-        "bsi_company_has_certified_sites": bool(held),
-        "bsi_company_certificate_count": len(numbers),
+        "bsi_company_has_certified_sites": bool(count),
+        "bsi_company_certificate_count": count,
         "bsi_company_sites_note": note,
-        "bsi_company_source": bsi_directory_source("COMPANY_NAME"),
+        "bsi_company_source": bsi_directory_source("COMPANY_NAME", query),
     }
 
 
-def bsi_directory_source(method):
+def bsi_directory_source(method, company=None):
     return {
         "source_name": "BSI product directory",
-        "source_url": bsi.results_url(),
-        "retrieved_at": max(r["retrieved_at"] for r in ref.BSI_ROWS),
+        "source_url": bsi.results_url(company),
+        "retrieved_at": bsi.REVIEWED,
         "linkage_method": method,
     }
 
 
-def companies(factories, supplied, ab, index, who, build_date=None):
-    build_date = build_date or datetime.now(timezone.utc).date()  # noqa: UP017 (Python 3.9)
+def companies(factories, supplied, ab, index, who):
     products = {d["ndc"]: d for d in index}
     matches = {(d["ndc"], s["fei"]) for d in index for s in d["factories"] if s["bsi_certified"]}
     result = []
-    recorded = [c for f in factories.values() if f["bsi_amr"] for c in f["bsi_amr"]["certificates"]]
-    unconfirmed = {c["number"] for c in recorded if c["address_ambiguity_note"]}
-    matched = {c["number"] for c in recorded} - unconfirmed
     applicants = Counter(ref.company(x["Applicant"]) for x in who)
     for slug, (name, hq, _, member, channel, url, note) in ref.COMPANIES.items():
         sites = [f for f in factories.values() if f["company_slug"] == slug]
@@ -86,10 +80,13 @@ def companies(factories, supplied, ab, index, who, build_date=None):
                 total_ndcs=len(ndcs),
                 antibiotic_ndcs=len(ndcs & ab),
                 total_factories=len(sites),
+                # Sites with a current FDA registration, and sites known only from historical links.
+                registered_factories=sum(s["registration_active"] for s in sites),
+                unregistered_factories=sum(not s["registration_active"] for s in sites),
                 bsi_certified_factories=certified,
                 hotspot_factories=sum(bool(s["hotspot_id"]) for s in sites),
                 epa_flagged_factories=sum(s["epa_violation_flag"] for s in sites),
-                **company_presence(slug, name, build_date, matched, unconfirmed),
+                **company_presence(slug, name),
                 who_pqp_products=applicants[slug],
                 amria_member=member,
                 amr_benchmark_disclosure=(
@@ -100,24 +97,12 @@ def companies(factories, supplied, ab, index, who, build_date=None):
                     else "undisclosed"
                 ),
                 reporting_channel=channel,
+                public_quantitative_reporting=slug in ref.QUANTIFIED,
                 public_disclosure_note=note,
                 amr_benchmark_summary=note,
-                **(
-                    {"internal_audit_note": ref.INTERNAL_AUDIT_NOTES[slug]}
-                    if slug in ref.INTERNAL_AUDIT_NOTES
-                    else {}
-                ),
                 amr_benchmark_url=url,
                 antibiotic_factory_links=len(antibiotic_links),
                 bsi_certified_antibiotic_links=covered,
-                disclosure_gap_pct=(
-                    round(
-                        100 * (len(antibiotic_links) - covered) / len(antibiotic_links),
-                        1,
-                    )
-                    if antibiotic_links
-                    else None
-                ),
                 sample_antibiotics=[v for v, _ in names.most_common(5)],
                 who_source=src.provenance("who.csv", "WHO_PQP_APPLICANT"),
                 amria_source=(
@@ -137,15 +122,7 @@ def companies(factories, supplied, ab, index, who, build_date=None):
                 **reviewed(AMR, url, "COMPANY_NAME"),
             )
         )
-    return sorted(
-        result,
-        key=lambda x: (
-            x["disclosure_gap_pct"] is None,
-            -(x["disclosure_gap_pct"] or 0),
-            -x["antibiotic_ndcs"],
-            x["slug"],
-        ),
-    )
+    return sorted(result, key=lambda x: (-x["antibiotic_ndcs"], x["slug"]))
 
 
 def hotspots(factories, supplied, ab):
@@ -209,9 +186,8 @@ def reviewed_sources(hot):
             "bsi_directory",
             "BSI Antibiotic Manufacturing Standard directory",
             bsi.results_url(),
-            (f"{len(ref.BSI_ROWS)} listings on {len({r['license'] for r in ref.BSI_ROWS})} certificates. "
-            f"{len(ref.BSI_SITES)} sites match an FDA registration by name and address. "
-            "Other listings count at company level only."),
+            (f"{sum(len(site[3]) for site in ref.BSI_SITES.values())} reviewed certificates at {len(ref.BSI_SITES)} sites that "
+            "match an FDA registration by name and address. The directory itself is linked, not redistributed."),
         ),
         (
             "amr_benchmark",
@@ -236,19 +212,14 @@ def reviewed_sources(hot):
         yield {"id": key, "name": name, "url": url, "coverage": description, "retrieved_at": ref.REVIEWED}
 
 
-def bsi_directory_review(factories):
-    """Every directory certificate is matched to an FEI, reviewed and rejected, or simply unlinked."""
-    numbers = {r["license"] for r in ref.BSI_ROWS}
+def bsi_certificate_review(factories):
+    """The reviewed certificates: matched to an FEI, or checked and rejected."""
     matched = {c["number"]: fei for fei, site in ref.BSI_SITES.items() for c in site[3]}
-    rejected = {n for row in ref.BSI_NOT_MATCHED for n in row["licenses"]}
     return {
-        "directory_rows": len(ref.BSI_ROWS),
-        "directory_certificates": len(numbers),
         "certificates_matched_to_fei": len(matched),
         "certificates_on_linked_sites": sum(fei in factories for fei in matched.values()),
-        "certificates_reviewed_not_matched": len(rejected),
-        "certificates_without_linked_site": len(numbers - matched.keys() - rejected),
+        "certificates_reviewed_not_matched": sum(len(row["licenses"]) for row in ref.BSI_NOT_MATCHED),
         "reviewed_not_matched": ref.BSI_NOT_MATCHED,
-        "sha256": bsi.digest(),
+        "note": "Only sites linked to US products were reviewed. Search BSI's directory for any other certificate.",
         **bsi_directory_source("BSI_SITE_ADDRESS"),
     }

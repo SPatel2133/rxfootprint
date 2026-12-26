@@ -72,6 +72,7 @@ OPERATIONS = {
 OPERATION_SYSTEM = "2.16.840.1.113883.3.26.1.1"
 FDF = {"C43360", "C101510"}
 API = {"C82401"}
+MAKING = API | FDF
 REPACK = {"C73606", "C73607"}
 # Applying a label to repacked goods is part of repacking. On its own it proves neither
 # repacking nor manufacture. Sterilizing and milling are processing steps, never either.

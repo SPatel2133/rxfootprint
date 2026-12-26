@@ -8,6 +8,7 @@ import {
 } from "@/lib/canada/audit";
 import { useCanadaDataset } from "@/lib/canada/data";
 import { dinOwners, type CanadaSupplier } from "@/lib/canada/letter";
+import { isSoleOwner, SOLE_OWNER_NOTE } from "@/lib/canada/owners";
 import { brandName, CRITICAL_NOTE, formText, hasPnec, ingredientList, OWNER_NOTE, ownerAddress, ownerName, strengthList } from "@/lib/canada/product";
 import { canadaIndex } from "@/lib/canada/search";
 import type { CanadaDrugRecord, Lang } from "@/lib/canada/types";
@@ -16,8 +17,9 @@ import { dataOf, useDataset } from "@/lib/data";
 import { download } from "@/lib/download";
 import { leaveDrawerEntry, onDrawerEntry, pushDrawerEntry } from "@/lib/drawerHistory";
 import { isoDay, number, percent, plural } from "@/lib/format";
-import { CanadaDrugDrawer, CriticalBadge } from "./CanadaDrugDrawer";
+import { CanadaDrugDrawer, SupplyStatusBadges } from "./CanadaDrugDrawer";
 import { CanadaLetter, TextActions } from "./CanadaLetter";
+import { RegisterPanel } from "./RegisterPanel";
 import { LoadError } from "./ui";
 
 const MAX_BYTES = 5_000_000;
@@ -51,7 +53,7 @@ export function CanadaMetrics({ s }: { s: CanadaSummary }) {
     },
     {
       label: "Critical and Vulnerable Drug List", value: percent(s.critical.lines, s.matched.lines), of: "of matched lines", volume: volume(s.critical, s.matched.units, "matched volume"),
-      note: `${number(s.critical.lines)} of ${number(s.matched.lines)} are on Health Canada’s list. Protect their supply`,
+      note: `${number(s.critical.lines)} of ${number(s.matched.lines)} are on Health Canada’s list. ${s.soleOwner.lines > 0 ? `${number(s.soleOwner.lines)} have a sole DIN owner, listed or not. ` : ""}Protect their supply`,
     },
   ];
   return (
@@ -175,8 +177,8 @@ const CanadaAuditLine = memo(function CanadaAuditLine({ row: r, onOpen }: { row:
           )}
         </span>
         <span className="text-sm">
-          {d?.critical_vulnerable && <CriticalBadge />}
-          {d && !d.critical_vulnerable && <span className="text-ink-2">{hasPnec(d) ? "PNEC target published" : "No PNEC target"}</span>}
+          {d && <SupplyStatusBadges drug={d} />}
+          {d && <span className="mt-1 block text-[13px] text-ink-2">{hasPnec(d) ? "PNEC target published" : "No PNEC target"}</span>}
           {!d && <span className="text-ink-2">{r.match === "name" ? "Needs a DIN" : KIND_LABEL[r.reading?.kind ?? "din"]}</span>}
         </span>
         <ChevronDown className={`hidden size-4 text-ink-2 transition-transform md:block ${open ? "rotate-180" : ""}`} aria-hidden="true" />
@@ -190,6 +192,7 @@ const CanadaAuditLine = memo(function CanadaAuditLine({ row: r, onOpen }: { row:
                 {ownerAddress(d) && `, ${ownerAddress(d)}`}. <span className="text-ink-2">{OWNER_NOTE}.</span>
               </p>
               {d.critical_vulnerable && <p className="text-amber-950">{CRITICAL_NOTE}</p>}
+              {isSoleOwner(d) && <p className="text-amber-950">{SOLE_OWNER_NOTE}</p>}
               <button type="button" className="btn" onClick={() => onOpen(d)}>
                 Record, targets and letter
               </button>
@@ -222,6 +225,7 @@ function OwnerLetters({ suppliers, hasUnits }: { suppliers: CanadaSupplier[]; ha
   const [options, setOptions] = useState(() => ({ lang: "en" as Lang, organization: "", contact: "", date: isoDay(), replyBy: isoDay(30) }));
   const supplier = suppliers.find((s) => s.key === selected) ?? suppliers[0]!;
   const set = (patch: Partial<typeof options>) => setOptions((o) => ({ ...o, ...patch }));
+  const owners = useMemo(() => suppliers.map((s) => ({ key: s.key, name: s.name })), [suppliers]);
   return (
     <section id="din-letters" className="mt-14 scroll-mt-28">
       <h2 className="text-2xl font-semibold">Ask each DIN owner for the sites</h2>
@@ -264,6 +268,7 @@ function OwnerLetters({ suppliers, hasUnits }: { suppliers: CanadaSupplier[]; ha
         </div>
         <CanadaLetter supplier={supplier} options={options} onLang={(lang) => set({ lang })} schedule />
       </div>
+      <RegisterPanel market="canada" suppliers={owners} selected={supplier.key} onSelect={setSelected} followUp={{ ...options, recipient: supplier.name }} />
     </section>
   );
 }
@@ -281,7 +286,7 @@ export function CanadaAuditor() {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [show, setShow] = useState<"all" | "matched" | "critical" | "name" | "none">("all");
+  const [show, setShow] = useState<"all" | "matched" | "critical" | "sole" | "name" | "none">("all");
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState<CanadaDrugRecord | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -293,7 +298,7 @@ export function CanadaAuditor() {
   const suppliers = useMemo(() => (rows ? dinOwners(rows) : []), [rows]);
   const brief = useMemo(() => (rows && summary ? canadaBrief({ rows, summary, table, meta, preparedOn: isoDay() }) : ""), [rows, summary, table, meta]);
   const shown = useMemo(
-    () => (rows ?? []).filter((r) => show === "all" || (show === "matched" ? r.match === "din" : show === "critical" ? Boolean(r.drug?.critical_vulnerable) : r.match === show)),
+    () => (rows ?? []).filter((r) => show === "all" || (show === "matched" ? r.match === "din" : show === "critical" ? Boolean(r.drug?.critical_vulnerable) : show === "sole" ? r.drug !== null && isSoleOwner(r.drug) : r.match === show)),
     [rows, show],
   );
 
@@ -359,7 +364,7 @@ export function CanadaAuditor() {
   }
 
   const filters = summary && ([
-    ["all", "All lines", summary.total], ["matched", "Matched by DIN", summary.matched.lines], ["critical", "Critical and Vulnerable Drug List", summary.critical.lines],
+    ["all", "All lines", summary.total], ["matched", "Matched by DIN", summary.matched.lines], ["critical", "Critical and Vulnerable Drug List", summary.critical.lines], ["sole", "Sole DIN owner", summary.soleOwner.lines],
     ["name", "Name only", summary.nameOnly], ["none", "Not matched", summary.unmatched],
   ] as const);
 

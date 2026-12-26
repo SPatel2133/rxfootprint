@@ -1,12 +1,13 @@
 "use client";
 
-import { isFdaOnly } from "@/lib/buildMode";
+import { isFdaOnly, type Mode } from "@/lib/buildMode";
 import { dataOf, useDataset } from "@/lib/data";
 import { date, plural } from "@/lib/format";
 import { LOT_NOTE } from "@/lib/spl";
 import { LEVEL_INFO, tierInfo, TIERS } from "@/lib/tiers";
 import type { AttributionLevel } from "@/lib/types";
 import { AMRIA_PNEC_URL, WHO_GUIDANCE_URL } from "@/lib/pnec";
+import { ReuseTerms } from "./ReuseTerms";
 import { Term } from "./Term";
 import { WhoLevels } from "./WhoLevels";
 import { LevelTag, LoadError, Skeleton, Source, TierBadge } from "./ui";
@@ -42,8 +43,8 @@ const LIMITS = [
     "FDA data often links one product to more than one site. The headline badge shows the best documented site. We mark products with mixed or conflicting site evidence and list every flag.",
   ],
   [
-    "EPA flags are not about antibiotics.",
-    "They cover water and waste rules in general, and only US sites. Where we show discharge monitoring, a measured limit exceedance, a late report and an action-level result are listed separately. No comparable open record exists for most other countries.",
+    "EPA flags are our screen, and they are not about antibiotics.",
+    "We flag a site when its public EPA ECHO entries pass a threshold we set. EPA designates nothing by it. The entries cover water and waste rules in general, and only US sites. Where we show discharge monitoring, a measured limit exceedance, a late report and an action-level result are listed separately. No comparable open record exists for most other countries.",
   ],
   [
     "PNEC is a target, not a measurement.",
@@ -55,9 +56,12 @@ const LIMITS = [
   ],
 ];
 
-export function Methodology() {
+/** `buildMode` comes from the file read when the page was built, so nothing about WHO is drawn and then taken away. */
+export function Methodology({ buildMode }: { buildMode?: Mode }) {
   const { state, retry } = useDataset("meta");
   const meta = dataOf(state);
+  const mode = meta?.build_mode ?? buildMode;
+  const fdaOnly = isFdaOnly(mode);
   return (
     <section id="methodology" className="shell mt-16 scroll-mt-28">
       <h2 className="text-[26px] font-semibold sm:text-3xl">Methodology, attribution and limits</h2>
@@ -88,7 +92,7 @@ export function Methodology() {
             <div>
               <TierBadge tier={t} />
             </div>
-            <p className="text-ink-2">{tierInfo(t, meta?.build_mode).meaning}</p>
+            <p className="text-ink-2">{tierInfo(t, mode).meaning}</p>
           </li>
         ))}
       </ul>
@@ -111,25 +115,32 @@ export function Methodology() {
         </p>
       )}
 
-      <WhoLevels />
+      {!fdaOnly && <WhoLevels />}
 
       <h3 className="mt-10 text-xl font-semibold">The evidence audit matrix</h3>
       <p className="mt-2 max-w-[75ch]">
         Each product is checked on five questions: who made the ingredient, who made the finished dose, what a certificate
         covers, what the company reports and what regulators have on record. We adapted them from the example audit
         checklist in <Source href={WHO_GUIDANCE_URL}>WHO’s 2024 guidance</Source> (Annex 6, Table A6.1). WHO’s checklist is
-        for inspecting a site. Ours covers public records only. Discharge targets come from the same guidance (Annex 1) and
-        from <Source href={AMRIA_PNEC_URL}>AMR Industry Alliance Table 1</Source>.
+        for inspecting a site. Ours covers public records only.{" "}
+        {fdaOnly ? (
+          "This build loads no discharge targets."
+        ) : (
+          <>
+            Discharge targets come from the same guidance (Annex 1) and from <Source href={AMRIA_PNEC_URL}>AMR Industry Alliance Table 1</Source>.
+          </>
+        )}
       </p>
 
       <h3 className="mt-10 text-xl font-semibold">How we pick more-documented options</h3>
       <p className="mt-2 max-w-[75ch]">
         An option must sit in the same FDA Orange Book group: one ingredient, form, route, strength and{" "}
-        <Term id="te-codes">equivalence code</Term>, and that code must be in the AB group. Older builds of this data record no group, so there we compare the
-        generic name (including its salt or ester), form, strength, route and code instead. We make no suggestion when the group or code is missing, or when the Orange Book lists
+        <Term id="te-codes">equivalence code</Term>, and that code must be AB (most oral products) or AP (injectables), and identical on both. Older builds of this data record no group, so there we compare the
+        generic name (including its salt or ester), form, strength, route and code instead. An oral product is never offered for an injected one, and
+        another label on the same FDA application is never offered at all, because it is the same source. We make no suggestion when the group or code is missing, or when the Orange Book lists
         the product as discontinued. Every factory linked to the option must be BSI certified or belong to a company
         that discloses, and all of them must rank above the original. One undisclosed or hotspot-linked site rules it out, and so does an EPA flag or an
-        Indian regulator’s order at any site. More documented does not mean lower emissions, and it is not advice to
+        Indian regulator’s order at any site, or a site matched by address alone. More documented does not mean lower emissions, and it is not advice to
         switch. When no option exists, we say to preserve supply and ask for evidence at contract renewal. We count the applications and sites behind the
         options, and say so when they all rest on one. We do not score how independent they are.
       </p>
@@ -148,10 +159,11 @@ export function Methodology() {
         Reuse
       </h3>
       <p className="mt-2 max-w-[75ch]">
-        {isFdaOnly(meta?.build_mode)
+        {fdaOnly
           ? "This build uses FDA, DailyMed and EPA records, which are generally in the public domain. Label text can carry separate rights, so this is not legal clearance."
-          : "The dataset as a whole is for noncommercial use. ProPublica’s data is CC BY-NC 4.0. WHO’s 2024 guidance, including its PNEC table, is CC BY-NC-SA 3.0 IGO. FDA and EPA records are generally in the public domain. BSI, AMR Industry Alliance and Access to Medicine Foundation material is under their own terms."}
+          : "The dataset as a whole is for noncommercial use, because some of its sources allow nothing else. No single licence covers it. These are the terms source by source."}
       </p>
+      <ReuseTerms licensing={meta?.data_licensing} buildMode={mode} />
 
       <h3 id="sources" className="mt-10 scroll-mt-28 text-xl font-semibold">
         Data sources
@@ -174,16 +186,6 @@ export function Methodology() {
             </li>
           ))}
         </ul>
-      )}
-      {meta?.data_licensing && (
-        <>
-          <h4 className="mt-6 font-semibold">Reuse terms by source</h4>
-          <ul className="mt-2 max-w-[75ch] space-y-1 text-sm text-ink-2">
-            {Object.entries(meta.data_licensing).map(([source, terms]) => (
-              <li key={source}>{terms}</li>
-            ))}
-          </ul>
-        </>
       )}
     </section>
   );

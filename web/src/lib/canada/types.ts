@@ -33,6 +33,9 @@ export interface CanadaDrugRecord {
   is_systemic_j01: boolean;
   critical_vulnerable: boolean;
   critical_vulnerable_note?: string | null;
+  /** DIN owners that market the same ingredients, strength, form and route. Filled in by withOwnerCounts for older builds. */
+  group_din_owner_count?: number | null;
+  sole_din_owner_in_group?: boolean | null;
   site_link_status: "not_public_in_canada";
   dpd_url: string;
 }

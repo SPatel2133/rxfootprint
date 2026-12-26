@@ -1,375 +1,131 @@
-"""Acquire BSI's public Antibiotic Manufacturing Standard directory.
+"""Reviewed BSI certificates for sites linked to US products.
 
-    python3 pipeline/bsi.py [--refresh]
+This is a small hand-checked table, not a copy of BSI's directory. Each certificate was read on BSI's
+public pages and matched to one FDA registration by name and address. Every record links back to its
+entry there. To update one, open certificate_url(number), correct the row, and advance REVIEWED.
 
-The result is a checked-in snapshot, bsi_directory.csv, which the build reads
-offline. Scope and site decisions stay in reference_data.BSI_SITES, reviewed by
-hand. A directory row on its own only ever establishes company-level presence.
+BSI's directory is BSI's own publication and is not redistributed here.
 """
 
-import argparse
-import csv
-import hashlib
-import html
-import re
-import time
-from collections import Counter
-from pathlib import Path
 from urllib.parse import quote, urlencode
 
-if __package__:
-    from . import sources as src
-else:
-    import sources as src
-
+REVIEWED = "2026-12-26"
 BASE = (
     "https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/"
     "validation-and-verification/"
 )
 STANDARD = "Antibiotic Manufacturing Standard"
-SNAPSHOT = Path(__file__).with_name("bsi_directory.csv")
-FIELDS = (
-    "license",
-    "product_id",
-    "company",
-    "model",
-    "description",
-    "manufactured_at",
-    "standard_edition",
-    "original_registration_date",
-    "effective_date",
-    "valid_until",
-    "retrieved_at",
-)
-# Page order is unstable, so rows can repeat on one page and go missing from
-# another. Country and company searches recover them. Terms cover parent and trade names.
-COMPANY_QUERIES = (
-    "Sandoz",
-    "Teva",
-    "Pliva",
-    "GlaxoSmithKline",
-    "GSK",
-    "Pfizer",
-    "Hospira",
-    "Cipla",
-    "Shionogi",
-    "Viatris",
-    "Mylan",
-    "Aurobindo",
-    "Eugia",
-    "Apitoria",
-    "Fresenius",
-    "Labesfal",
-    "Dobfar",
-    "Qilu",
-    "Sun Pharma",
-    "Hikma",
-    "Lupin",
-    "Reddy",
-    "Alkem",
-    "Centrient",
-)
+EDITIONS = {
+    "2025": "AMRIA 2.1 (May 2025)",
+    "2022": "AMRIA June 2022, amended September 2022",
+}
+
+# Site as BSI prints it: certificate number: (product ID, name on the certificate, edition, effective, valid until)
+SITES = {
+    "Sandoz GmbH, Biochemiestrasse 10, Kundl, 6250, Austria": {
+        "797870": ("138798", "Sterile Amoxicillin Sodium; Sterile Ampicillin Sodium; Sterile Penicillin G Benzathin; Sterile Penicillin G Sodium; Sterile Penicillin G Procain; Sterile Penicillin G Potassium", "2025", "2026-10-15", "2029-10-11"),
+        "849257": ("166079", "Ampicillin", "2025", "2026-10-21", "2029-10-11"),
+        "849258": ("166080", "Penicillin G Sodium Penicillin G Potassium", "2025", "2026-10-21", "2029-10-11"),
+        "849259": ("166081", "Penicillin V Benzathine Penicillin V Potassium", "2025", "2026-10-21", "2029-10-11"),
+        "849260": ("166082", "Piperacillin/Tazobactam", "2025", "2026-10-21", "2029-10-11"),
+        "849262": ("166083", "Cefadroxil", "2025", "2026-10-21", "2029-10-11"),
+        "849263": ("166084", "Cefalexin", "2025", "2026-10-21", "2029-10-11"),
+        "849264": ("166085", "Cefazolin sodium", "2025", "2026-10-21", "2029-10-11"),
+        "849265": ("166086", "Cefepime", "2025", "2026-10-21", "2029-10-11"),
+        "849266": ("166087", "Cefixime", "2025", "2026-10-21", "2029-10-11"),
+        "849267": ("166089", "Cefpodoxime Proxetil", "2025", "2026-10-21", "2029-10-11"),
+        "849268": ("166090", "Ceftazidime", "2025", "2026-10-21", "2029-10-11"),
+        "849269": ("166091", "Ceftriaxone sodium", "2025", "2026-10-21", "2029-10-11"),
+        "849270": ("166092", "Cefuroxime Axetil", "2025", "2026-10-21", "2029-10-11"),
+    },
+    "ACS DOBFAR S.p.A., Via Fleming, 2, Verona (VR), 37135, Italy": {
+        "835450": ("163720", "Cefazolina", "2025", "2026-04-02", "2029-04-01"),
+        "835451": ("163721", "Cefoxitina", "2025", "2026-04-02", "2029-04-01"),
+        "835452": ("163722", "Ceftriaxone", "2025", "2026-04-02", "2029-04-01"),
+        "835453": ("163723", "Ceftaroline", "2025", "2026-04-02", "2029-04-01"),
+        "835454": ("163725", "Cefuroxima", "2025", "2026-04-02", "2029-04-01"),
+        "835455": ("163726", "Ceftazidima", "2025", "2026-04-02", "2029-04-01"),
+        "835456": ("163727", "Cefepime", "2025", "2026-04-02", "2029-04-01"),
+        "835457": ("163730", "Cefotetan", "2025", "2026-04-02", "2029-04-01"),
+        "835458": ("163731", "Cefotaxime", "2025", "2026-04-02", "2029-04-01"),
+    },
+    "ACS Dobfar S.p.A Via Fleming, 2, Verona (VR), 37135, Itlay": {
+        "801377": ("141737", "Zavicefta (Avibactam + Ceftazidime)", "2022", "2024-02-22", "2027-02-21"),
+    },
+    "ACS DOBFAR SpA, Nucleo Industriale Sant’atto, San Nicolò a Tordino, Teramo, 64100, Italy": {
+        "835446": ("163542", "Meropenem", "2025", "2026-03-13", "2029-03-12"),
+        "835447": ("163543", "Imipenem", "2025", "2026-03-13", "2029-03-12"),
+        "835448": ("163544", "Ertapenem", "2025", "2026-03-13", "2029-03-12"),
+    },
+    "Teva Pharmaceuticals doo, Prilaz baruna Filipovica 25, Zagreb, 10000, Croatia": {
+        "819926": ("148424", "Azithromycin Tablets", "2025", "2025-02-07", "2028-02-06"),
+        "819952": ("148425", "Azithromycin Capsules", "2025", "2025-02-07", "2028-02-06"),
+        "819954": ("148426", "Azithromycin Sterile", "2025", "2025-02-07", "2028-02-06"),
+    },
+    "Mylan Laboratories Limited (A Viatris Company), 284-B,4th Phase, Bommasandra lndustrial Area, Bommasandra Jigani Link Road, Jigani, Taluk: Anekal-Jigani Hobli, District: Bengaluru Urban, Karnataka - 560105, India.": {
+        "839613": ("163316", "Clindamycin (All Dosages)", "2025", "2026-02-17", "2029-02-16"),
+        "839614": ("163317", "Tobramycin (All dosages)", "2025", "2026-02-17", "2029-02-16"),
+        "839615": ("163318", "Vancomycin Hydrochloride (All dosages)", "2025", "2026-02-17", "2029-02-16"),
+    },
+    "Mylan Teoranta (Viatris), Coill Rua Industrial Estate, Inverin, Galway, H91 H336, Ireland": {
+        "835622": ("163954", "Vancomycin Hydrochloride for Injection", "2025", "2026-05-06", "2029-05-05"),
+    },
+    "Cipla Limited, SEZ Phase-2 Plot No. 9 & 10, Pharma Zone, Phase-II, Special Economic Zone, Pithampur Dist, Dhar, Madhya Pradesh, 454775, India": {
+        "812048": ("148272", "Ciprofloxacin", "2022", "2024-12-17", "2027-12-16"),
+        "850230": ("166215", "Fosfomycin", "2025", "2026-11-02", "2029-11-01"),
+    },
+    "Cipla Limited, Plot 9 & 10, Pharma Zone, Phase - II, Indore Special Economic Zone, Pithampur, Sector -III, Dist. Dhar, Madhya Pradesh, Pin 454775, India": {
+        "850231": ("166216", "Nitrofurantoin", "2025", "2026-11-02", "2029-11-01"),
+        "850232": ("166217", "Linezolid", "2025", "2026-11-02", "2029-11-01"),
+        "850233": ("166218", "Levofloxacin", "2025", "2026-11-02", "2029-11-01"),
+    },
+    "Cipla Limited, Plot no- S103-105, Verna Industrial estate, Verna, Goa, 403722, India": {
+        "821425": ("159960", "Azithromycin", "2022", "2025-05-22", "2028-05-21"),
+    },
+    "F. Hoffmann-La Roche AG, Wurmisweg, 4303 Kaiseraugst, Switzerland": {
+        "787356": ("139625", "Rocephin", "2025", "2026-11-10", "2029-11-09"),
+    },
+    "Patheon Inc., 2100 Syntex Court, Mississauga, Ontario, L5N 7K9, Canada": {
+        "843867": ("164906", "Gepotidacin", "2025", "2026-08-11", "2029-08-10"),
+    },
+    "PFIZER IRELAND PHARMACEUTICALS, Ballintaggart, Ringaskiddy, Cork, Dublin, P43 X336, Ireland": {
+        "782472": ("148923", "Azithromycin", "2022", "2025-02-05", "2028-02-04"),
+    },
+    "Antibioticos Do Brasil LTDA., ROD SP-332 - KM 135, Cosmopolis, Sao Paulo, 13151 - 350, Brasil": {
+        "810203": ("145093", "Ceftazidime", "2022", "2024-10-03", "2027-10-02"),
+    },
+}
+CERTIFICATES = {
+    number: dict(
+        zip(("product_id", "model", "edition", "effective_date", "valid_until"), row), manufactured_at=site
+    )
+    for site, rows in SITES.items()
+    for number, row in rows.items()
+}
+
+# How many current certificates a search of BSI's public directory showed for each company on REVIEWED,
+# with the countries of the certified sites. Company-level context only, never evidence for a site or product.
+COMPANY_SEARCH = {
+    "cipla": ("Cipla", 7, ("India",)),
+    "fresenius-kabi": ("Fresenius Kabi", 19, ("Austria", "Poland", "Portugal")),
+    "gsk": ("GSK", 43, ("Algeria", "Canada", "France", "India", "Japan", "Pakistan", "United Kingdom")),
+    "pfizer": ("Pfizer", 3, ("Australia", "Ireland", "Italy")),
+    "sandoz": ("Sandoz", 16, ("Austria",)),
+    "shionogi": ("Shionogi", 2, ("Japan",)),
+    "teva": ("Teva", 3, ("Croatia",)),
+    "viatris": ("Viatris", 8, ("Australia", "Germany", "India", "Ireland")),
+}
 
 
-# Each row has one registered country, so these partition the directory.
-COUNTRIES = [
-    "Algeria",
-    "Australia",
-    "Austria",
-    "Bangladesh",
-    "Belgium",
-    "Brasil",
-    "Canada",
-    "China",
-    "Croatia",
-    "Denmark",
-    "Egypt",
-    "Finland",
-    "France",
-    "Germany",
-    "Greece",
-    "Hungary",
-    "India",
-    "Ireland",
-    "Israel",
-    "Italy",
-    "Japan",
-    "Netherlands",
-    "Norway",
-    "Pakistan",
-    "Poland",
-    "Portugal",
-    "Romania",
-    "Singapore",
-    "Slovakia",
-    "Slovenia",
-    "South Africa",
-    "Spain",
-    "Sweden",
-    "Switzerland",
-    "Taiwan",
-    "Turkey",
-    "United Kingdom",
-    "United States",
-]
-
-
-def card_text(fragment):
-    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", fragment)).split())
-
-
-def parse_results(raw):
-    """Return (reported total, rows) for one page of the product directory."""
-    page = raw.decode("utf-8", errors="replace")
-    total = re.search(r"Results\s+\d+\s*-\s*\d+\s+Of\s+(\d+)", page)
-    rows = []
-    for card in re.findall(r'(?s)<li class="cdc-card">(.*?View Certificate</a>)', page):
-        link = re.search(r"product-directory-details/\?license=([^&\"]+)&(?:amp;)?productid=(\d+)", card)
-        if not link or STANDARD not in card:
-            continue
-        name = re.search(r"(?s)<h2[^>]*>(.*?)</h2>", card)
-        model = re.search(r"(?s)<li><strong>Model number:</strong>(.*?)</li>", card)
-        rows.append(
-            {
-                "license": html.unescape(link[1]).replace("%20", " ").replace("+", " "),
-                "product_id": link[2],
-                "company": card_text(name[1]) if name else "",
-                "model": card_text(model[1]) if model else "",
-            }
-        )
-    return int(total[1]) if total else 0, rows
-
-
-def lines(raw):
-    page = re.sub(r"(?s)<(script|style)\b.*?</\1>", "", raw.decode("utf-8", errors="replace"))
-    page = html.unescape(re.sub(r"<[^>]+>", "\n", page))
-    return [" ".join(line.split()) for line in page.splitlines() if line.strip()]
-
-
-def between(values, start, stops):
-    """Collect lines after the one beginning with `start`, up to any stop line."""
-    for i, line in enumerate(values):
-        if line.startswith(start):
-            found = [line[len(start) :].strip()]
-            for following in values[i + 1 :]:
-                if following.startswith(stops):
-                    break
-                found.append(following)
-            return [x for x in found if x]
-    return []
-
-
-# BSI types this label by hand: "Manufactured at:", "Manufacturing location", "Manufcatured at:".
-SITE_LABEL = re.compile(r"(?:manuf\w*|site|location)(?:\s+(?:at|by|site|location|address))*\s*:?", re.IGNORECASE)
-
-
-def parse_detail(raw):
-    """Contact names and email addresses on these pages are never returned."""
-    text = lines(raw)
-    edition = next((x for x in text if x.startswith("Minimizing risk")), "")
-    table = text[text.index("Branded As") + 1 :] if "Branded As" in text else []
-    footer = next((i for i, x in enumerate(table) if x.startswith(("Explore BSI", "All Products"))), None)
-    table = table[:footer]
-    label = next(((i, m) for i, x in enumerate(table) if (m := SITE_LABEL.match(x))), None)
-    site = []
-    if label:
-        index, match = label
-        site = [table[index][match.end() :].strip(), *table[index + 1 :]]
-    elif "Kitemark advanced search" in text:
-        # One page omits the label. Its address still starts with the client's name.
-        client = text[text.index("Kitemark advanced search") + 1]
-        site = table[table.index(client) :] if client in table else []
-    return {
-        "license": next(iter(between(text, "Certificate number:", ("Description",))), ""),
-        "description": "; ".join(between(text, "Description:", ("Standard",))),
-        "manufactured_at": ", ".join(x.rstrip(",") for x in site if x),
-        "standard_edition": edition,
-    }
-
-
-def parse_certificate(raw):
-    text = lines(raw)
-    dates = between(text, "Original Registration Date", ("Related Sites",))
-    dates = [x for x in dates if re.fullmatch(r"\d{4}-\d{2}-\d{2}", x)]
-    if len(dates) != 4:
-        raise ValueError("Unexpected BSI certificate dates")
-    return {
-        "license": next(iter(between(text, "Certificate Number:", ("Scope",))), ""),
-        "original_registration_date": dates[0],
-        "effective_date": dates[1],
-        "valid_until": dates[3],
-    }
-
-
-def results_url(page=None, company=None, country=None):
+def results_url(company=None):
+    """BSI's public directory search, for one company or for the whole standard."""
     query = {"companyname": company} if company else {"standard": STANDARD}
-    if country:
-        query["country"] = country
-    if page:
-        query["currentPageIndex"] = page
     return BASE + "product-directory-results/?" + urlencode(query)
 
 
-def detail_url(row):
-    return BASE + f"product-directory-details/?license={quote(row['license'])}&productid={row['product_id']}"
+def detail_url(number, product_id):
+    return BASE + f"product-directory-details/?license={quote('KM ' + number)}&productid={product_id}"
 
 
-def certificate_url(license_number):
-    return BASE + "client-directory-certificate/" + quote(license_number)
-
-
-def merge(pages):
-    """Deduplicate on the certificate and product ID, never on the display name."""
-    result = {}
-    for rows in pages:
-        for row in rows:
-            old = result.setdefault((row["license"], row["product_id"]), row)
-            if old != row:
-                raise ValueError(f"Conflicting BSI directory rows for {row['license']}")
-    return result
-
-
-def acquire(refresh=False, seconds=1500):
-    folder = src.CACHE / "bsi" / "directory"
-    folder.mkdir(parents=True, exist_ok=True)
-    deadline = time.monotonic() + seconds
-
-    def fetch(urls, parse):
-        """Reuse a cached page only when it still parses."""
-        found = {}
-        for key in list(urls):
-            path = folder / (key + ".html")
-            if path.exists() and not refresh:
-                try:
-                    found[key] = parse(key, path.read_bytes())[1]
-                    del urls[key]
-                except ValueError:
-                    pass
-
-        def save(key, value):
-            temp = folder / (key + ".part")
-            temp.write_bytes(value[0])
-            temp.replace(folder / (key + ".html"))
-            found[key] = value[1]
-
-        if urls:
-            src.fetch_batch(urls, parse, save, workers=4, interval=0.35, deadline=deadline)
-        return found
-
-    def results(key, raw):
-        total, rows = parse_results(raw)
-        if not total and key.startswith("standard-"):
-            raise ValueError("Missing BSI directory total")
-        return raw, (total, rows)
-
-    total = fetch({"standard-0": results_url()}, results)["standard-0"][0]
-    count = (total + 49) // 50
-    pages = fetch({f"standard-{i}": results_url(i) for i in range(count)}, results)
-    if {n for n, _ in pages.values()} != {total}:
-        raise ValueError("BSI directory changed during pagination. Rerun with --refresh.")
-    paginated = merge(rows for _, rows in pages.values())
-
-    def searches(tag, names):
-        urls = {}
-        for name in names:
-            key = f"{tag}-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-            urls[key] = results_url(**{tag: name})
-        first = fetch(dict(urls), results)
-        more = {
-            f"{key}-{i}": urls[key] + f"&currentPageIndex={i}"
-            for key, (n, _) in first.items()
-            for i in range(1, (n + 49) // 50)
-        }
-        return [rows for found in (first, fetch(more, results)) for _, rows in found.values()]
-
-    listed = merge([paginated.values(), *searches("country", COUNTRIES)])
-    names = {row["company"] for row in listed.values()}
-    listed = merge([listed.values(), *searches("company", sorted(names | set(COMPANY_QUERIES)))])
-    if len(listed) != total:
-        raise ValueError(f"BSI reports {total} rows, found {len(listed)}. Add a country or company query.")
-
-    def detail(key, raw):
-        value = parse_detail(raw)
-        if value["license"].replace(" ", "") != key.split("-")[1] or not value["manufactured_at"]:
-            raise ValueError(f"Unexpected BSI product page {key}")
-        return raw, value
-
-    def certificate(key, raw):
-        value = parse_certificate(raw)
-        if value["license"].replace(" ", "") != key.split("-")[1]:
-            raise ValueError(f"Unexpected BSI certificate page {key}")
-        return raw, value
-
-    details = fetch(
-        {f"product-{k[0].replace(' ', '')}-{k[1]}": detail_url(row) for k, row in listed.items()}, detail
-    )
-    certificates = fetch(
-        {f"certificate-{n.replace(' ', '')}": certificate_url(n) for n in {k[0] for k in listed}}, certificate
-    )
-    rows = []
-    for (number, product), row in sorted(listed.items()):
-        key = number.replace(" ", "")
-        path = folder / f"product-{key}-{product}.html"
-        rows.append(
-            dict(
-                row,
-                **{k: v for k, v in details[path.stem].items() if k != "license"},
-                **{k: v for k, v in certificates["certificate-" + key].items() if k != "license"},
-                retrieved_at=time.strftime("%Y-%m-%d", time.gmtime(path.stat().st_mtime)),
-            )
-        )
-    return total, len(paginated), rows
-
-
-COUNTRY_ALIASES = {"Itlay": "Italy", "Brasil": "Brazil", "P.R. China": "China", "Telangana": "India"}
-
-
-def site_country(row):
-    """Country of the certified site, which can differ from the client's own."""
-    found = [
-        (match.start(), COUNTRY_ALIASES.get(name, name))
-        for name in {*COUNTRIES, *COUNTRY_ALIASES}
-        for match in re.finditer(r"\b" + re.escape(name) + r"\b", row["manufactured_at"])
-    ]
-    if not found:
-        raise ValueError(f"Unknown country for {row['license']}: {row['manufactured_at']}")
-    return max(found)[1]
-
-
-def current(rows, day):
-    """Rows whose certificate is in force on an ISO date."""
-    return [r for r in rows if r["effective_date"] <= day <= r["valid_until"]]
-
-
-def directory(path=SNAPSHOT):
-    with path.open(encoding="utf-8", newline="") as file:
-        rows = list(csv.DictReader(file))
-    keys = Counter((r["license"], r["product_id"]) for r in rows)
-    if not rows or tuple(rows[0]) != FIELDS or max(keys.values()) > 1:
-        raise ValueError("Invalid BSI directory snapshot")
-    return rows
-
-
-def digest(path=SNAPSHOT):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--refresh", action="store_true", help="Ignore cached BSI pages")
-    args = parser.parse_args(argv)
-    total, paginated, rows = acquire(args.refresh)
-    temp = SNAPSHOT.with_suffix(".part")
-    with temp.open("w", encoding="utf-8", newline="") as file:
-        writer = csv.DictWriter(file, FIELDS, lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
-    temp.replace(SNAPSHOT)
-    print(
-        f"Directory reports {total} rows. Pagination gave {paginated} distinct, country and company searches "
-        f"brought it to {len(rows)} rows and {len({r['license'] for r in rows})} certificates."
-    )
-
-
-if __name__ == "__main__":
-    main()
+def certificate_url(number):
+    return BASE + "client-directory-certificate/" + quote("KM " + number)

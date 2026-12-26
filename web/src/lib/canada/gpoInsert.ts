@@ -10,16 +10,23 @@ export const GPO_DISCLAIMER: Record<Lang, string> = {
 interface Question {
   title: string;
   ask: string;
-  /** From no points to full points. */
-  score: [string, string, string];
+  /** What each number of points takes, from none to the most the question can earn. */
+  score: { points: number; for: string }[];
 }
+
+/** Points in order from zero, one per description. */
+const scale = (...levels: string[]): Question["score"] => levels.map((text, points) => ({ points, for: text }));
+
+export const maxPoints = (q: Question): number => Math.max(...q.score.map((s) => s.points));
+
+/** "4 points", "0 point" in French, which counts zero as singular. */
+export const pointsText = (n: number, lang: Lang): string => (lang === "fr" ? `${n} ${n > 1 ? "points" : "point"}` : `${n} ${n === 1 ? "point" : "points"}`);
 
 interface InsertText {
   title: string;
   use: string;
   applies: string;
   questions: Question[];
-  points: [string, string, string];
   ground: string[];
   headings: { questions: string; ground: string; sources: string };
   sources: string[];
@@ -29,32 +36,38 @@ export const GPO_TEXT: Record<Lang, InsertText> = {
   en: {
     title: "RFP insert: antibiotic manufacturing sites and effluent",
     use: "One page, written to sit beside the ESG or water stewardship questions already in an antibiotic tender run by a group purchaser such as HealthPRO, Mohawk Medbuy or Quebec’s Centre d’acquisitions gouvernementales (CAG).",
-    applies: "Applies to every antibiotic DIN offered. Answer for each DIN. Each question is worth 0, 1 or 2 points, 8 in all.",
+    applies: "Applies to every antibiotic DIN offered. Answer for each DIN. 10 points in all: sites 2, licence annex 2, effluent verification 4, change notice and audit 2.",
     questions: [
       {
         title: "Manufacturing sites",
         ask: "Name every site listed in CPID section 2.3.S.2.1 (active ingredient) and section 2.3.P.3.1 (finished dosage form), with its street address, city, country and activity.",
-        score: ["No site named", "Finished-dose sites named, API sites missing or partial", "All API and finished-dose sites named, with addresses"],
+        score: scale("No site named", "Finished-dose sites named, API sites missing or partial", "All API and finished-dose sites named, with addresses"),
       },
       {
         title: "Drug Establishment Licence listing",
         ask: "Provide the matching foreign building annex entries of the importer’s Drug Establishment Licence (FB annex and API FB annex), or the site’s own licence for work done in Canada.",
-        score: ["Not provided", "Provided for some sites", "Provided for every site named in question 1"],
+        score: scale("Not provided", "Provided for some sites", "Provided for every site named in question 1"),
       },
       {
-        title: "Antibiotic effluent",
-        ask: "For each site, state whether it meets the WHO 2024 Good or Stringent level or the AMRIA standard, and give results against the published PNECs. Provide any BSI Kitemark for Minimized Risk of AMR: certificate number, product scope, stage and expiry.",
-        score: ["No evidence", "Company statement, or evidence for some sites, stages or products", "Current third-party verification that covers the product, at both the API and finished-dose sites"],
+        title: "Effluent verification",
+        ask: "For each site, state whether it meets the WHO 2024 Good or Stringent level or the AMRIA standard, where compliance is measured, and the results against the published PNECs. Provide any third-party verification, such as a BSI Kitemark for Minimized Risk of AMR: certificate number, product scope, stage and expiry. It must cover the DIN offered.",
+        score: scale(
+          "No evidence, or a general company statement",
+          "Documented compliance with the PNECs in receiving water, after dilution, for this product",
+          "Current third-party verification of the WHO Good level or the AMRIA standard at the finished-dose site",
+          "The same verification at the API site, or compliance with WHO Stringent before release, tested in undiluted effluent",
+          "Current third-party verification at both the API and finished-dose sites",
+        ),
       },
       {
-        title: "Confidentiality and change notice",
-        ask: "Say which items above, if any, you claim as confidential, DIN by DIN, and why. Commit to tell the purchaser of a change of API or finished-dose site, and give the notice period.",
-        score: ["Blanket claim, or no answer", "Claims limited to named items, no commitment on change notice", "Claims limited to named items or none, with a stated notice period"],
+        title: "Change notice and verification audit",
+        ask: "Commit in the contract to written notice before any change of API or finished-dose site, with the notice period, and to an audit of the evidence above by the purchaser or its agent. Name any item you claim as confidential, DIN by DIN, and why. The purchaser will receive it under a mutual confidentiality agreement.",
+        score: scale("No commitment, or a blanket confidentiality claim", "Change notice or audit clause accepted, not both", "Both accepted, with a stated notice period, and any confidentiality claim limited to named items"),
       },
     ],
-    points: ["0 points", "1 point", "2 points"],
     ground: [
-      "Supply comes first. Score these questions as rated criteria, not as pass or fail. No DIN on Health Canada’s Critical and Vulnerable Drug List should be left without a supplier because of them.",
+      "Supply comes first. Score these questions as rated criteria, not as pass or fail. No sole-source or clinically critical antibiotic should be left without a supplier because of them, whether or not its DIN is on Health Canada’s Critical and Vulnerable Drug List, which is not complete.",
+      "Points hold for the life of the contract. If a scored commitment is not met, or evidence proves wrong or lapses, the supplier files a corrective plan within 30 days. If it fails, the purchaser may rescore, recover any price preference given for the points, and decline renewal. No remedy may interrupt supply to patients.",
       "Do not rank bidders on what is missing from public records. Canada publishes no factory for any DIN, so a gap says nothing about a bidder.",
       "The DIN owner’s Canadian address is not a manufacturing site and earns no points in question 1.",
       "A BSI Kitemark is not WHO certification. Record them apart.",
@@ -71,32 +84,38 @@ export const GPO_TEXT: Record<Lang, InsertText> = {
   fr: {
     title: "Clause d’appel d’offres : lieux de fabrication et effluents d’antibiotiques",
     use: "Une page, conçue pour accompagner les questions ESG ou de gérance de l’eau déjà présentes dans un appel d’offres d’antibiotiques mené par un organisme d’achats groupés comme HealthPRO, Mohawk Medbuy ou le Centre d’acquisitions gouvernementales (CAG) du Québec.",
-    applies: "S’applique à chaque DIN d’antibiotique offert. Répondre pour chaque DIN. Chaque question vaut 0, 1 ou 2 points, pour un total de 8.",
+    applies: "S’applique à chaque DIN d’antibiotique offert. Répondre pour chaque DIN. Total de 10 points : établissements 2, annexe de la licence 2, vérification des effluents 4, préavis de changement et audit 2.",
     questions: [
       {
         title: "Lieux de fabrication",
         ask: "Nommer chaque établissement indiqué aux sections 2.3.S.2.1 (ingrédient actif) et 2.3.P.3.1 (forme posologique finie) du DCIP (CPID), avec l’adresse municipale, la ville, le pays et l’activité.",
-        score: ["Aucun établissement nommé", "Établissements des produits finis nommés, établissements des IPA absents ou incomplets", "Tous les établissements des IPA et des produits finis nommés, avec adresses"],
+        score: scale("Aucun établissement nommé", "Établissements des produits finis nommés, établissements des IPA absents ou incomplets", "Tous les établissements des IPA et des produits finis nommés, avec adresses"),
       },
       {
         title: "Inscription à la licence d’établissement",
         ask: "Fournir les inscriptions correspondantes aux annexes des bâtiments étrangers (produits finis et IPA) de la licence d’établissement de produits pharmaceutiques (LEPP) de l’importateur, ou la licence de l’établissement pour les activités réalisées au Canada.",
-        score: ["Non fournies", "Fournies pour certains établissements", "Fournies pour chaque établissement nommé à la question 1"],
+        score: scale("Non fournies", "Fournies pour certains établissements", "Fournies pour chaque établissement nommé à la question 1"),
       },
       {
-        title: "Effluents d’antibiotiques",
-        ask: "Pour chaque établissement, indiquer s’il respecte le niveau Good (bon) ou Stringent (rigoureux) de l’OMS (2024) ou la norme de l’AMRIA, et donner les résultats par rapport aux PNEC publiées. Fournir tout certificat BSI Kitemark for Minimized Risk of AMR : numéro, produits visés, étape et date d’expiration.",
-        score: ["Aucune preuve", "Déclaration de l’entreprise, ou preuves pour une partie des établissements, des étapes ou des produits", "Vérification en vigueur par un tiers qui vise le produit, aux établissements de l’IPA et du produit fini"],
+        title: "Vérification des effluents",
+        ask: "Pour chaque établissement, indiquer s’il respecte le niveau Good (bon) ou Stringent (rigoureux) de l’OMS (2024) ou la norme de l’AMRIA, le point où la conformité est mesurée et les résultats par rapport aux PNEC publiées. Fournir toute vérification par un tiers, comme un certificat BSI Kitemark for Minimized Risk of AMR : numéro, produits visés, étape et date d’expiration. Elle doit viser le DIN offert.",
+        score: scale(
+          "Aucune preuve, ou déclaration générale de l’entreprise",
+          "Conformité documentée aux PNEC dans le milieu récepteur, après dilution, pour ce produit",
+          "Vérification en vigueur par un tiers du niveau Good de l’OMS ou de la norme de l’AMRIA à l’établissement du produit fini",
+          "La même vérification à l’établissement de l’IPA, ou conformité au niveau Stringent de l’OMS avant le rejet, mesurée dans l’effluent non dilué",
+          "Vérification en vigueur par un tiers aux établissements de l’IPA et du produit fini",
+        ),
       },
       {
-        title: "Confidentialité et avis de changement",
-        ask: "Préciser, DIN par DIN, les éléments ci-dessus jugés confidentiels, s’il y a lieu, et pourquoi. S’engager à aviser l’acheteur de tout changement d’établissement de l’IPA ou du produit fini, et indiquer le délai de préavis.",
-        score: ["Revendication générale, ou aucune réponse", "Revendications limitées à des éléments précis, sans engagement de préavis", "Revendications limitées à des éléments précis, ou aucune, avec un délai de préavis indiqué"],
+        title: "Préavis de changement et audit de vérification",
+        ask: "S’engager par contrat à donner un préavis écrit de tout changement d’établissement de l’IPA ou du produit fini, en indiquant le délai, et à permettre à l’acheteur ou à son mandataire d’auditer les preuves ci-dessus. Nommer, DIN par DIN, tout élément jugé confidentiel, et pourquoi. L’acheteur le recevra aux termes d’une entente de confidentialité mutuelle.",
+        score: scale("Aucun engagement, ou revendication générale de confidentialité", "Clause de préavis ou d’audit acceptée, mais pas les deux", "Les deux acceptées, avec un délai de préavis indiqué, et toute revendication limitée à des éléments précis"),
       },
     ],
-    points: ["0 point", "1 point", "2 points"],
     ground: [
-      "L’approvisionnement passe en premier. Traiter ces questions comme des critères cotés, et non comme des critères éliminatoires. Aucun DIN inscrit à la Liste des médicaments essentiels et vulnérables de Santé Canada ne devrait se retrouver sans fournisseur à cause d’elles.",
+      "L’approvisionnement passe en premier. Traiter ces questions comme des critères cotés, et non comme des critères éliminatoires. Aucun antibiotique à fournisseur unique ou essentiel sur le plan clinique ne devrait se retrouver sans fournisseur à cause d’elles, que son DIN figure ou non à la Liste des médicaments essentiels et vulnérables de Santé Canada, qui n’est pas complète.",
+      "Les points valent pour toute la durée du contrat. Si un engagement coté n’est pas respecté, ou si une preuve est inexacte ou périmée, le fournisseur dépose un plan correctif dans les 30 jours. À défaut, l’acheteur peut réviser la cote, récupérer toute préférence de prix accordée pour ces points et refuser le renouvellement. Aucun recours ne peut interrompre l’approvisionnement des patients.",
       "Ne pas classer les soumissionnaires selon ce qui manque aux registres publics. Le Canada ne publie l’usine d’aucun DIN; une lacune ne dit donc rien d’un soumissionnaire.",
       "L’adresse canadienne du titulaire du DIN n’est pas un lieu de fabrication et ne donne aucun point à la question 1.",
       "Un certificat BSI Kitemark n’est pas une certification de l’OMS. Les consigner séparément.",
@@ -121,7 +140,7 @@ export function gpoInsert(lang: Lang): string {
     t.use,
     t.applies,
     `## ${t.headings.questions}`,
-    ...t.questions.map((q, i) => `**${i + 1}. ${q.title}.** ${q.ask}\n\n${q.score.map((s, n) => `- ${t.points[n]}${lang === "fr" ? " :" : ":"} ${s}`).join("\n")}`),
+    ...t.questions.map((q, i) => `**${i + 1}. ${q.title} (${lang === "fr" ? "maximum" : "up to"} ${pointsText(maxPoints(q), lang)}).** ${q.ask}\n\n${q.score.map((s) => `- ${pointsText(s.points, lang)}${lang === "fr" ? " :" : ":"} ${s.for}`).join("\n")}`),
     `## ${t.headings.ground}`,
     t.ground.map((g) => `- ${g}`).join("\n"),
     `## ${t.headings.sources}`,

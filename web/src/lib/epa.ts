@@ -65,6 +65,17 @@ export function epaSummary(e: EpaEcho): string {
   ].filter(Boolean).join("; ");
 }
 
+/** What the record lists, as the object of a sentence: "9 quarters (CWA) in noncompliance and 1 formal action in five years". */
+export function epaEntries(e: EpaEcho): string {
+  const quarters = epaQuarters(e, 1);
+  const found = [
+    quarters && `${quarters} in noncompliance`,
+    (e.formal_actions_5yr ?? 0) > 0 && `${plural(e.formal_actions_5yr!, "formal action")} in five years`,
+    e.significant_noncompliance === true && "current significant noncompliance",
+  ].filter((t): t is string => typeof t === "string");
+  return found.length > 0 ? found.join(" and ") : `entries under ${epaPrograms(e).join(" and ") || "a program the data does not name"}`;
+}
+
 const ANTIBIOTICS_UNKNOWN = "Antibiotic effluent compliance remains unknown.";
 export const ANTIBIOTIC_MONITORING_NOTE = `Reviewed EPA NPDES parameters did not include antibiotic concentrations. ${ANTIBIOTICS_UNKNOWN}`;
 

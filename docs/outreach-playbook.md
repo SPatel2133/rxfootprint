@@ -2,29 +2,46 @@
 
 **Goal:** get specific corrections from people who can act on this evidence. Publicity comes later, if at all.
 
-**Status:** these are drafts for version 6. Nothing here has been sent, no organization named below has endorsed RxFootprint, and no external practitioner has completed the [validation protocol](practitioner-validation-protocol.md).
+**Status:** these are drafts for version 7.0.0. Nothing here has been sent, no organization named below has endorsed RxFootprint, and no external practitioner has completed the [validation protocol](practitioner-validation-protocol.md).
 
 **First gate: licensing.** ProPublica releases its data under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): noncommercial use, with attribution and a link back to Rx Inspector. RxFootprint's product list and factory links come from it, so adding FDA label data does not remove the limit. WHO's 2024 guidance, the source of the WHO PNECs, is also noncommercial (CC BY-NC-SA 3.0 IGO). **Ask ProPublica first. Do not contact Vizient, Premier or any other purchasing group until ProPublica has answered in writing**, and do not offer a commercial pilot before the rights are settled.
 
+**Check every message against [`LICENSE`](../LICENSE) and [`datapackage.json`](../web/public/data/datapackage.json).** Only the code is under the MIT License. Never write that RxFootprint, its data or its PNEC table is "open source" or "open data".
+
+| Material | Terms | Before you attach or share it |
+|---|---|---|
+| Code | MIT | Free to share |
+| Product and factory data | ProPublica, CC BY-NC 4.0 | Noncommercial only. Credit ProPublica |
+| WHO PNEC values | CC BY-NC-SA 3.0 IGO | Noncommercial, same license. Never imply that WHO endorses this |
+| AMRIA PNEC values | **All rights reserved** | Do not send the table. Link to AMRIA's PDF. Redistribution needs its permission |
+| BSI certificates | Rights reserved by BSI | Link to BSI's page for each certificate. Never send a list that looks like its directory |
+| AMR Benchmark | The Foundation's terms | Short summaries with a link to the report card |
+| Health Canada Drug Product Database | Open Government Licence – Canada | Attribute it |
+| Health Canada Critical and Vulnerable Drug List | Canada.ca terms, noncommercial | Not covered by the Open Government Licence. Commercial use needs permission |
+
 **The `--fda-only` build does not lift this gate yet.** It leaves out ProPublica, WHO, AMRIA and BSI data and holds 3,707 antibiotic NDCs, 2,634 of them linked to a site. It includes CMS Medicaid volume, which is US government data. It has no certificates or PNECs, and the app says so wherever it would otherwise show them. But it is not legal clearance. Mention it to ProPublica as a possible answer, not to a purchasing group as a product. Details are in the [methodology](methodology-and-citations.md#licensing).
 
-## What version 6 does
+## What version 7 does
 
 Use these descriptions. Do not go beyond them.
 
 | Feature | Say | Do not say |
 |---|---|---|
-| Main finding | "No public record names the maker of the active ingredient for 96.5% of US-linked antibiotics (3,187 of 3,303)" | "96.5% of all antibiotics," or that the makers are hiding something |
-| Medicaid volume | "In 2025, US Medicaid paid for 57.3 million outpatient prescriptions of 1,531 indexed antibiotics, $1.705 billion before rebates. 66.7% of those prescriptions ($1.383 billion) had no certified site and no publicly reporting company. 2.1% had a documented API site" | "Hospital spending," "US antibiotic spending," or "$1.383 billion went to polluters" |
+| Main finding | "No public record names the maker of the active ingredient for 96.6% of US-linked antibiotics (3,406 of 3,525). By FDA application instead of product code, across the whole index, it is 93.9% of 1,034" | "96.6% of all antibiotics," or that the makers are hiding something |
+| Medicaid volume | "In 2025, US Medicaid paid for 57.3 million outpatient prescriptions of 1,531 indexed antibiotics, $1.705 billion before rebates. 68.0% of those prescriptions had no certified site and no publicly reporting company behind a linked site. Counting the labeler's own reporting, 54.0%. 2.1% had a documented API site" | One share without the other, "hospital spending," "US antibiotic spending," or "$1.416 billion went to polluters" |
 | Indian orders | "Matches five factories to a pollution board order for partial breach of permit conditions. The inspectors saw no effluent leaving the units, and nobody measured an antibiotic" | "Convicted," "polluting," or any unit's payment status without the source's own contradiction on Aurobindo Unit VII |
-| More-documented options | "1,307 products have an AB-rated equivalent with more public paperwork. For 541 of them, every option links to one factory" | "Safer," "cleaner" or "switch to" |
-| Accuracy | "We audited 100 antibiotics against raw FDA inputs and publish [the results and our past errors](accuracy-audit.md)" | "Validated," or one overall accuracy figure |
+| More-documented options | "876 products have an AB- or AP-rated equivalent, under another FDA application, with more public paperwork. For 605 of them, every option links to one factory" | "Safer," "cleaner" or "switch to" |
+| Hospital injectables | "Compares 714 AP-rated injectables. 705 have an equivalent under another application, and 66 have one with more public paperwork" | "Interchangeable," or that an AP code settles vial size, diluent or IV compatibility |
+| Shared applications | "Marks labels that share one FDA application. Four labelers sell piperacillin/tazobactam under ANDA-065523, and all link to one plant" | "Only one plant makes it," or that a shared application proves a shared site. Cefepime under ANDA-065441 also has four labelers, but three linked sites |
+| Company reporting | "Credits a company only if it publishes compliance results itself. Six of the 14 we review do" | That a company we do not credit reports nothing. Fresenius Kabi and Viatris publish a method, and Sun Pharma reported to the Benchmark in confidence |
+| Accuracy | "We audited 100 antibiotics from version 6 against raw FDA inputs, reran the automatic checks for version 7, and publish [the results and our past errors](accuracy-audit.md)" | "Validated," one overall accuracy figure, or that anyone read labels again for version 7 |
 | DailyMed label declarations | "Shows the establishments and operations declared on the FDA label, where the label lists them and we have read it. So far that is 4,437 of 4,471 antibiotics, or 99.2%" | "Shows which factory made your bottle," or that FDA approved the site |
-| BSI certificates | "Matches 56 of the 157 certificates in BSI's directory, at 15 US-linked sites. 80 products earn credit: 34 at Qilu Antibiotics, 24 at Sandoz, 14 at ACS Dobfar and 8 at Pfizer Ireland" | "80 certified drugs," that a company outside our reviewed set is not certified, "certified to WHO standards," or that Mylan's certificates cover a listed product |
+| BSI certificates | "Holds 56 reviewed certificates at 15 US-linked sites, each linked to BSI's own page. 76 products earn credit: 35 at Qilu Antibiotics, 18 at Sandoz, 14 at ACS Dobfar and 9 at Pfizer Ireland" | "76 certified drugs," that we hold or publish BSI's directory, that a company outside our reviewed set is not certified, "certified to WHO standards," or that Mylan's certificates cover a listed product |
 | Certificate expiry warnings | "Flags a certificate with 30 days or fewer left, or past its date, and asks the supplier about renewal. KM 788566 is flagged now: it expires on 9 January 2027" | "Tracks renewals," or that a lapsed date means the site failed |
 | EPA discharge breakdown | "Separates numeric exceedances, overdue reports and action levels. The permits reviewed do not cover antibiotics, and only 6 of 25 flagged sites had reports to review" | "Shows antibiotic pollution," or "clean record" |
-| Letters | "Drafts a request for each supplier with an evidence gap, including one that asks a repackager to forward it" | "Tells you who holds your contract" |
-| Supplier Follow-Up Register | "Records what a supplier answered and what is missing. Exports to CSV and stays on your computer" | "Verifies documents," "scores suppliers," or "calibrated on Norwegian data" |
+| Letters | "Drafts one request to each labeler with an evidence gap, including labelers of products with no linked factory, and one that asks a repackager to forward it" | "Tells you who holds your contract" |
+| Supplier Follow-Up Register | "Records what a supplier answered, refused or claimed as confidential, and what is missing. It is saved in your browser and exports to CSV or JSON" | "Verifies documents," "private on a shared computer," "scores suppliers," or "calibrated on Norwegian data" |
+| Canada | "Covers 569 marketed DINs. No public record links any of them to a factory. 126 have only one DIN owner for that ingredient, strength, form and route" | "Sole source," or that a DIN owner is the manufacturer |
 
 ## Rules for every message
 
@@ -79,7 +96,7 @@ Each is a short paragraph plus a greeting and sign-off.
 
 > Hello [name],
 >
-> ASHP's 2026 policy position 2612 supports environmentally sustainable drug manufacturing, but a formulary list rarely shows who made a drug or what is public about its wastewater. RxFootprint checks a list of NDCs against public records inside the browser, so the list is not uploaded. In our 25-line sample formulary, 5 lines had a more-documented AB-rated option, which is never a reason to switch. For repackaged drugs it follows the label back one step to the source product and flags anything that does not match. It gives no clinical advice, and finding no option does not prove a drug is sole source. I am looking for one stewardship or P&T pharmacist to work through four scenarios based on real records without seeing our expected answers. Would you try it, or tell me which line would worry you most in a shortage?
+> ASHP's 2026 policy position 2612 supports environmentally sustainable drug manufacturing, but a formulary list rarely shows who made a drug or what is public about its wastewater. RxFootprint checks a list of NDCs against public records inside the browser, so the list is not uploaded. In our 25-line sample formulary, 16 lines are injectables and 8 had a more-documented AB- or AP-rated option, which is never a reason to switch. For repackaged drugs it follows the label back one step to the source product and flags anything that does not match. It gives no clinical advice, and finding no option does not prove a drug is sole source. I am looking for one stewardship or P&T pharmacist to work through four scenarios based on real records without seeing our expected answers. Would you try it, or tell me which line would worry you most in a shortage?
 >
 > Demo: [link]. Protocol: [reviewer packet only].
 >
@@ -117,7 +134,7 @@ Each is a short paragraph plus a greeting and sign-off.
 
 > Hello Benchmark team,
 >
-> RxFootprint, a free public tool, cites your 2026 AMR Benchmark on antibiotic manufacturing waste. We state that 17 companies were assessed, ten report on their own sites, eight report on suppliers, and none reports meeting WHO's Stringent level before release. We also label 14 companies by whether their reporting is public, partly public, given only to the Benchmark, historical or not found. Those labels are our reading of your report cards, not your ratings, and we say that company results are not site or product results. Would someone check the attached 14-row table for errors? We will correct any row you flag.
+> RxFootprint, a free public tool, cites your 2026 AMR Benchmark on antibiotic manufacturing waste. We state that 17 companies were assessed, ten report on their own sites, eight report on suppliers, and none reports meeting WHO's Stringent level before release. We also label 14 companies by whether their reporting is public, partly public, given only to the Benchmark, historical or not found, and credit only the six that we found publishing compliance results themselves. Those labels are our reading of your report cards, not your ratings, and we say that company results are not site or product results. Would someone check the attached 14-row table for errors? We will correct any row you flag.
 >
 > Table: [attachment from companies.json].
 >
@@ -129,7 +146,9 @@ Each is a short paragraph plus a greeting and sign-off.
 
 > Hello,
 >
-> RxFootprint matches BSI Minimized Risk of AMR certificates to FDA site records, and credits a product only when the ingredient, stage, dosage form and address are compatible and the certificate is in date. We removed credit from 32 amoxicillin and penicillin V links, because KM 787696 covers the ingredient and no public record shows who made it for those products. We hold 56 of the 157 certificates in the public directory, at 15 sites, and two of them, KM 788566 and KM 814095, expire on 9 January 2027. We know our list is incomplete, and we state that certification to your standard is not WHO Good or Stringent. Is there a public list showing the molecule, salt, stage, dosage form and address for every certificate? Also, your PNEC Table 1 file is named February 2026 but its pages say "Revision Date: 16-June-2026," so which date should we cite? We would welcome an introduction to the BSI scheme lead.
+> RxFootprint matches BSI Minimized Risk of AMR certificates to FDA site records, and credits a product only when the ingredient, stage, dosage form and address are compatible and the certificate is in date. We removed credit from 32 amoxicillin and penicillin V links, because KM 787696 covers the ingredient and no public record shows who made it for those products. We removed our copy of your public directory, and now hold facts on 56 reviewed certificates at 15 sites, each linked to its page. Two of them, KM 788566 and KM 814095, expire on 9 January 2027. We know our list is incomplete, and we state that certification to your standard is not WHO Good or Stringent. Is there a public list showing the molecule, salt, stage, dosage form and address for every certificate? Also, your PNEC Table 1 file is named February 2026 but its pages say "Revision Date: 16-June-2026," so which date should we cite? We would welcome an introduction to the BSI scheme lead.
+>
+> One more, for the Alliance: our data file includes values from your PNEC table, marked as all rights reserved. May we keep them there for noncommercial use, or should we only link to your PDF?
 >
 > Our certificate records: [link].
 >
@@ -141,7 +160,7 @@ Each is a short paragraph plus a greeting and sign-off.
 
 > Dear Dr [name],
 >
-> Your paper, [title], shaped a student project on who is accountable for pharmaceutical pollution. We have since built RxFootprint, which links US drug codes to factories and shows which wastewater evidence is public. It places 19 factories in the Patancheru–Bollaram and Baddi study regions by registered address. That is location only, and we attribute no discharge to any of them. Separately, we match five Polepally factories to a Telangana pollution board order for permit breaches, and say that it is not an antibiotic measurement. Does showing the regional link help readers, or does it risk blaming plants without evidence? If there is another Indian public record we should be using, I would be grateful for a pointer.
+> Your paper, [title], shaped a student project on who is accountable for pharmaceutical pollution. We have since built RxFootprint, which links US drug codes to factories and shows which wastewater evidence is public. It places 19 factories in the Patancheru–Bollaram and Baddi study regions by registered address. That is location only, and we attribute no discharge to any of them. Separately, we match five Polepally factories to a Telangana pollution board order for permit breaches, and say that it is not an antibiotic measurement. Three of the five send wastewater to the PETL plant and are linked to antibiotics in our index, and we now flag that routing on 166 products. Does showing the regional link help readers, or does it risk blaming plants without evidence? If there is another Indian public record we should be using, I would be grateful for a pointer.
 >
 > Demo: [link].
 >
@@ -175,7 +194,7 @@ Use the corresponding author named on each paper:
 
 > Hello,
 >
-> [Premier only: Your EPP Advisory Council guides the environmental questions in supplier RFIs.] [Vizient only: Your stewardship work brings supplier questions into sourcing decisions.] We drafted questions for antibiotic suppliers on site identity, certificate scope, wastewater measurement and permits, based on WHO's 2024 guidance and published Nordic tender criteria. They come from RxFootprint, a noncommercial tool built on public US records. No public record names the maker of the active ingredient for 96.5% of the US-linked antibiotics we index, so the first question is simply that. In 2025, 66.7% of US Medicaid outpatient antibiotic prescriptions in our index were for products with no certified site and no publicly reporting company. That is not hospital volume, so your own data would show the gap better. Where the supplier is a repackager, the letter asks it to forward the request to the maker. The answers would show documentation, not lower emissions, and should not disrupt supply. Which of these do you already ask, and which could suppliers not answer?
+> [Premier only: Your EPP Advisory Council guides the environmental questions in supplier RFIs.] [Vizient only: Your stewardship work brings supplier questions into sourcing decisions.] We drafted questions for antibiotic suppliers on site identity, certificate scope, wastewater measurement and permits, based on WHO's 2024 guidance and published Nordic tender criteria. They come from RxFootprint, a noncommercial tool built on public US records. No public record names the maker of the active ingredient for 96.6% of the US-linked antibiotics we index, so the first question is simply that. In 2025, 68.0% of US Medicaid outpatient antibiotic prescriptions in our index were for products with no certified site and no publicly reporting company behind a linked site, or 54.0% if the labeler's own reporting counts. That is not hospital volume, so your own data would show the gap better. Where the supplier is a repackager, the letter asks it to forward the request to the maker. The answers would show documentation, not lower emissions, and should not disrupt supply. Which of these do you already ask, and which could suppliers not answer?
 >
 > Questions: [one-page attachment].
 >
@@ -202,9 +221,10 @@ Use the corresponding author named on each paper:
 | [Methodology and citations](methodology-and-citations.md) | Groups 1, 4, 5, 6, 7 |
 | Reviewer packet only: Sections 4 and 6 of the [validation protocol](practitioner-validation-protocol.md) | Groups 2, 3, 6 |
 | [Accuracy audit](accuracy-audit.md) | Groups 1, 2, 5, 6 |
+| [`LICENSE`](../LICENSE), for the third-party data notice | Groups 1, 6, 9 |
 | Company table exported from [`companies.json`](../web/public/data/companies.json) | Group 5 |
 
-Remove real supplier names from sample requests sent outside the validation test.
+Remove real supplier names from sample requests sent outside the validation test. A supplier request quotes PNEC values from AMRIA's table, so send only the few it needs, with the link.
 
 ## Track results
 

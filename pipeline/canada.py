@@ -18,13 +18,14 @@ import unicodedata
 import zipfile
 from collections import defaultdict
 from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from . import datapackage
 from . import reference_data as ref
 from . import sources as src
 
-VERSION = "6.1.0"
+VERSION = datapackage.VERSION
 DATA = Path(__file__).resolve().parents[1] / "web/public/data"
 OUT = DATA / "canada"
 DPD_URL = "https://www.canada.ca/content/dam/hc-sc/documents/services/drug-product-database/allfiles.zip"
@@ -36,6 +37,7 @@ CVDL_URL = (
 )
 CVDL_CACHE = "hc_critical_vulnerable_list.html"
 SITE_LINK_STATUS = "not_public_in_canada"
+ANTIMYCOBACTERIAL = "J04"
 FORBIDDEN = {
     "factory_feis",
     "factories",
@@ -61,15 +63,14 @@ TABLES = {
 
 # Words that name a salt, ester or hydrate of an active ingredient, or a DPD
 # form of one. "procaine" is absent on purpose: penicillin G procaine has its own PNEC.
-SALTS = set(
-    """
-    sodium potassium calcium magnesium zinc silver disodium hydrochloride dihydrochloride
-    phosphate sulfate sulphate palmitate 2-palmitate axetil proxetil pivoxil medocaril mofetil
-    monohydrate dihydrate trihydrate pentahydrate hemihydrate sesquihydrate hydrate anhydrous
-    hemiethanolate hyclate lactobionate stearate ethylsuccinate estolate succinate tromethamine
-    meglumine benzathine mesylate acetate undecylenate
-    """.split()
-)
+SALTS = {
+    "sodium", "potassium", "calcium", "magnesium", "zinc", "silver", "disodium", "hydrochloride",
+    "dihydrochloride", "phosphate", "sulfate", "sulphate", "palmitate", "2-palmitate", "axetil", "proxetil",
+    "pivoxil", "medocaril", "mofetil", "monohydrate", "dihydrate", "trihydrate", "pentahydrate",
+    "hemihydrate", "sesquihydrate", "hydrate", "anhydrous", "hemiethanolate", "hyclate", "lactobionate",
+    "stearate", "ethylsuccinate", "estolate", "succinate", "tromethamine", "meglumine", "benzathine",
+    "mesylate", "acetate", "undecylenate",
+}
 # Names Health Canada uses for ingredients that pnec_table.json spells differently.
 # Colistimethate follows the DPD itself, which files it as "COLISTIN (COLISTIMETHATE SODIUM)".
 CANADIAN_ALIASES = {
@@ -181,10 +182,10 @@ def read_dpd(raw):
 def parse_cvdl(page):
     """Return [(ingredient, route)] and the page's modified date from the official table."""
     entries = []
-    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", page, re.S | re.I):
+    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", page, re.DOTALL | re.IGNORECASE):
         cells = [
             " ".join(html.unescape(re.sub(r"<[^>]+>", " ", c)).split())
-            for c in re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.S | re.I)
+            for c in re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.DOTALL | re.IGNORECASE)
         ]
         if len(cells) == 2 and all(cells):
             entries.append(tuple(cells))
@@ -321,7 +322,11 @@ def build_records(tables, keys, entries):
         )
         atc_code, atc_name = atc[0] if atc else ("", "")
         systemic = atc_code.startswith("J01")
-        if not (systemic or matched):
+        routes = values("route", code, 2)
+        critical = critical_match([i["name"] for i in ingredients], set(routes), index, keys)
+        # Tuberculosis drugs have their own ATC group and mostly no PNEC, so neither test above finds them.
+        # The critical list also names antivirals and antifungals, which stay out.
+        if not (systemic or matched or any(code.startswith(ANTIMYCOBACTERIAL) for code, _ in atc)):
             continue
         din = drug[3].zfill(8)
         if not valid_din(din):
@@ -329,8 +334,6 @@ def build_records(tables, keys, entries):
         owner = next((r for r in joined["comp"][code] if r[4].upper() == "DIN_OWNER"), None)
         if owner is None:
             raise ValueError(f"DIN {din} has no DIN owner")
-        routes = values("route", code, 2)
-        critical = critical_match([i["name"] for i in ingredients], set(routes), index, keys)
         records.append(
             {
                 "din": din,
@@ -358,9 +361,51 @@ def build_records(tables, keys, entries):
                 "dpd_url": f"{DPD_INFO}{code}",
             }
         )
+    mark_din_owners(records, keys)
     records.sort(key=lambda r: r["din"])
     check_records(records, keys)
     return records
+
+
+CONTAINERS = {"", "VIAL", "CONTAINER", "BAG", "BOTTLE", "SYRINGE", "AMPOULE"}
+
+
+def amount(ingredient):
+    """One strength for the DPD's several spellings, such as "0.5 G/VIAL" and "500 MG/VIAL", or "0.3 %" and "0.3 %/W/V"."""
+    unit, per = ingredient["strength_unit"].upper(), ingredient["dosage_unit"].upper()
+    try:
+        number = Decimal(ingredient["strength"].replace(",", ""))
+        volume = Decimal(ingredient["dosage_value"].replace(",", "") or 1)
+    except InvalidOperation:
+        return ingredient["strength"], unit, ingredient["dosage_value"], per
+    if unit in {"G", "MCG"}:
+        number, unit = number * (1000 if unit == "G" else Decimal("0.001")), "MG"
+    if "%" in unit:
+        unit, per = "%", ""
+    elif per == "ML" and volume:
+        number /= volume
+    elif per in CONTAINERS:
+        per = ""
+    return format(round(number, 6).normalize(), "f"), unit, per
+
+
+def interchange_group(record, keys):
+    """Ingredients with strength, dosage form and route, for counting owners. Injected routes count as one."""
+    form = record["dosage_form"].upper()
+    return (
+        frozenset((canonical(i["name"], keys), amount(i)) for i in record["ingredients"]),
+        "SOLUTION" if form == "LIQUID" else form,
+        frozenset(src.route_classes(record["route"])),
+    )
+
+
+def mark_din_owners(records, keys):
+    owners = defaultdict(set)
+    for r in records:
+        owners[interchange_group(r, keys)].add(r["din_owner"].casefold())
+    for r in records:
+        count = len(owners[interchange_group(r, keys)])
+        r.update(sole_din_owner_in_group=count == 1, group_din_owner_count=count)
 
 
 def check_records(records, keys):
@@ -382,11 +427,12 @@ def build_meta(tables, records, extract_date, critical, now=None):
     systemic = [r for r in records if r["is_systemic_j01"]]
     flagged = [r for r in records if r["critical_vulnerable"]]
     return {
-        "generated_at": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
+        "generated_at": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),  # noqa: UP017 (Python 3.9)
         "version": VERSION,
         "dpd_extract_date": extract_date,
         "dpd_source_url": DPD_URL,
         "dpd_license": "Open Government Licence - Canada",
+        "critical_list_license": datapackage.THIRD_PARTY_TERMS["health_canada_critical_list"],
         "critical_list_source_url": CVDL_URL,
         "critical_list_checked_at": critical["checked_at"],
         "critical_list_modified": critical["modified"],
@@ -407,6 +453,7 @@ def build_meta(tables, records, extract_date, critical, now=None):
             "j01_with_pnec": sum(bool(r["pnec_keys"]) for r in systemic),
             "unique_din_owners": len({r["din_owner"] for r in records}),
             "critical_vulnerable_dins": len(flagged),
+            "sole_din_owner_dins": sum(r["sole_din_owner_in_group"] for r in records),
             "leading_zero_dins": sum(r["din"].startswith("0") for r in records),
         },
         # Reviewed by hand. These notices have no machine-readable source.

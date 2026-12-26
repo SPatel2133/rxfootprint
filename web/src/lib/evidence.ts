@@ -2,7 +2,7 @@ import { isFdaOnly, type Mode } from "./buildMode";
 import { date, isoDay, plural, siteName } from "./format";
 import { orderedSites, orderDate } from "./orders";
 import { apiDeclarations, declaredNames, declaredOnLabel, directDeclarations, fdfDeclarations, isRepackLabel, labelCited, operationNames, sourceDeclarations, splFor } from "./spl";
-import { bsiScope, isDocumented, namesDrug } from "./tiers";
+import { bsiScope, CERTIFIED_ELSEWHERE, holdsBsiCertificate, isDocumented, namesDrug } from "./tiers";
 import type { BsiCertificate, CertifiedStage, Drug, EvidenceKey, EvidenceStatus, Factory, FactoryLink, FactoryMap, LifecycleStatus, SplDeclaration, SplMap } from "./types";
 
 export const STATUS_LABEL: Record<EvidenceStatus, string> = {
@@ -266,7 +266,7 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
 
   const regulatory = (): EvidenceRow => {
     const found = [
-      flagged.length > 0 && `${of(flagged.length, total)} ${flagged.length === 1 ? "has" : "have"} a US EPA compliance flag: ${namesEnd(flagged)} It does not measure antibiotic discharge.`,
+      flagged.length > 0 && `${of(flagged.length, total)} ${flagged.length === 1 ? "has" : "have"} public US EPA ECHO entries that meet RxFootprint’s screening threshold: ${namesEnd(flagged)} That is not an EPA designation, and it does not measure antibiotic discharge.`,
       ordered.length > 0 && `${of(ordered.length, total)} ${ordered.length === 1 ? "is" : "are"} named in an Indian regulator’s order: ${ordered
         .map((f) => `${siteName(f)} (${factories![f.fei]!.regulatory_orders!.map((o) => `${o.case_id}, ${orderDate(o)}`).join("; ")})`)
         .join("; ")}. It concerns permits or consents and measures no antibiotic.`,
@@ -275,7 +275,7 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
     if (found.length > 0) return { key: "regulatory_record", label: EVIDENCE_LABEL.regulatory_record, status: "compliance_flag", detail: found.join(" ") };
     return row("regulatory_record", total > 0 && epaMatched === total ? "documented" : "unresolved", (status) =>
       status === "documented"
-        ? "US EPA records match every linked site and show no compliance flag under our criteria."
+        ? "US EPA records match every linked site and show nothing that meets our screening threshold."
         : status === "compliance_flag"
           ? "Our data records a compliance finding at a linked site, but its detail has not loaded."
           : "No public compliance record is matched to every linked site. Open EPA records cover US sites only.",
@@ -330,13 +330,14 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
             : "The record does not confirm that a certificate covers this product and stage at this address.",
         );
       }
-      if (scope === "out_of_scope") return "A linked site holds a BSI certificate for other products. It does not cover this one.";
+      if (scope === "out_of_scope") return `${total === 1 ? "" : "At a linked site: "}${CERTIFIED_ELSEWHERE} No certificate on record names this drug.`;
       if (scope === "not_checked") return "Certificate scope is not checked until the factory records load.";
+      if (sites.some((f) => holdsBsiCertificate(factories?.[f.fei]))) return CERTIFIED_ELSEWHERE;
       return "Not in our reviewed BSI set for this product and stage. The set is not a complete list of certificates.";
     }),
     fdaOnly ? unchecked("company_reporting", "the AMR Benchmark or company disclosures") : row("company_reporting", isPublic ? "partially_documented" : "unresolved", (status) => {
       if (isPublic) return "A company behind the linked sites publishes some information. It covers the company, not this site or product.";
-      if (status !== "unresolved") return "Reported confidentially to the AMR Benchmark. A buyer cannot check it in public.";
+      if (status !== "unresolved") return "A company behind a linked site publishes general information without results against antibiotic limits, or reported confidentially to the AMR Benchmark. A buyer cannot check it in public.";
       return "We found no public reporting on antibiotic wastewater by the companies behind the linked sites.";
     }),
     regulatory(),
@@ -395,7 +396,7 @@ export function mixedEvidence(d: Drug, mode?: Mode): string[] {
   const documented = d.factories.filter((f) => isDocumented(f.tier));
   const flagged = d.factories.filter(isFlagged);
   const hotspot = d.factories.filter((f) => f.hotspot_id != null);
-  const silent = d.factories.filter((f) => f.tier === "undisclosed" || f.tier === "hotspot_undisclosed");
+  const undisclosed = d.factories.filter((f) => f.tier === "undisclosed" || f.tier === "hotspot_undisclosed");
   const tiersDiffer = new Set(d.factories.map((f) => f.tier)).size > 1;
   const contradicts = isDocumented(d.best_tier) && flagged.length + hotspot.length > 0;
   if (!tiersDiffer && !contradicts && !d.evidence_summary?.has_conflicting_evidence && !d.evidence_flags?.has_conflicting_evidence) return [];
@@ -404,10 +405,10 @@ export function mixedEvidence(d: Drug, mode?: Mode): string[] {
   const reasons = [
     documented.length === 0 && d.evidence_flags?.has_company_disclosed && "A company behind a linked site publishes some wastewater information.",
     documented.length > 0 && `${of(documented.length, total)} ${documented.length === 1 ? "is" : "are"} certified or company disclosed.`,
-    flagged.length > 0 && `${of(flagged.length, total)} ${flagged.length === 1 ? "has" : "have"} an EPA compliance flag: ${namesEnd(flagged)}`,
+    flagged.length > 0 && `${of(flagged.length, total)} ${flagged.length === 1 ? "has" : "have"} an EPA compliance flag from public ECHO records: ${namesEnd(flagged)}`,
     hotspot.length > 0 && `${of(hotspot.length, total)} ${hotspot.length === 1 ? "is" : "are"} in a studied hotspot region: ${namesEnd(hotspot)} This is regional context, not a finding about the site.`,
-    silent.length > 0 && fdaOnly && `${of(silent.length, total)} ${silent.length === 1 ? "has" : "have"} no matched EPA flag: ${namesEnd(silent)} Public disclosure was not checked in this build.`,
-    silent.length > 0 && !fdaOnly && `${of(silent.length, total)} ${silent.length === 1 ? "has" : "have"} no public disclosure we found: ${namesEnd(silent)}`,
+    undisclosed.length > 0 && fdaOnly && `${of(undisclosed.length, total)} ${undisclosed.length === 1 ? "has" : "have"} no matched EPA flag: ${namesEnd(undisclosed)} Public disclosure was not checked in this build.`,
+    undisclosed.length > 0 && !fdaOnly && `${of(undisclosed.length, total)} ${undisclosed.length === 1 ? "has" : "have"} no public disclosure we found: ${namesEnd(undisclosed)}`,
   ].filter((r): r is string => typeof r === "string");
   return reasons.length > 0 ? reasons : ["The linked records do not agree with each other."];
 }

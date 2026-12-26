@@ -1,15 +1,17 @@
 import { optionsOverlap, OVERLAP_NOTICE } from "./alternatives";
 import { isFdaOnly, type Mode } from "./buildMode";
+import { certifiedElsewhere, mixedUnits } from "./formulary";
+import { companyCertificates } from "./leaderboard";
 import { dmrCounts, dmrView, epaSummary } from "./epa";
 import { expiryAsOf, expiryWarnings, isFlagged } from "./evidence";
 import { date, number, percent, place, plural, siteName } from "./format";
 import { needsEscalation, type AuditRow, type AuditSummary } from "./formulary";
 import { orderedSites } from "./orders";
-import { capital, RENEWAL_QUESTION, undisclosedSuppliers } from "./letter";
+import { capital, RENEWAL_QUESTION, undisclosedSuppliers, type Supplier } from "./letter";
 import { AMRIA_PNEC_URL, ecoStricter, ingredientPnecs, ngl, WHO_GUIDANCE_URL } from "./pnec";
-import { hasEpaFlag, isDocumented, outsideBsiScope, productTierLabel } from "./tiers";
+import { hasEpaFlag, holdsBsiCertificate, isDocumented, outsideBsiScope, productTierLabel } from "./tiers";
 import type { SupplyStatus } from "./alternatives";
-import type { Drug, FactoryLink, FactoryMap, IngredientPnec, Pnec } from "./types";
+import type { Company, Drug, FactoryLink, FactoryMap, IngredientPnec, Pnec } from "./types";
 
 export interface AuditResult {
   rows: AuditRow[];
@@ -21,6 +23,8 @@ export interface AuditResult {
   dataGeneratedAt?: string;
   /** From meta.json. Decides which sources the memo may say were searched. */
   buildMode?: Mode;
+  /** Reviewed companies. Without them the memo cannot tell which makers hold certificates at other sites. */
+  companies?: Company[] | null;
 }
 
 /** Caps that keep the memo near one page. Anything left out is counted in the text. */
@@ -41,9 +45,9 @@ const product = (d: Drug) => md(capital([d.generic_name, d.strength].filter(Bool
 
 const SUPPLY_ORDER: SupplyStatus[] = ["only_product", "no_documented_option", "not_comparable"];
 const SUPPLY_BASIS: Partial<Record<SupplyStatus, string>> = {
-  only_product: "No equivalent from another labeler in this index",
+  only_product: "No equivalent under another FDA application in this index",
   no_documented_option: "No more-documented equivalent",
-  not_comparable: "Cannot be compared (no usable AB rating, form, strength or route)",
+  not_comparable: "Cannot be compared (no usable AB/AP rating, form, strength or route)",
 };
 const NOT_COMPARED = "Documentation not compared in this build";
 
@@ -79,6 +83,8 @@ function summarySection({ rows, summary: s, preparedOn, dataGeneratedAt, buildMo
   const undisclosed = s.counts.undisclosed + s.counts.hotspot_undisclosed;
   const epa = matched.filter((r) => r.candidates.every(hasEpaFlag)).length;
   const ordered = matched.filter((r) => r.candidates.every((d) => orderedSites(d.factories, factories).length > 0)).length;
+  const elsewhere = matched.filter((r) => certifiedElsewhere(r, factories)).length;
+  const units = mixedUnits(rows);
   const outside = matched.filter((r) => r.tier === "bsi_certified" && r.candidates.some((d) => outsideBsiScope(d, factories))).length;
   const metric = (label: string, n: number) => [label, number(n), percent(n, s.matched)];
 
@@ -98,18 +104,20 @@ function summarySection({ rows, summary: s, preparedOn, dataGeneratedAt, buildMo
     `Matched ${number(s.matched)} of ${plural(s.total, "formulary line")}.`,
     s.matched > 0 &&
       table(["Public evidence", "Lines", "Share of matched"], fdaOnly ? [
-        metric("US EPA compliance flag at a linked site", epa),
+        metric(EPA_ROW, epa),
         ["Certification, company disclosure and study regions", "Not checked", "Not checked"],
       ] : [
         metric("BSI AMR certified site linked", s.counts.bsi_certified),
         metric("Company disclosed", s.counts.company_disclosed),
-        metric("Undisclosed: no public disclosure found, not in our reviewed BSI set", undisclosed),
-        metric("US EPA compliance flag at a linked site", epa),
+        metric(elsewhere === 0 ? "Undisclosed: no public disclosure found, not in our reviewed BSI set" : "Undisclosed: no public disclosure found", undisclosed),
+        ...(elsewhere > 0 ? [metric("Of these, a linked site holds BSI certificates for other products or stages (this product/stage not confirmed)", elsewhere)] : []),
+        metric(EPA_ROW, epa),
         ...(ordered > 0 ? [metric("Indian tribunal or pollution board order at a linked site (permits, not antibiotic measurements)", ordered)] : []),
         metric("Site in a studied hotspot region (regional context only)", s.hotspot),
         metric("Mixed or conflicting site evidence", s.mixedEvidence),
       ]),
     s.matched > 0 && !fdaOnly && "One line can appear in more than one row. The BSI set is reviewed by hand and is not a complete list of certificates.",
+    units.length > 0 && `Quantities use different units of measure (${units.map(md).join(", ")}), so this memo adds none of them up.`,
     outside > 0 && `On ${plural(outside, "certified-site line")}, the certificate names other drugs. Do not count ${outside === 1 ? "it" : "them"} as product certification.`,
     s.counts.bsi_certified > 0 && !factories && "Certificate scope was not checked because the factory records did not load.",
     Boolean(preparedOn || dataGeneratedAt) && renewalNote(rows, factories, expiryAsOf(dataGeneratedAt, preparedOn ?? "")),
@@ -117,7 +125,7 @@ function summarySection({ rows, summary: s, preparedOn, dataGeneratedAt, buildMo
       `${plural(s.nameOnly, "line")} matched by drug name only. ${s.nameOnly === 1 ? "It counts" : "They count"} above only where every possible product agrees, and ${s.nameOnly === 1 ? "is" : "are"} left out of ${fdaOnly ? "" : "the mixed-evidence count and "}sections 2 and 3, because a name does not identify the maker.`,
     s.hotspotPossible > 0 && `${plural(s.hotspotPossible, "more line")} could have a hotspot-region site, depending on the product bought.`,
     sites.length > 0 &&
-      `EPA-flagged sites:\n\n${sites
+      `Facilities whose public US EPA ECHO entries meet our screening threshold (not an EPA designation):\n\n${sites
         .slice(0, MAX_SITES)
         .map((f) => {
           const echo = factories?.[f.fei]?.epa_echo;
@@ -128,13 +136,15 @@ function summarySection({ rows, summary: s, preparedOn, dataGeneratedAt, buildMo
   );
 }
 
+const EPA_ROW = "Public US EPA ECHO entries at a linked site that meet our screening threshold";
+
 /** Two different reasons for having no option. Only the first is a comparison that came back empty. */
 function splitNote(supply: SupplyStatus[]): string {
   const notComparable = supply.filter((x) => x === "not_comparable").length;
   const compared = supply.length - notComparable;
   return [
     compared > 0 && `This index offers no more-documented option for ${compared === supply.length ? (compared === 1 ? "it" : "them") : number(compared)}.`,
-    notComparable > 0 && `${notComparable === supply.length ? (notComparable === 1 ? "It" : "They") : number(notComparable)} cannot be compared, because a rating, form, strength or route is missing or not AB.`,
+    notComparable > 0 && `${notComparable === supply.length ? (notComparable === 1 ? "It" : "They") : number(notComparable)} cannot be compared, because a rating, form, strength or route is missing or not AB/AP.`,
   ].filter(Boolean).join(" ");
 }
 
@@ -152,7 +162,7 @@ function supplySection(rows: AuditRow[], factories: FactoryMap | null, buildMode
   return paragraphs(
     "## 2. Continuity of supply",
     lines.length === 0
-      ? `${fdaOnly ? "" : "Every line matched by NDC links to a certified site or has a more-documented AB-rated option. "}No line needs evidence escalation on supply grounds.`
+      ? `${fdaOnly ? "" : "Every line matched by NDC links to a certified site or has a more-documented AB/AP-rated option. "}No line needs evidence escalation on supply grounds.`
       : `**Preserve supply on ${plural(lines.length, "line")} and escalate the evidence request at contract renewal.** ${fdaOnly ? "This build does not load the sources used to compare documentation, so it offers no options." : splitNote(lines.map((l) => l.supply))} Missing evidence is not a reason to drop or restrict a product. WHO 2024, Section 6 asks buyers to weigh whether new criteria could disturb supply or raise prices.`,
     lines.length > 0 &&
       table(
@@ -163,7 +173,7 @@ function supplySection(rows: AuditRow[], factories: FactoryMap | null, buildMode
       ),
     lines.length > MAX_LINES &&
       `Showing ${MAX_LINES} of ${number(lines.length)}${fdaOnly ? "" : ", those with no public disclosure first"}. The CSV audit report lists the rest under \`supply_action\`.`,
-    lines.some((l) => l.supply === "only_product") && "Having no equivalent from another labeler can mean a sole-source product. Confirm with your wholesaler or GPO.",
+    lines.some((l) => l.supply === "only_product") && "Having no equivalent under another FDA application can mean a sole-source product. Several labels on one application are one source. Confirm with your wholesaler or GPO.",
     concentrated.length > 0 &&
       `**Shared sources on ${plural(concentrated.length, "line")} with options** (${concentrated.length === 1 ? "line" : "lines"} ${concentrated
         .slice(0, MAX_LINES)
@@ -172,27 +182,57 @@ function supplySection(rows: AuditRow[], factories: FactoryMap | null, buildMode
   );
 }
 
-function makerSection(rows: AuditRow[], factories: FactoryMap | null, buildMode: Mode): string {
+/**
+ * The letters cite a maker's certificates, so the memo must not list that maker
+ * as having none. Sites with certificates, and companies that hold some at a
+ * site we could not match, get a table of their own.
+ */
+const certificateBasis = (s: Supplier): string | null =>
+  s.items.some((i) => holdsBsiCertificate(i.factory))
+    ? "At a linked site, for other products or stages"
+    : (companyCertificates(s.company)?.count ?? (companyCertificates(s.company) ? 1 : 0)) !== 0 || s.heldAtOtherSites!.length > 0
+      ? "Held by the company, not matched to a linked site"
+      : null;
+
+function makerSection(rows: AuditRow[], factories: FactoryMap | null, buildMode: Mode, companies: Company[] | null): string {
   const fdaOnly = isFdaOnly(buildMode);
   const linesPerNdc = new Map<string, number>();
   for (const { drug } of rows) if (drug) linesPerNdc.set(drug.ndc, (linesPerNdc.get(drug.ndc) ?? 0) + 1);
-  const makers = undisclosedSuppliers(rows, factories)
+  const makers = undisclosedSuppliers(rows, factories, companies)
     .map((s) => ({
       name: s.name,
+      certificates: fdaOnly ? null : certificateBasis(s),
+      confidential: s.company?.reporting_channel === "benchmark_only",
+      general: s.company?.reporting_channel === "public" || s.company?.reporting_channel === "partial_public",
       lines: [...new Set(s.items.map((i) => i.drug.ndc))].reduce((n, ndc) => n + linesPerNdc.get(ndc)!, 0),
-      sites: [...new Set(s.items.map((i) => place(i.site)))],
+      sites: [...new Set(s.items.flatMap((i) => (i.site ? [place(i.site)] : [])))],
     }))
     .sort((a, b) => b.lines - a.lines || a.name.localeCompare(b.name));
+  type Maker = (typeof makers)[number];
+  const none = makers.filter((m) => fdaOnly || !(m.certificates || m.confidential || m.general));
+  const holders = makers.filter((m) => m.certificates);
+  const general = fdaOnly ? [] : makers.filter((m) => m.general && !m.certificates);
+  const confidential = fdaOnly ? [] : makers.filter((m) => m.confidential && !m.certificates);
+  const list = (group: Maker[], extra?: [string, (m: Maker) => string]) =>
+    paragraphs(
+      table(
+        ["Manufacturer", "Audited lines", "Linked sites", ...(extra ? [extra[0]] : [])],
+        group.slice(0, MAX_MAKERS).map((m) => [md(m.name), number(m.lines), md(m.sites.join("; ")), ...(extra ? [extra[1](m)] : [])]),
+      ),
+      group.length > MAX_MAKERS && `Showing the top ${MAX_MAKERS} of ${number(group.length)} by audited lines.`,
+    );
   return paragraphs(
-    fdaOnly ? "## 3. Manufacturers to ask for evidence" : "## 3. Manufacturers with no public disclosure found",
+    fdaOnly ? "## 3. Manufacturers to ask for evidence" : "## 3. Manufacturers to ask for evidence on these products",
     fdaOnly && "Certificates and company disclosures were not checked for these firms, so ask each one for them. Being listed is not a finding.",
-    makers.length === 0
-      ? "None among the lines matched by NDC."
-      : table(
-          ["Manufacturer", "Audited lines", "Linked sites"],
-          makers.slice(0, MAX_MAKERS).map((m) => [md(m.name), number(m.lines), md(m.sites.join("; "))]),
-        ),
-    makers.length > MAX_MAKERS && `Showing the top ${MAX_MAKERS} of ${number(makers.length)} by audited lines.`,
+    makers.length === 0 && "None among the lines matched by NDC.",
+    none.length > 0 && !fdaOnly && "**No corporate disclosure or BSI certificates found**",
+    none.length > 0 && list(none),
+    holders.length > 0 && "**Holds BSI certificates (not covering this product/stage)**",
+    holders.length > 0 && list(holders, ["Certificates", (m) => m.certificates!]),
+    general.length > 0 && "**Publishes general information, without results we can credit to these sites**",
+    general.length > 0 && list(general),
+    confidential.length > 0 && "**Reported to the AMR Benchmark in confidence, with no public disclosure found**",
+    confidential.length > 0 && list(confidential),
     makers.length > 0 && "A line with several linked sites can count for more than one manufacturer.",
   );
 }
@@ -251,7 +291,7 @@ function limitsSection(s: AuditSummary, buildMode: Mode): string {
 - **Disclosure is not emissions.** More documentation is not proof of lower discharge, and missing documentation is not proof of pollution.
 - **This is not clinical switching advice.** Any product change needs clinical, quality and supply review.
 - FDA data links sites to a product, but the label does not say which site made a given bottle, and often not what each site did.
-- EPA flags cover program compliance at US sites. They do not measure antibiotic discharge.
+- EPA flags are our own screen of public ECHO records for US sites, not an EPA designation. They cover program compliance and do not measure antibiotic discharge.
 ${
     fdaOnly
       ? "- Certificates, company disclosures, discharge targets and regional studies are missing from this build by design. Their absence here is not a finding."
@@ -286,7 +326,7 @@ export function buildExecutiveBrief(audit: AuditResult, factories: FactoryMap | 
     isFdaOnly(audit.buildMode) && FDA_ONLY_BRIEF,
     summarySection(audit, factories),
     supplySection(audit.rows, factories, audit.buildMode),
-    makerSection(audit.rows, factories, audit.buildMode),
+    makerSection(audit.rows, factories, audit.buildMode, audit.companies ?? null),
     pnecSection(audit.rows, audit.pnecTable ?? null, audit.buildMode),
     limitsSection(audit.summary, audit.buildMode),
   )}\n`;

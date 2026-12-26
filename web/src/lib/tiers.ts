@@ -11,13 +11,17 @@ export interface TierInfo {
   fill: string;
 }
 
-/** Best to worst documented. Order is part of the SPEC contract. */
+/**
+ * Best to worst documented. An address in a studied region is context from the
+ * literature, never a finding about the plant, so it never ranks below a site
+ * with an entry in the US EPA's own records.
+ */
 export const TIERS: Tier[] = [
   "bsi_certified",
   "company_disclosed",
   "undisclosed",
-  "epa_flagged",
   "hotspot_undisclosed",
+  "epa_flagged",
 ];
 
 export const TIER_INFO: Record<Tier, TierInfo> = {
@@ -34,7 +38,7 @@ export const TIER_INFO: Record<Tier, TierInfo> = {
     label: "Company Disclosed",
     short: "Company disclosed",
     meaning:
-      "The parent company publishes some information on antibiotic wastewater. Our reviewed BSI set does not credit this site.",
+      "The parent company publishes some information on antibiotic wastewater. We credit no certificate to this product at this site.",
     badge: "border-sky-200 bg-sky-50 text-sky-800",
     dot: "bg-sky-600",
     fill: "bg-sky-600",
@@ -52,7 +56,7 @@ export const TIER_INFO: Record<Tier, TierInfo> = {
     label: "EPA Compliance Flag",
     short: "EPA compliance flag",
     meaning:
-      "US EPA records for a facility matched to this site show formal enforcement in the past five years, current significant noncompliance, or at least three quarters of noncompliance in one program. They do not measure antibiotic discharge.",
+      "Public US EPA ECHO records for a facility matched to this site list formal enforcement in the past five years, current significant noncompliance, or at least three quarters of noncompliance in one program. That is RxFootprint’s screening threshold, not an EPA agency designation. The records do not measure antibiotic discharge.",
     badge: "border-rose-200 bg-rose-50 text-rose-800",
     dot: "bg-rose-600",
     fill: "bg-rose-600",
@@ -61,7 +65,7 @@ export const TIER_INFO: Record<Tier, TierInfo> = {
     label: "Undisclosed · Hotspot Region",
     short: "Undisclosed, hotspot",
     meaning:
-      "We found no public disclosure, this site is not in our reviewed BSI set, and its registered address is in an industrial hub (Patancheru–Bollaram, Baddi–Barotiwala–Nalagarh or the Pearl River Delta) where peer-reviewed studies examined pharmaceutical residues in local water or wastewater. This is regional context, not a finding about this plant.",
+      "We found no public disclosure, this site is not in our reviewed BSI set, and its registered address is in an industrial hub (Patancheru–Bollaram, Baddi–Barotiwala–Nalagarh or the Pearl River Delta) where peer-reviewed studies examined pharmaceutical residues in local water or wastewater. This is regional context, not a finding about this plant: it comes from the literature on the area, and no record we hold faults the site.",
     badge: "border-amber-300 bg-amber-50 text-amber-900",
     dot: "bg-amber-500",
     fill: "bg-amber-500",
@@ -79,6 +83,26 @@ const NOT_CHECKED: Partial<TierInfo> = {
 /** TIER_INFO for the build on screen. */
 export const tierInfo = (tier: Tier, mode?: Mode): TierInfo =>
   isFdaOnly(mode) && isUndisclosed(tier) ? { ...TIER_INFO[tier], ...NOT_CHECKED } : TIER_INFO[tier];
+
+/** For a site whose certificates do not reach the product on screen. It must never be told that it holds none. */
+export const CERTIFIED_ELSEWHERE =
+  "Site holds reviewed BSI certificate(s) for other products or stages; coverage for this product/stage is not confirmed.";
+const UNCONFIRMED_ADDRESS = "BSI’s directory has a certificate that may belong to this site, but its address is not confirmed. We do not credit it to this product.";
+
+/** Any BSI entry on the site's record counts, whether or not it was credited to a product. */
+export const holdsBsiCertificate = (f: Factory | null | undefined): boolean =>
+  Boolean(f?.bsi_amr?.certified || f?.bsi_amr?.certificates?.length || f?.bsi_certificates?.length);
+
+/** What a tier means at one site. The general text says "not in our reviewed BSI set", which is untrue of a site that is. */
+export function siteTierMeaning(tier: Tier, factory: Factory | null | undefined, mode?: Mode): string {
+  const { meaning } = tierInfo(tier, mode);
+  if (tier === "bsi_certified" || isFdaOnly(mode) || !holdsBsiCertificate(factory)) return meaning;
+  const held = factory!.unconfirmed_address_match || factory!.bsi_amr?.unconfirmed_address_match ? UNCONFIRMED_ADDRESS : CERTIFIED_ELSEWHERE;
+  if (tier === "undisclosed") return `${held} We found no public effluent disclosure by the company. That is a gap in the record, not proof of pollution.`;
+  if (tier === "hotspot_undisclosed") return `${held} We found no public effluent disclosure by the company. Its address is in a region where peer-reviewed studies examined pharmaceutical residues. That is regional context, not a finding about this plant.`;
+  if (tier === "company_disclosed") return `The parent company publishes some information on antibiotic wastewater. ${held}`;
+  return `${meaning} ${held}`;
+}
 
 export const tierRank = (tier: Tier): number => TIERS.indexOf(tier);
 
@@ -103,7 +127,7 @@ export const LEVEL_INFO: Record<AttributionLevel, { label: string; meaning: stri
   },
 };
 
-export const hasHotspotSite = (d: Drug): boolean => d.factories.some((f) => f.hotspot_id != null);
+export const hasHotspotSite = (d: Drug): boolean => d.hotspot_linked === true || d.factories.some((f) => f.hotspot_id != null);
 export const hasEpaFlag = (d: Drug): boolean =>
   d.factories.some((f) => f.epa_violation_flag || f.tier === "epa_flagged");
 export const hasBsiSite = (d: Drug): boolean =>

@@ -1,9 +1,10 @@
-import { dmrCounts, dmrView, epaSummary, exceedanceLine } from "./epa";
+import { dmrCounts, dmrView, epaEntries, epaSummary, exceedanceLine } from "./epa";
 import {
   certificateEdition, certificateForms, certificateGaps, certificatesOf, evidenceMatrix, isFlagged, openGaps, rowStatusLabel, siteExpiryWarnings, siteRole, siteRoleText,
   STAGE_LABEL, type EvidenceRow, type ExpiryWarning, type SiteRole,
 } from "./evidence";
 import { hasOrders } from "./alternatives";
+import { renewalStatus, unitName } from "./contract";
 import { toCsv } from "./csv";
 import { formularyVolume, type AuditRow } from "./formulary";
 import { companyCertificates } from "./leaderboard";
@@ -11,7 +12,7 @@ import { date, number, oneLine, place, plural, siteName } from "./format";
 import { ORDER_CAVEAT, orderSummary, orderText } from "./orders";
 import { AMRIA_PNEC_URL, DEFAULT_PNEC_NG_L, ingredientPnecs, ngl, pnecNotes, strictest, WHO_GUIDANCE_URL } from "./pnec";
 import { isRepackaged, isRepackLabel, splFor } from "./spl";
-import { isUndisclosed, namesDrug } from "./tiers";
+import { holdsBsiCertificate, isUndisclosed, namesDrug } from "./tiers";
 import type { BsiCertificate, BuildMode, Company, Drug, EvidenceKey, Factory, FactoryLink, FactoryMap, IngredientPnec, Pnec, SplEvidence, SplMap } from "./types";
 
 /**
@@ -44,9 +45,12 @@ export const REFERENCES = {
 
 export interface SupplierItem {
   drug: Drug;
-  site: FactoryLink;
-  /** Annual units on every line of the list that names this product. */
+  /** Null for a product that no public source ties to a factory. It stays on the letter, because the labeler can name the sites. */
+  site: FactoryLink | null;
+  /** Annual units on every line of the list that names this product. Null when they are in different units of measure. */
   units: number | null;
+  /** The unit of measure the list gives for them, such as "carton". */
+  unitOfMeasure?: string | null;
   /** What ranks it: those units or, where the list gives none, its Medicaid prescriptions. */
   volume: number;
   /** What the record says this site did for this product. */
@@ -57,14 +61,34 @@ export interface SupplierItem {
   label?: SplEvidence | null;
 }
 
+type LinkedItem = SupplierItem & { site: FactoryLink };
+const linked = (items: SupplierItem[]): LinkedItem[] => items.filter((i): i is LinkedItem => i.site !== null);
+
+/** The labeler is whom a hospital buys from, so it is the default. The factory view suits a buyer who already knows the supply chain. */
+export type GroupBy = "labeler" | "factory";
+export const GROUP_LABEL: Record<GroupBy, string> = { labeler: "Awarded labeler", factory: "Linked factory" };
+
+export interface ContractRef {
+  number: string | null;
+  /** ISO date. */
+  expiry: string | null;
+}
+
 export interface Supplier {
   key: string;
-  /** The maker behind the linked sites. */
+  /** The labeler, or in the factory view the maker behind the linked sites. */
   name: string;
+  groupBy?: GroupBy;
   items: SupplierItem[];
   /** The firm on the label, set when that label declares only repacking or relabeling. It gets the letter, not the maker. */
   repackager?: string | null;
   company?: Company | null;
+  /** Reviewed companies behind the linked sites, where a labeler buys from more than one. */
+  companies?: Company[];
+  /** Contracts the list names for these products. */
+  contracts?: ContractRef[];
+  /** Firms behind the linked sites that hold BSI certificates at another address of the same name, and none at the linked one. */
+  heldAtOtherSites?: { name: string; count: number }[];
 }
 
 /**
@@ -88,18 +112,20 @@ export const RECIPIENT_MODES: Record<RecipientMode, { label: string; help: strin
   },
 };
 
-export const defaultRecipientMode = (s: Supplier): RecipientMode => (s.repackager ? "repackager" : "unconfirmed");
+/** A contract number in the hospital's own list settles who holds the contract. Nothing else here can. */
+export const defaultRecipientMode = (s: Supplier): RecipientMode =>
+  s.repackager ? "repackager" : s.groupBy === "labeler" && s.contracts?.some((c) => c.number) ? "contract_supplier" : "unconfirmed";
 
 const labelers = (s: Supplier) => [...new Set(s.items.map((i) => oneLine(i.drug.labeler ?? "")).filter(Boolean))];
 
 export function defaultRecipient(s: Supplier, mode: RecipientMode): string {
-  if (mode !== "repackager") return s.name;
+  if (mode !== "repackager" || s.groupBy === "labeler") return s.name;
   const firms = labelers(s);
   return s.repackager ?? (firms.length === 1 ? firms[0]! : "");
 }
 
 /** Names the supplier in lists, where a repackager and the maker behind it both matter. */
-export const supplierLabel = (s: Supplier): string => (s.repackager ? `${s.repackager} (source maker: ${s.name})` : s.name);
+export const supplierLabel = (s: Supplier): string => (!s.repackager ? s.name : s.groupBy === "labeler" ? `${s.name} (repackager)` : `${s.repackager} (source maker: ${s.name})`);
 
 export interface LetterOptions {
   organization: string;
@@ -140,44 +166,106 @@ export interface SupplierSources {
   companies?: Company[] | null;
 }
 
+const certified = new WeakMap<FactoryMap, Map<string, { name: string; count: number }>>();
+
+/** Certificates by firm name, over every site on record. A firm we hold no company profile for can still hold some next door. */
+function certifiedFirms(factories: FactoryMap | null): ReadonlyMap<string, { name: string; count: number }> {
+  if (!factories) return new Map();
+  let firms = certified.get(factories);
+  if (!firms) {
+    firms = new Map();
+    for (const f of Object.values(factories)) {
+      const count = certificatesOf(f).length || (holdsBsiCertificate(f) ? 1 : 0);
+      if (count === 0) continue;
+      const key = nameKey(f.name, f.fei);
+      firms.set(key, { name: siteName(f), count: (firms.get(key)?.count ?? 0) + count });
+    }
+    certified.set(factories, firms);
+  }
+  return firms;
+}
+
+interface Grouping {
+  groupBy: GroupBy;
+  /** In the factory view, keeps a repackaged product apart from the maker's own. */
+  byRepackager?: boolean;
+  /** ISO date that contract renewals are judged on. */
+  today?: string;
+}
+
+const NO_ROLE: SiteRole = { basis: "none", operations: [], makesApi: false, makesFdf: false };
+
+/** The soonest contract end inside the renewal window. Null when none is. */
+export const nextRenewal = (s: Supplier, today: string): string | null =>
+  (s.contracts ?? []).flatMap((c) => (c.expiry && renewalStatus(c.expiry, today) === "renewal_window" ? [c.expiry] : [])).sort()[0] ?? null;
+
 /**
- * Groups the NDC-matched lines by maker. Name-only lines are skipped: without an
- * NDC we do not know whom the hospital buys from. A repackaged product is kept
- * under its repackager, because that is the firm the buyer can write to.
+ * Groups the NDC-matched lines by labeler or by maker. Name-only lines are
+ * skipped: without an NDC we do not know whom the hospital buys from. By
+ * labeler, a product without a linked factory counts too, because its labeler
+ * is the one firm that can name the sites. By factory it has no group to join.
  */
-function groupSuppliers(rows: AuditRow[], { factories, spl, companies }: SupplierSources, byRepackager: boolean, include: (i: SupplierItem) => boolean): Supplier[] {
+function groupSuppliers(rows: AuditRow[], { factories, spl, companies }: SupplierSources, { groupBy, byRepackager = false, today = TODAY() }: Grouping, include: (i: SupplierItem) => boolean): Supplier[] {
   const suppliers = new Map<string, Supplier>();
   const volume = formularyVolume(rows);
-  const totals = new Map<string, { units: number | null; volume: number }>();
+  const totals = new Map<string, { units: number | null; volume: number; measures: Set<string | null> }>();
+  const contracts = new Map<string, ContractRef[]>();
   for (const r of rows) {
     if (!r.drug) continue;
-    const t = totals.get(r.drug.ndc) ?? { units: null, volume: 0 };
-    totals.set(r.drug.ndc, { units: r.units === null ? t.units : (t.units ?? 0) + r.units, volume: t.volume + (volume?.of(r) ?? 0) });
+    const t = totals.get(r.drug.ndc) ?? { units: null, volume: 0, measures: new Set() };
+    if (r.units !== null) t.measures.add(unitName(r.unitOfMeasure));
+    totals.set(r.drug.ndc, { units: r.units === null ? t.units : (t.units ?? 0) + r.units, volume: t.volume + (volume?.of(r) ?? 0), measures: t.measures });
+    const contract = { number: oneLine(r.contractNumber ?? "") || null, expiry: r.contractExpiry ?? null };
+    if (contract.number || contract.expiry) contracts.set(r.drug.ndc, [...(contracts.get(r.drug.ndc) ?? []), contract]);
   }
+  const labeled = groupBy === "labeler";
   const done = new Set<string>();
   for (const { drug } of rows) {
     if (!drug || done.has(drug.ndc)) continue;
     done.add(drug.ndc);
-    for (const site of drug.factories) {
-      const factory = factories?.[site.fei] ?? null;
+    const total = totals.get(drug.ndc)!;
+    const mixed = total.measures.size > 1;
+    for (const site of labeled && drug.factories.length === 0 ? [null] : drug.factories) {
+      const factory = (site && factories?.[site.fei]) ?? null;
       const item: SupplierItem = {
-        drug, site, factory, ...totals.get(drug.ndc)!, label: splFor(spl, drug.ndc), role: siteRole(drug, site, spl),
-        gaps: openGaps(evidenceMatrix(drug, factories, { site, spl })),
+        drug, site, factory, units: mixed ? null : total.units, volume: total.volume, unitOfMeasure: mixed ? null : [...total.measures][0], label: splFor(spl, drug.ndc),
+        role: site ? siteRole(drug, site, spl) : NO_ROLE, gaps: openGaps(evidenceMatrix(drug, factories, { site: site ?? undefined, spl })),
       };
       if (!include(item)) continue;
       const slug = factory?.company_slug;
+      if (labeled || !site) {
+        const name = oneLine(drug.labeler ?? "");
+        const key = `labeler:${nameKey(name, drug.ndc)}`;
+        let s = suppliers.get(key);
+        if (!s) suppliers.set(key, (s = { key, name: name || `Unnamed labeler (NDC ${drug.ndc})`, groupBy, items: [], company: null, companies: [] }));
+        const company = slug ? companies?.find((c) => c.slug === slug) : undefined;
+        if (company && !s.companies!.includes(company)) s.companies!.push(company);
+        if (!s.items.some((i) => i.drug.ndc === drug.ndc && i.site?.fei === site?.fei)) s.items.push(item);
+        continue;
+      }
       const repackager = byRepackager && isRepackaged(drug, spl) ? oneLine(drug.labeler ?? "") || null : null;
       const key = `${slug || nameKey(site.name, site.fei)}${repackager ? `|via:${nameKey(repackager, drug.ndc)}` : ""}`;
       let s = suppliers.get(key);
-      if (!s) suppliers.set(key, (s = { key, name: siteName(site), items: [], repackager, company: companies?.find((c) => c.slug === slug) ?? null }));
-      else if (site.name?.trim() && !s.items.some((i) => i.site.name?.trim())) s.name = siteName(site);
-      if (!s.items.some((i) => i.drug.ndc === drug.ndc && i.site.fei === site.fei)) s.items.push(item);
+      if (!s) suppliers.set(key, (s = { key, name: siteName(site), groupBy, items: [], repackager, company: companies?.find((c) => c.slug === slug) ?? null }));
+      else if (site.name?.trim() && !s.items.some((i) => i.site?.name?.trim())) s.name = siteName(site);
+      if (!s.items.some((i) => i.drug.ndc === drug.ndc && i.site?.fei === site.fei)) s.items.push(item);
     }
+  }
+  for (const s of suppliers.values()) {
+    if (labeled && s.items.every((i) => isRepackaged(i.drug, spl))) s.repackager = s.name;
+    const own = [...new Set(s.items.map((i) => i.drug.ndc))].flatMap((ndc) => contracts.get(ndc) ?? []);
+    s.contracts = [...new Map(own.map((c) => [`${c.number}|${c.expiry}`, c])).values()];
+    const firms = certifiedFirms(factories);
+    const keys = (items: LinkedItem[]) => new Set(items.map((i) => nameKey(i.site.name, i.site.fei)));
+    const here = keys(linked(s.items).filter((i) => holdsBsiCertificate(i.factory)));
+    s.heldAtOtherSites = [...keys(linked(s.items))].flatMap((k) => (here.has(k) ? [] : (firms.get(k) ?? [])));
   }
   const antibiotics = (s: Supplier) => s.items.filter((i) => i.drug.is_antibiotic);
   const rank = new Map([...suppliers.values()].map((s) => [s, { antibiotic: weight(antibiotics(s)), all: weight(s.items), count: antibiotics(s).length }]));
   return [...suppliers.values()].sort((a, b) => {
     const [x, y] = [rank.get(a)!, rank.get(b)!];
+    const [p, q] = [nextRenewal(a, today), nextRenewal(b, today)];
+    if (p !== q) return p === null ? 1 : q === null ? -1 : p.localeCompare(q);
     return y.antibiotic - x.antibiotic || y.count - x.count || y.all - x.all || b.items.length - a.items.length || a.name.localeCompare(b.name);
   });
 }
@@ -195,7 +283,7 @@ const openCount = (items: SupplierItem[]) => new Set(items.flatMap((i) => i.gaps
 const weight = (items: SupplierItem[]) => byProduct(items).reduce((n, product) => n + product[0]!.volume * openCount(product), 0);
 
 /** How the letters are ordered, in words for the reader. */
-export const RANKING_NOTE = "Ordered by antibiotic volume and how much evidence is open, then by number of antibiotics.";
+export const RANKING_NOTE = "Contracts up for renewal come first. The rest are ordered by antibiotic volume and how much evidence is open, then by number of antibiotics.";
 
 /** Products in the order the letter and the schedule list them. */
 export const byPriority = (s: Supplier): SupplierItem[][] =>
@@ -206,8 +294,8 @@ export const byPriority = (s: Supplier): SupplierItem[][] =>
   );
 
 /** Makers with no public disclosure behind the NDCs in this formulary. */
-export const undisclosedSuppliers = (rows: AuditRow[], factories: FactoryMap | null): Supplier[] =>
-  groupSuppliers(rows, { factories }, false, (i) => isUndisclosed(i.site.tier));
+export const undisclosedSuppliers = (rows: AuditRow[], factories: FactoryMap | null, companies: Company[] | null = null): Supplier[] =>
+  groupSuppliers(rows, { factories, companies }, { groupBy: "factory" }, (i) => i.site !== null && isUndisclosed(i.site.tier));
 
 const TODAY = () => new Date().toISOString().slice(0, 10);
 
@@ -215,8 +303,28 @@ const TODAY = () => new Date().toISOString().slice(0, 10);
 const certificateOpen = (i: SupplierItem, today: string) => certificatesOf(i.factory).some((c) => certificateGaps(c, today).length > 0);
 
 /** Every supplier public records leave a question about, whatever its tier. */
-export const openQuestionSuppliers = (rows: AuditRow[], sources: SupplierSources, today = TODAY()): Supplier[] =>
-  groupSuppliers(rows, sources, true, (i) => (i.site.tier === "bsi_certified" && i.factory ? certificateOpen(i, today) : i.gaps.length > 0));
+export const openQuestionSuppliers = (rows: AuditRow[], sources: SupplierSources, today = TODAY(), groupBy: GroupBy = "labeler"): Supplier[] =>
+  groupSuppliers(rows, sources, { groupBy, byRepackager: true, today }, (i) => (i.site?.tier === "bsi_certified" && i.factory ? certificateOpen(i, today) : i.gaps.length > 0));
+
+/** How far the letters reach over an audited list, so nothing on it goes missing without a word. */
+export interface LetterCoverage {
+  total: number;
+  covered: number;
+  /** Matched by NDC and left out because no factory is linked. Only the factory view leaves these out. */
+  unlinked: number;
+  /** Matched by NDC with every question answered by public records. */
+  settled: number;
+  /** No NDC match, so nobody to write to: a name alone, or a line outside the index. */
+  unidentified: number;
+}
+
+export function letterCoverage(rows: AuditRow[], suppliers: Supplier[]): LetterCoverage {
+  const written = new Set(suppliers.flatMap((s) => s.items.map((i) => i.drug.ndc)));
+  const left = rows.filter((r) => r.drug && !written.has(r.drug.ndc));
+  const unlinked = left.filter((r) => r.drug!.factories.length === 0).length;
+  const unidentified = rows.filter((r) => !r.drug).length;
+  return { total: rows.length, covered: rows.length - left.length - unidentified, unlinked, settled: left.length - unlinked, unidentified };
+}
 
 type Limit = IngredientPnec & {
   /** Unlisted, but sold with a listed antibiotic. Often a beta-lactamase inhibitor, so the antibiotic default may not fit. */
@@ -266,10 +374,14 @@ const MAX_SITES = 2;
 const MAX_CERTIFICATES = 3;
 const MAX_TARGETS = 5;
 
-const siteLines = (lead: string, items: SupplierItem[]) => [
-  ...items.slice(0, MAX_SITES).map(({ site, role }) => `     ${lead}: ${siteName(site)}, ${place(site)} (FEI ${site.fei}); ${siteRoleText(role)}`),
+const siteLines = (lead: string, all: SupplierItem[]) => {
+  const items = linked(all);
+  if (items.length === 0) return [`     ${lead}: none in the public records we hold. Please name the finished-dose and API sites`];
+  return [
+  ...items.slice(0, MAX_SITES).map(({ site, role }) => `     ${lead}: ${siteName(site)}, ${place(site)} (FEI ${site.fei}); ${siteRoleText(role)}${site.unconfirmed_address_match ? "; matched by address only, please confirm" : ""}`),
   ...(items.length > MAX_SITES ? [`     And ${plural(items.length - MAX_SITES, "more linked site")}`] : []),
-];
+  ];
+};
 
 /** Rows whose sources an FDA-only build leaves out. */
 const THIRD_PARTY: EvidenceKey[] = ["certificate_scope", "company_reporting"];
@@ -281,12 +393,12 @@ function gapLine(items: SupplierItem[], fdaOnly: boolean): string {
     for (const g of gaps) {
       const status = fdaOnly && g.status === "unresolved" && THIRD_PARTY.includes(g.key) ? "Not checked, source not in this build" : GAP_STATUS[g.status];
       const labels = found.get(status) ?? new Map<string, string[]>();
-      labels.set(g.label, [...(labels.get(g.label) ?? []), site.fei]);
+      labels.set(g.label, [...(labels.get(g.label) ?? []), ...(site ? [site.fei] : [])]);
       found.set(status, labels);
     }
   }
   return [...found]
-    .map(([status, labels]) => `${status}: ${[...labels].map(([label, feis]) => `${label}${feis.length < items.length ? ` (FEI ${feis.join(", ")})` : ""}`).join(", ")}`)
+    .map(([status, labels]) => `${status}: ${[...labels].map(([label, feis]) => `${label}${feis.length > 0 && feis.length < items.length ? ` (FEI ${feis.join(", ")})` : ""}`).join(", ")}`)
     .join(". ");
 }
 
@@ -300,10 +412,10 @@ function productLines(products: SupplierItem[][], fdaOnly: boolean): string {
   };
   return products
     .map((items, i) => {
-      const { drug, units } = items[0]!;
+      const { drug, units, unitOfMeasure } = items[0]!;
       const gaps = gapLine(items, fdaOnly);
       return [
-        `  ${i + 1}. ${productName(drug)}. NDC ${drug.ndc}, labeled by ${labeledBy(drug)}${units !== null ? `. ${plural(units, "unit")} a year` : ""}`,
+        `  ${i + 1}. ${productName(drug)}. NDC ${drug.ndc}, labeled by ${units !== null ? labeledBy(drug).replace(/\.$/, "") : labeledBy(drug)}${units !== null ? `. ${plural(units, "unit")}${unitOfMeasure ? ` (${unitOfMeasure})` : ""} a year` : ""}`,
         once(siteLines("Site on record", items).join("\n"), i + 1, "Same site and role"),
         ...(gaps ? [once(`     ${gaps}`, i + 1, "Same open items")] : []),
       ].join("\n");
@@ -321,15 +433,17 @@ function productSummary(products: SupplierItem[][], fdaOnly: boolean): string {
     ["a certificate for the product and stage", fdaOnly ? 0 : open("certificate_scope")],
   ] as const).filter(([, n]) => n > 0);
   const antibiotics = products.filter((p) => p[0]!.drug.is_antibiotic).length;
+  const sites = bySite(products.flat()).length;
+  const unlinked = products.filter((p) => linked(p).length === 0).length;
   return [
-    `${plural(total, "product")} at ${plural(bySite(products.flat()).length, "site")}, ${antibiotics === 0 ? "none an antibiotic" : antibiotics === total ? (total === 1 ? "an antibiotic" : "all antibiotics") : `${number(antibiotics)} of them antibiotics`}.`,
+    `${plural(total, "product")}${sites > 0 ? ` at ${plural(sites, "site")}` : ""}${unlinked > 0 ? `${sites > 0 ? ", " : " with "}${sites > 0 ? `${number(unlinked)} of them with ` : ""}no factory on record` : ""}, ${antibiotics === 0 ? "none an antibiotic" : antibiotics === total ? (total === 1 ? "an antibiotic" : "all antibiotics") : `${number(antibiotics)} of them antibiotics`}.`,
     parts.length > 0 && `Not fully documented in public records: ${parts.map(([what, n]) => (total === 1 ? what : `${what} for ${number(n)}`)).join(", ")}.`,
-    "A linked site did not necessarily make a specific lot.",
+    sites > 0 && "A linked site did not necessarily make a specific lot.",
   ].filter(Boolean).join(" ");
 }
 
 /** Which opening leads. A letter can need more than one, because a supplier can have several sites. */
-export type LetterOpening = "epa_flagged" | "regulatory_order" | "partial_certificate" | "company_disclosed" | "fda_only" | "undisclosed";
+export type LetterOpening = "epa_flagged" | "regulatory_order" | "partial_certificate" | "company_disclosed" | "fda_only" | "undisclosed" | "unlinked";
 
 export const OPENING_LABEL: Record<LetterOpening, string> = {
   epa_flagged: "EPA record",
@@ -338,43 +452,62 @@ export const OPENING_LABEL: Record<LetterOpening, string> = {
   company_disclosed: "company disclosure",
   fda_only: "certification not checked",
   undisclosed: "no disclosure found",
+  unlinked: "no factory on record",
 };
 
+const companiesOf = (s: Supplier): Company[] => (s.company ? [s.company] : (s.companies ?? []));
+const reporters = (s: Supplier) => companiesOf(s).filter((c) => c.reporting_channel === "public" || c.reporting_channel === "partial_public");
+
 const discloses = (s: Supplier) =>
-  s.company?.reporting_channel === "public" ||
-  s.company?.reporting_channel === "partial_public" ||
-  s.items.some((i) => i.site.tier === "company_disclosed" || i.factory?.evidence?.some((e) => e.level === "company_disclosed"));
+  reporters(s).length > 0 ||
+  s.items.some((i) => i.site?.tier === "company_disclosed" || i.factory?.evidence?.some((e) => e.level === "company_disclosed"));
+
+/** An order is never passed on to a product whose only tie to the site is an unconfirmed address. */
+const ordered = (i: LinkedItem) => hasOrders(i.factory) && !i.site.unconfirmed_address_match;
 
 /** The tier alone is enough when the factory record did not load: never tell a certified site we found nothing. */
-const holdsCertificate = (i: SupplierItem) => certificatesOf(i.factory).length > 0 || i.site.tier === "bsi_certified";
+const holdsCertificate = (i: SupplierItem): i is LinkedItem => i.site !== null && (holdsBsiCertificate(i.factory) || i.site.tier === "bsi_certified");
 
-/** Every opening that is true of this supplier, most specific first. "undisclosed" only ever stands alone, and never in an FDA-only build. */
+/** Every opening that is true of this supplier, most specific first. "undisclosed" stands in only where nothing else is known of the linked sites, and never in an FDA-only build. */
 export function letterOpenings(s: Supplier, buildMode?: BuildMode | null): LetterOpening[] {
   const found: (LetterOpening | false)[] = [
-    s.items.some((i) => isFlagged(i.site)) && "epa_flagged",
-    s.items.some((i) => hasOrders(i.factory)) && "regulatory_order",
+    linked(s.items).some((i) => isFlagged(i.site)) && "epa_flagged",
+    linked(s.items).some(ordered) && "regulatory_order",
     s.items.some(holdsCertificate) && "partial_certificate",
     discloses(s) && "company_disclosed",
     buildMode === "fda_only" && "fda_only",
   ];
   const known = found.filter((o): o is LetterOpening => o !== false);
-  return known.length > 0 ? known : ["undisclosed"];
+  const sites = linked(s.items).length;
+  if (known.length === 0 && sites > 0) known.push("undisclosed");
+  return sites < s.items.length ? [...known, "unlinked"] : known;
 }
 
 /** One entry per site, however many products link to it. */
-const bySite = (items: SupplierItem[]) => [...new Map(items.map((i) => [i.site.fei, i])).values()];
+const bySite = (items: SupplierItem[]): LinkedItem[] => [...new Map(linked(items).map((i) => [i.site.fei, i])).values()];
 const sentenceList = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
+/**
+ * Where every statement about what we hold comes from. The letter goes out under
+ * the hospital's name, and the hospital searched and verified nothing itself.
+ */
+const REVIEWED_COMPANIES = 14;
+export const COMPILED = `According to public records compiled in RxFootprint (reviewing ${REVIEWED_COMPANIES} benchmarked companies and selected public BSI listings)`;
+const COMPILED_AGAIN = "According to the same records";
+
+/** Our screening rule put the site here. EPA itself designated nothing. */
+const SCREENED = "(meeting RxFootprint's screening threshold; not an EPA agency designation)";
+
 function epaParagraph(items: SupplierItem[]): string {
-  const sites = bySite(items.filter((i) => isFlagged(i.site)));
+  const sites = bySite(items).filter((i) => isFlagged(i.site));
   const lines = sites.slice(0, MAX_SITES).map(({ site, factory }) => {
     const echo = factory?.epa_echo;
     const where = `  - ${siteName(site)}, ${place(site)} (FEI ${site.fei})`;
-    if (!echo) return `${where}: compliance flag. The program details are not in our copy of the record.`;
+    if (!echo) return `${where}: the program details are not in our copy of the record.`;
     const dmr = dmrView(echo);
     const counts = dmrCounts(echo);
     return [
-      `${where}: ${epaSummary(echo)}.`,
+      sites.length === 1 ? where : `${where}: ${epaSummary(echo)}.`,
       counts && `    Discharge monitoring under permit ${dmr!.permits.join(", ")}: ${counts}.`,
       ...(dmr?.exceedances ?? []).slice(0, 2).map((x) => `      Exceedance: ${exceedanceLine(x)}.`),
       counts && `    ${dmr!.note}`,
@@ -382,7 +515,8 @@ function epaParagraph(items: SupplierItem[]): string {
     ].filter(Boolean).join("\n");
   });
   const counts = sites.map((i) => i.factory?.epa_echo?.dmr_summary).filter((d) => d != null);
-  return `US EPA records show a compliance flag at ${sites.length === 1 ? "a site" : `${sites.length} sites`} linked to products we buy:
+  const only = sites.length === 1 ? sites[0]!.factory?.epa_echo : null;
+  return `Public US EPA ECHO records list ${only ? epaEntries(only) : "the entries below"} at ${sites.length === 1 ? "a linked facility" : `${sites.length} linked facilities`} ${SCREENED}:
 
 ${lines.join("\n")}${sites.length > MAX_SITES ? `\n  - And ${plural(sites.length - MAX_SITES, "more site")}, marked in the product schedule` : ""}
 
@@ -393,7 +527,7 @@ ${
 
 /** Orders are quoted whole, with status and appeal. One case can name several plants, so it is told once and the others are listed. */
 function ordersParagraph(items: SupplierItem[]): string {
-  const orders = bySite(items).flatMap(({ site, factory }) => (factory?.regulatory_orders ?? []).map((o) => ({ site, o })));
+  const orders = bySite(items.filter((i) => i.site !== null && ordered(i as LinkedItem))).flatMap(({ site, factory }) => (factory?.regulatory_orders ?? []).map((o) => ({ site, o })));
   const byCase = new Map<string, typeof orders>();
   for (const x of orders) byCase.set(x.o.case_id, [...(byCase.get(x.o.case_id) ?? []), x]);
   const cases = [...byCase.values()];
@@ -440,13 +574,13 @@ function certificateLine(c: BsiCertificate, today: string): string {
 
 /** Lists the certificates that state a stage and name a product on this letter. The rest of a site's certificates get one sentence per kind. */
 function certificateParagraph(items: SupplierItem[], today: string): string {
-  const sites = bySite(items.filter(holdsCertificate));
-  const where = (i: SupplierItem) => `${siteName(i.site)}, ${place(i.site)}`;
+  const sites = bySite(items).filter(holdsCertificate);
+  const where = (i: LinkedItem) => `${siteName(i.site)}, ${place(i.site)}`;
   const listed: string[] = [];
   const summaries: string[] = [];
   let total = 0;
   for (const s of sites) {
-    const drugs = items.filter((i) => i.site.fei === s.site.fei).map((i) => i.drug);
+    const drugs = items.filter((i) => i.site?.fei === s.site.fei).map((i) => i.drug);
     const names = (c: BsiCertificate) => drugs.some((d) => namesDrug(d, `${c.scope} ${c.certified_products_note ?? ""}`));
     const certificates = certificatesOf(s.factory);
     const staged = certificates.filter((c) => c.certified_stage);
@@ -468,7 +602,7 @@ function certificateParagraph(items: SupplierItem[], today: string): string {
   const kept = listed.slice(0, MAX_CERTIFICATES);
   if (listed.length > kept.length) kept.push(`  - And ${plural(listed.length - kept.length, "more certificate")} that ${listed.length - kept.length === 1 ? "names" : "name"} a product on this list`);
   return [
-    `We verified ${total > 1 ? "BSI certificates" : "a BSI certificate"} for antibiotic manufacturing at ${sentenceList(sites.map(where))}, and we recognize that work${kept.length > 0 ? `:\n\n${kept.join("\n")}` : "."}`,
+    `${COMPILED}, BSI's public directory lists ${total > 1 ? "BSI certificates" : "a BSI certificate"} for antibiotic manufacturing at ${sentenceList(sites.map(where))}, and we recognize that work${kept.length > 0 ? `:\n\n${kept.join("\n")}` : "."}`,
     ...summaries,
     "A certificate covers only the products, dosage forms and stages it names. Please tell us which one applies to each product, and send the same evidence for what it leaves out.",
   ].join("\n\n");
@@ -483,32 +617,72 @@ function openingParagraph(kind: LetterOpening, s: Supplier, today: string): stri
       return ordersParagraph(s.items);
     case "partial_certificate":
       return certificateParagraph(s.items, today);
-    case "company_disclosed":
+    case "company_disclosed": {
       // The reviewers' notes on a company never go into a letter. Its reporting channel says the same in words meant for the supplier.
-      return `We found public company-level reporting on antibiotic wastewater for ${oneLine(s.company?.name ?? s.name)}, and we have taken it into account.${
-        s.company?.reporting_channel === "partial_public" ? " Some results are published. Others reached the AMR Benchmark in confidence or are missing, so a buyer cannot check them." : ""
-      }${s.company?.amr_benchmark_url ? ` Source: ${s.company.amr_benchmark_url}` : ""} It covers the company, not the products and sites below, so our questions are about those.${heldElsewhere(s)}`;
+      const reps = reporters(s);
+      const methodOnly = reps.length > 0 && reps.every((c) => c.public_quantitative_reporting === false);
+      const partialQuant = !methodOnly && reps.some((c) => c.reporting_channel === "partial_public");
+      return `${COMPILED}, there is public company-level reporting on antibiotic wastewater for ${reportingNames(s)}.${
+        methodOnly
+          ? " Public documents describe methods rather than product compliance levels; compliance results reached the AMR Benchmark in confidence or are not published, so a buyer cannot check them."
+          : partialQuant
+            ? " Some results are published. Others reached the AMR Benchmark in confidence or are missing, so a buyer cannot check them."
+            : ""
+      }${reportSources(s)} It covers the company, not the products and sites below, so our questions are about those.${heldElsewhere(s)}`;
+    }
     case "fda_only":
       return FDA_ONLY_NOTICE;
     case "undisclosed": {
-      const channel = s.company?.reporting_channel;
-      return `The sites below are not in our reviewed BSI set, which is not a complete list of certificates. We also searched public sources and found no current public company disclosure covering how active substances in wastewater are controlled there.${heldElsewhere(s)}${
-        channel === "benchmark_only"
+      const channels = companiesOf(s).map((c) => c.reporting_channel);
+      return `${COMPILED}, no current public company disclosure covers how active substances in wastewater are controlled at the sites below, and no BSI certificate is matched to them. Those records are not a complete list of certificates.${heldElsewhere(s)}${
+        channels.includes("benchmark_only")
           ? " The AMR Benchmark reports receiving some information in confidence, which a buyer cannot check."
-          : channel === "historical_only"
-            ? " We did find earlier reporting, but nothing current."
+          : channels.includes("historical_only")
+            ? " Earlier reporting is on record, but nothing current."
             : ""
       } That is a gap in the public record, not a finding about any site. If this has already been published, or a site holds a certificate, please send us the link or number and we will correct our record.`;
+    }
+    case "unlinked": {
+      const products = byProduct(s.items.filter((i) => i.site === null));
+      const all = products.length === productCount(s);
+      const [one, many] = all ? ["the product below", "the products below"] : ["one of the products below", `${number(products.length)} of the products below`];
+      return `Public records do not tie ${products.length === 1 ? one : many} to an FDA-registered facility${all ? "" : `: ${sentenceList([
+        ...products.slice(0, MAX_PRODUCTS).map((p) => `NDC ${p[0]!.drug.ndc}`), ...(products.length > MAX_PRODUCTS ? [`${number(products.length - MAX_PRODUCTS)} more in the product schedule`] : []),
+      ])}`}. As the labeler, please disclose both the finished-dose manufacturing site and the active ingredient (API) site for ${products.length === 1 ? "it" : "each"}.`;
     }
   }
 }
 
+const reportingNames = (s: Supplier): string => {
+  const named = reporters(s).map((c) => oneLine(c.name));
+  return named.length > 0 ? sentenceList(named) : s.groupBy === "labeler" ? "a company behind the linked sites" : oneLine(s.company?.name ?? s.name);
+};
+const reportSources = (s: Supplier): string => {
+  const urls = reporters(s).flatMap((c) => c.amr_benchmark_url ?? []).slice(0, MAX_SITES);
+  return urls.length > 0 ? ` ${urls.length === 1 ? "Source" : "Sources"}: ${urls.join(" and ")}` : "";
+};
+
+/** Several openings can cite the same records. The full description is given once. */
+function openingText(kinds: LetterOpening[], s: Supplier, today: string): string {
+  const [first, ...rest] = kinds.map((kind) => openingParagraph(kind, s, today)).join("\n\n").split(COMPILED);
+  return rest.length === 0 ? first! : `${first}${COMPILED}${rest.join(COMPILED_AGAIN)}`;
+}
+
 /** Certificates the company holds that we could not tie to a site on this letter. Said so the reader is not told less than we know. */
 function heldElsewhere(s: Supplier): string {
-  const held = s.items.some(holdsCertificate) ? null : companyCertificates(s.company);
-  if (!held || held.count === 0) return "";
-  const one = held.count === 1;
-  return ` BSI's directory lists ${held.count === null ? "certificates" : plural(held.count, "certificate")} for ${oneLine(s.company!.name)}. We have not matched ${one ? "it" : "them"} to the sites below, so please tell us which sites and products ${one ? "it covers" : "they cover"}.`;
+  const matched = new Set(s.items.filter(holdsCertificate).map((i) => i.factory?.company_slug));
+  if (s.company && matched.size > 0) return "";
+  const firms = (s.heldAtOtherSites ?? []).map(({ name, count }) =>
+    ` BSI's directory lists ${plural(count, "certificate")} for ${oneLine(name)} at another address. The records do not match ${count === 1 ? "it" : "them"} to the sites below, so please tell us which sites and products ${count === 1 ? "it covers" : "they cover"}.`,
+  );
+  // The company's own count covers its sites, so the two are never both given.
+  const byCompany = companiesOf(s).map((company) => {
+    const held = matched.has(company.slug) ? null : companyCertificates(company);
+    if (!held || held.count === 0) return "";
+    const one = held.count === 1;
+    return ` BSI's directory lists ${held.count === null ? "certificates" : plural(held.count, "certificate")} for ${oneLine(company.name)}. The records do not match ${one ? "it" : "them"} to the sites below, so please tell us which sites and products ${one ? "it covers" : "they cover"}.`;
+  }).join("");
+  return byCompany || firms.join("");
 }
 
 /** Certificates behind this supplier's products that have expired or soon will. */
@@ -530,12 +704,12 @@ const renewalRequest = (warnings: ExpiryWarning[]): string =>
 function shortRequests(open: Set<EvidenceKey>, antibiotics: boolean, flagged: boolean, expiring: ExpiryWarning[], fdaOnly: boolean): string[] {
   const list: (string | false)[] = [
     (open.has("api_identity") || open.has("fdf_identity")) &&
-      "Manufacturing locations. Name, address and FEI of every site, with alternates, for API synthesis or fermentation, intermediates, finished dose and primary packaging.",
+      "Manufacturing locations. Both the finished-dose site and the API synthesis or fermentation site for every product, with name, address, FEI and approved alternates, and the sites for intermediates and primary packaging.",
     antibiotics && open.has("certificate_scope") &&
       "Certification (Nordic criterion A). The certificate for each site, with the products, dosage forms and stages it covers and its expiry date. AMRIA or BSI certification is not WHO Good or WHO Stringent certification, so state which you hold.",
     expiring.length > 0 && renewalRequest(expiring),
     antibiotics && open.has("company_reporting") &&
-      `Measurement (Nordic criterion B). Results in undiluted effluent and after dilution, against both WHO targets${fdaOnly ? "" : " above"}, with the method (ECA or ECM), LOQ and sampling dates.`,
+      `Measurement (Nordic criterion B). Results in undiluted effluent and after dilution, against ${fdaOnly ? "the discharge target you use, with its source" : "both WHO targets above"}, with the method (ECA or ECM), LOQ and sampling dates.`,
     open.has("company_reporting") &&
       (antibiotics
         ? "Treatment and waste (Nordic criteria C and D). The treatment route, any shared plant that receives the effluent, solid waste handling and the open items in your corrective action plan."
@@ -551,23 +725,30 @@ function requests(open: Set<EvidenceKey>, antibiotics: boolean, epa: boolean, ex
   const list: (string | false)[] = [
     (open.has("api_identity") || open.has("fdf_identity")) &&
       `Manufacturing locations (WHO Table A6.1, transparency). For each NDC, give the name, address and FEI of every site that performs: (a) API synthesis or fermentation, (b) active intermediates, (c) finished-dose manufacture and (d) primary packaging. List the approved alternate suppliers for each stage.${
-        antibiotics ? " WHO's Good and Stringent levels apply to a product only when every facility from API synthesis or fermentation to primary packaging meets at least that level." : ""
+        antibiotics && !fdaOnly ? " WHO's Good and Stringent levels apply to a product only when every facility from API synthesis or fermentation to primary packaging meets at least that level." : ""
       }`,
     antibiotics && open.has("certificate_scope") &&
       `Certification (Nordic criterion A; WHO Table A6.1). For each site, name the standard and edition, the certificate number, and the exact molecules, dosage forms and manufacturing stages it covers, and the date it is valid until. Please send the certificate. Certification to the AMRIA Antibiotic Manufacturing Standard, including edition 2.1, is not WHO Good or WHO Stringent certification: WHO's guidance goes beyond that standard in several respects (WHO Box 5). State which you hold.`,
     expiring.length > 0 && renewalRequest(expiring),
-    antibiotics && open.has("company_reporting") &&
+    // This build holds no WHO data, so it states none of WHO's thresholds and asks for the supplier's own.
+    antibiotics && fdaOnly && open.has("company_reporting") &&
+      `Measurement (Nordic criterion B). For each antibiotic and stage, give the result in undiluted effluent and after dilution, the discharge target you compare it with and its source, whether it comes from chemical analysis (ECA) or mass balance (ECM), the limit of quantification (LOQ), and the sampling point, dates and production campaign.`,
+    antibiotics && !fdaOnly && open.has("company_reporting") &&
       `Measurement (Nordic criterion B; WHO Table 2 and Annex 5). For each antibiotic and stage:
    - Say whether sampling follows production campaigns and expected peak release, or whether the result is an annual average. WHO asks for sampling when concentrations are expected to peak.
    - Say whether the result comes from chemical analysis (ECA) or mass balance (ECM). WHO does not accept mass balance for fermentation-based processes, which need ECA.
-   - Give the limit of quantification (LOQ) beside each target ${fdaOnly ? "you report against" : "listed above"}. For WHO Stringent, the LOQ in undiluted effluent must be below PNECres and no more than 10 times PNECeco.
+   - Give the limit of quantification (LOQ) beside each target listed above. For WHO Stringent, the LOQ in undiluted effluent must be below PNECres and no more than 10 times PNECeco.
    - Report results against both WHO targets. At the Stringent level, undiluted effluent must be strictly below PNECres (ECA < PNECres), and the diluted concentration must be below PNECeco.`,
     open.has("company_reporting") &&
-      (antibiotics
+      (fdaOnly && antibiotics
+        ? `Wastewater treatment and discharge (Nordic criterion C). Describe the treatment route, name any shared or third-party plant that receives the effluent, and say whether compliance is assessed at end of pipe or in receiving water, with the dilution factor. For any zero liquid discharge (ZLD) claim, send operating records that verify it.`
+        : antibiotics
         ? `Wastewater treatment and discharge (Nordic criterion C; WHO Section 3). Describe the treatment route and name any shared or third-party plant that receives the effluent. Say whether compliance is assessed at end of pipe before release, or in receiving water after dilution, and state the dilution factor. If effluent goes to a municipal plant, give results from before it leaves your site. For any zero liquid discharge (ZLD) claim, send operating records that verify it and say where recovered water goes. Water applied to land or used in horticulture is not strictly ZLD under WHO's guidance and must meet the effluent targets.`
         : `Wastewater procedures. Do the API maker and the finished-product maker both have standard operating procedures to minimize active substance in wastewater? Name any shared or third-party treatment plant that receives the effluent.`),
     open.has("company_reporting") &&
-      (antibiotics
+      (fdaOnly && antibiotics
+        ? `Solid waste, resistant bacteria and corrective action (Nordic criterion D). Describe how solid waste, fermentation biomass and sludge are handled, how much of the API that removes and how it was validated, and any treatment that reduces resistant bacteria. Send the current corrective and preventive action plan and its open items.`
+        : antibiotics
         ? `Solid waste, resistant bacteria and corrective action (Nordic criterion D; WHO Tables 3 and 4). Describe how solid waste, fermentation biomass and sludge are handled. WHO's provisional targets are incineration or secure landfill. Waste disposed of elsewhere needs validated treatment that removes at least 99% of the API for fermentation-based processes and at least 80% for other processes. For fermentation, name the tertiary or advanced treatment that reduces resistant bacteria (WHO Table 3). Send the current corrective and preventive action plan and its open items.`
         : `Waste procedures. Do both makers have standard operating procedures for handling, processing and disposing of waste that contains active substance? Send any open corrective action plan.`),
     open.has("regulatory_record") &&
@@ -616,6 +797,11 @@ function shortLimit(p: Limit, fdaOnly: boolean): string {
   return `  - ${capital(p.ingredient)}: WHO PNECres ${ngl(p.who_pnec_res_ng_l)}, PNECeco ${ngl(p.who_pnec_eco_ng_l)}; AMRIA PNEC-MIC ${ngl(p.amria_pnec_mic_ng_l)}, PNEC-ENV ${ngl(p.amria_pnec_env_ng_l)}`;
 }
 
+/** Says what an answer, and no answer, leads to, without telling the supplier that ignoring the letter costs nothing. */
+export const RECORDED = "Responses and non-responses are recorded in our P&T Committee and contract-renewal dossier.";
+export const CONFIDENTIALITY =
+  "We offer standard mutual confidentiality (NDA) handling for manufacturing site disclosures. If you claim that an item is confidential, name the item and the product it covers, and answer the rest.";
+
 /** The request itself: what we found, what is open and what we ask for. A repackager forwards this part unchanged. */
 function evidenceRequest(supplier: Supplier, table: Pnec[], o: LetterOptions): (string | false)[] {
   const products = byPriority(supplier);
@@ -629,16 +815,17 @@ function evidenceRequest(supplier: Supplier, table: Pnec[], o: LetterOptions): (
   const rest = products.length - shown.length;
 
   return [
-    openings.map((kind) => openingParagraph(kind, supplier, o.date)).join("\n\n"),
+    openingText(openings, supplier, o.date),
     `PRODUCTS AND OPEN EVIDENCE\n\n${productSummary(products, fdaOnly)}\n\n${rest > 0 ? `First ${shown.length} by ${ranked}. The other ${number(rest)} are in the attached product schedule:\n\n` : ""}${productLines(shown, fdaOnly)}`,
     hasAntibiotics &&
       `DISCHARGE TARGETS (PNEC)\n\n${limits.slice(0, MAX_TARGETS).map((p) => shortLimit(p, fdaOnly)).join("\n")}${limits.length > MAX_TARGETS ? `\n  - And ${limits.length - MAX_TARGETS} more in the product schedule` : ""}`,
     asks.length > 0 && `WHAT WE ARE ASKING FOR\n\n${asks.map((q, i) => `${i + 1}. ${q}`).join("\n")}\n\nOur technical annex, available on request, gives the thresholds behind each item.`,
-    `CONTINUITY OF SUPPLY\n\nThis request does not change any current order, and it is not a reason to interrupt supply to patients. We ask for our next contract renewal or group purchasing organization (GPO) request for information. Please tell us about any supply risk a change could create.${
-      supplier.items.some((i) => i.site.hotspot_id != null)
+    `CONTINUITY OF SUPPLY\n\nThis inquiry does not disrupt active clinical supply, and patients come first. We ask for our next contract renewal or group purchasing organization (GPO) request for information. Please tell us about any supply risk a change could create. ${RECORDED}${
+      supplier.items.some((i) => i.site?.hotspot_id != null)
         ? " At least one site is in a region where published studies examined pharmaceutical pollution. We are not attributing any discharge to a site listed here."
         : ""
     }`,
+    `CONFIDENTIALITY\n\n${CONFIDENTIALITY}`,
   ];
 }
 
@@ -695,8 +882,8 @@ export function productScheduleCsv(supplier: Supplier, table: Pnec[], o: Pick<Le
           return fdaOnly && gap.status === "unresolved" && THIRD_PARTY.includes(key) ? "Not checked in this build" : rowStatusLabel(gap);
         };
         return [
-          n + 1, i.drug.ndc, productName(i.drug), i.drug.route, i.drug.labeler, i.drug.anda, i.units, siteName(i.site), i.site.city, i.site.country, i.site.fei, siteRoleText(i.role),
-          ...SCHEDULE_KEYS.map(status), (i.factory?.regulatory_orders ?? []).map(orderText).join(" | "),
+          n + 1, i.drug.ndc, productName(i.drug), i.drug.route, i.drug.labeler, i.drug.anda, i.units, i.site ? siteName(i.site) : "No factory on record", i.site?.city, i.site?.country, i.site?.fei, i.site ? siteRoleText(i.role) : null,
+          ...SCHEDULE_KEYS.map(status), (i.site && ordered(i as LinkedItem) ? i.factory!.regulatory_orders! : []).map(orderText).join(" | "),
           target((p) => p.who_pnec_res_ng_l, limits), target((p) => p.who_pnec_eco_ng_l, limits), target((p) => p.amria_pnec_mic_ng_l, limits), target((p) => p.amria_pnec_env_ng_l, limits),
           ...REPLY_ITEMS.map(() => null),
         ];
@@ -730,6 +917,19 @@ function repackagerRequest(s: Supplier, organization: string): string[] {
   ];
 }
 
+/** Whom a repackager forwards the attachment to. */
+function makerNames(s: Supplier): string {
+  if (s.groupBy !== "labeler") return oneLine(s.name);
+  const makers = [...new Set(bySite(s.items).map((i) => siteName(i.site)))];
+  return makers.length > 0 && makers.length <= 3 ? makers.join("; ") : "The manufacturer of each product below";
+}
+
+/** " GPO-123 (ends Mar 1, 2027)", when the list names one contract. Several are left to the reader. */
+function contractText(s: Supplier): string {
+  const [c, ...more] = (s.contracts ?? []).filter((x) => x.number);
+  return !c ? "" : more.length > 0 ? `s ${sentenceList([c, ...more].slice(0, 3).map((x) => x.number!))}${more.length > 2 ? " and others" : ""}` : ` ${c.number}${c.expiry ? ` (ends ${date(c.expiry)})` : ""}`;
+}
+
 const DRAFT_NOTICE =
   "[DRAFT. Before sending, confirm that this firm is your contractual counterparty for these products, or replace the recipient. Then delete this note.]";
 
@@ -741,7 +941,7 @@ export function disclosureLetter(supplier: Supplier, table: Pnec[], o: LetterOpt
   const products = plural(productCount(supplier), "product");
   const request = evidenceRequest(supplier, table, o);
   const close = [
-    `Please reply by ${date(o.replyBy)}. We will record your answer, or that we received none, in our supplier file.`,
+    `Please reply by ${date(o.replyBy)}. If another firm holds an answer, tell us which.`,
     `Sincerely,\n\n${contact}\n${organization}`,
   ];
   const head = (subject: string) => [
@@ -751,19 +951,22 @@ export function disclosureLetter(supplier: Supplier, table: Pnec[], o: LetterOpt
     `Subject: ${subject}`,
     `To whom it may concern,`,
   ];
+  const notYours = bySite(supplier.items).length > 0 ? " We do not assume that you operate the sites named below." : "";
   const subject = `Request for missing manufacturing evidence, ${products} on our formulary`;
 
   const body: Record<RecipientMode, () => (string | false)[]> = {
     contract_supplier: () => [
       ...head(subject),
-      `You supply ${products} to ${organization} under contract. Please coordinate one reply across the supply chain: the application holder, the finished-dose maker and the maker of the active ingredient. Where another firm holds the evidence, please request it and tell us who will answer. We do not assume that you operate the sites named below.`,
+      `You supply ${products} to ${organization} under contract${contractText(supplier)}. Please coordinate one reply across the supply chain: the application holder, the finished-dose maker and the maker of the active ingredient. Where another firm holds the evidence, please request it and tell us who will answer.${notYours}`,
       ...request,
       ...close,
     ],
     unconfirmed: () => [
       DRAFT_NOTICE,
       ...head(subject),
-      `${organization} buys medicines that public US FDA data links to the ${bySite(supplier.items).length === 1 ? "site" : "sites"} below. Public records do not show who holds our supply contract for them. If you are not the right firm to answer, please tell us who is and forward this request.`,
+      supplier.groupBy === "labeler"
+        ? `${organization} buys the ${productCount(supplier) === 1 ? "product" : "products"} below, and your firm is the labeler named on ${productCount(supplier) === 1 ? "it" : "them"}. Please coordinate one reply across your supply chain: the application holder, the finished-dose maker and the maker of the active ingredient.${notYours} If another firm holds our supply contract, please tell us who it is and forward this request.`
+        : `${organization} buys medicines that public US FDA data links to the ${bySite(supplier.items).length === 1 ? "site" : "sites"} below. Public records do not show who holds our supply contract for them. If you are not the right firm to answer, please tell us who is and forward this request.`,
       ...request,
       ...close,
     ],
@@ -771,8 +974,10 @@ export function disclosureLetter(supplier: Supplier, table: Pnec[], o: LetterOpt
       ...head(`Request to confirm source products and forward an evidence request, ${products} on our formulary`),
       ...repackagerRequest(supplier, organization),
       ...close,
-      `${"-".repeat(72)}\nATTACHMENT: MANUFACTURER EVIDENCE REQUEST\nFor: ${oneLine(supplier.name)}\nFrom: ${organization}\nReply by: ${date(o.replyBy)}\n${"-".repeat(72)}`,
-      `${organization} buys medicines that public US FDA data links to the ${bySite(supplier.items).length === 1 ? "site" : "sites"} below, through ${recipient}.`,
+      `${"-".repeat(72)}\nATTACHMENT: MANUFACTURER EVIDENCE REQUEST\nFor: ${makerNames(supplier)}\nFrom: ${organization}\nReply by: ${date(o.replyBy)}\n${"-".repeat(72)}`,
+      bySite(supplier.items).length === 0
+        ? `${organization} buys the medicines below through ${recipient}. Public US FDA data links them to no site.`
+        : `${organization} buys medicines that public US FDA data links to the ${bySite(supplier.items).length === 1 ? "site" : "sites"} below, through ${recipient}.`,
       ...request,
     ],
   };

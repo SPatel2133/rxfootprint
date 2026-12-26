@@ -1,6 +1,6 @@
 # Accuracy audit
 
-This audit checks the published v6 dataset against raw inputs. It uses separate code from the build, and one person's reading of 100 labels. It covers how well the data repeats its sources. It says nothing about how much antibiotic any site discharges.
+This audit checks the v6 dataset against raw inputs. It uses separate code from the build, and one person's reading of 100 labels. **The sample below is the v6 sample, and its figures are unchanged.** What was rerun for v7.0.0 is [listed separately](#what-was-rerun-for-v700). The [correction log](#corrections-v3-to-v7) runs to v7. It covers how well the data repeats its sources. It says nothing about how much antibiotic any site discharges.
 
 Rerun it after a build, with the source cache present:
 
@@ -9,7 +9,7 @@ python3 pipeline/accuracy_audit.py            # every figure below
 python3 pipeline/accuracy_audit.py --context  # the label text to read when the sample changes
 ```
 
-## Sample
+## Sample (v6)
 
 100 antibiotic product codes, drawn with seed `20261225`. A product goes into the first group it fits. The rare groups are oversampled on purpose, so the sample rates are not estimates for the whole index. Whole-index figures are given where the check could run on everything.
 
@@ -24,7 +24,7 @@ python3 pipeline/accuracy_audit.py --context  # the label text to read when the 
 
 Intervals are 95% Wilson score intervals.
 
-## Results
+## Results (v6)
 
 | Check | Result | 95% interval |
 | --- | ---: | ---: |
@@ -61,9 +61,9 @@ A separate reader parses `products.txt` and shares no code with the build.
 
 v5 grouped products by FDA's free-text name and dosage form. "TABLET" and "TABLET, FILM COATED" fell into separate groups, and so did misspellings such as "ciprofolxacin". v6 groups by the Orange Book heading and code.
 
-An AB rating normally needs a second application, so a true sole source rarely has one. Two products (`65862-751` and `65862-698`) still have no other labeler in our index. The Orange Book lists three and two other applications for them, and `orange_book_other_applications` records that. They must not be described as the only product.
+An AB rating normally needs a second application, so a true sole source rarely has one. Two v6 products (`65862-751` and `65862-698`) still had no other labeler in our index. In v7, with AP-rated products compared too, eight do. The Orange Book lists three and two other applications for them, and `orange_book_other_applications` records that. They must not be described as the only product.
 
-Grouping needs an exact application and strength match. Products whose NDC strength is written differently, such as "10 mg/g" for "1%", get no group and no options. 2,897 of 4,471 antibiotics have a group.
+Grouping needs an exact application and strength match. Products whose NDC strength is written differently, such as "10 mg/g" for "1%", get no group and no options. In v6, 2,897 of 4,471 antibiotics had a group. In v7, which also resolves injectable strengths, 3,249 do.
 
 ### 3. Maker statements in label text
 
@@ -94,7 +94,25 @@ The audit reads each raw label with regular expressions and compares FDA's opera
 
 Five API labels are too few to be sure of that row (95% interval 56.6 to 100%). This tests how we read the label, not whether the label is right.
 
-## Corrections, v3 to v6
+## What was rerun for v7.0.0
+
+`python3 pipeline/accuracy_audit.py` was run on the v7.0.0 dataset on 26 December 2026. These checks are done by machine, on the whole index:
+
+| Check | v6 | v7.0.0 |
+| --- | ---: | ---: |
+| Site links: at least one site in common | 2,067/2,085 = 99.1% | 2,067/2,085 = 99.1% (98.6 to 99.5%) |
+| Site links: every historical site is on the label | 2,055/2,085 = 98.6% | 2,055/2,085 = 98.6% (98.0 to 99.0%) |
+| Orange Book group belongs to the product's own application | 3,570/3,570 = 100% | 3,922/3,922 = 100% (99.9 to 100%) |
+| "Only product" claims contradicted by the Orange Book | 0 | 0 |
+| Products offered an option from a site with an Indian order | 0 | 0 |
+
+**The label reading was not repeated.** The same seed draws a different sample from the v7 index, because the groups changed size. The script lists 74 newly drawn labels that no one has read. Checks 3 and 4 therefore stand for v6 only, and no v7 rate is given for them.
+
+**One v7 sample row fails the strength check, 69/70.** `72485-418` is ampicillin and sulbactam, listed as "10 g/15g + 5 g/15g". The Orange Book lists "EQ 10GM BASE/VIAL;EQ 5GM BASE/VIAL". The amounts agree, but the audit's own strength reader cannot read a denominator in grams. Its group does belong to its own application. We count the row as a failure of the check until the script handles that form.
+
+This says nothing new about AP-rated strength matching in general. No person has compared the 354 newly grouped injectables with their package labels.
+
+## Corrections, v3 to v7
 
 | Version | What was wrong | Effect |
 | --- | --- | --- |
@@ -104,7 +122,19 @@ Five API labels are too few to be sure of that row (95% interval 56.6 to 100%). 
 | v6 | Active antibiotics without a ProPublica link were missing | 1,453 added. 285 gained a site from their label, 1,168 have none |
 | v6 | Two Meitheal codes (`71288-031`, `71288-032`) were reused under a new application | Indexed without the old site |
 | v6 | Leading zeros split one site into two | Four IDs corrected |
-| v6 | A reviewer's comment appeared in Aurobindo's public summary | Moved to `internal_audit_note` |
+| v6 | A reviewer's comment appeared in Aurobindo's public summary | Moved out of the published text. v7 does not publish reviewer comments at all |
+| v7 | An option could be sold under the product's own ANDA, so it was the same source under another label | 75 → 0 products offered one |
+| v7 | A US EPA flag reached products through an address match alone | 25 → 0 products at Teva's Fairfield site. With 5 more at CorePharma, Middlesex, 30 → 0 in all |
+| v7 | Options could rest on a site known only from an address match | 822 → 0 products offered one |
+| v7 | An injected listing shared an Orange Book group with an oral product. Both were azithromycin suspensions that FDA lists as "parenteral" | 2 → 0 |
+| v7 | Products tied to a Polepally unit that sends wastewater to PETL carried no product-level flag | 166 of 166 antibiotics now carry a regulatory order flag and a regional flag. This describes routing, not a measurement |
+| v7 | Most AP-rated injectables had no Orange Book group, because their strengths are written differently | 360 → 714 with a group. 705 have an equivalent under another application, and 66 have a more-documented option |
+| v7 | Companies were credited with public reporting without publishing results | Pfizer, Viatris and Fresenius Kabi no longer earn `company_disclosed` |
+| v7 | Certificates were credited through an address match that no label text supports | 6 amoxicillin/clavulanate products lost Kundl's KM 797867. Total credits 80 → 76, after 2 new ones from source labels |
+| v7 | Sites closed or no longer registered looked like current ones | `registration_active` uses FDA's expiration date. 10 of Teva's 19 linked sites are current |
+| v7 | A copy of BSI's directory was published with the code | Removed. 56 reviewed certificates remain, each linked to BSI's own page |
+
+The v7 counts compare the committed v6.1.0 dataset with the v7.0.0 dataset, product by product. Each "→ 0" row counts products that had at least one such case, so one product can appear in several rows.
 
 ## Indian orders: what the filing supports
 

@@ -18,7 +18,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   {
     id: "anda", term: "ANDA", full: "Abbreviated New Drug Application",
     definition: "The application a company files with FDA to sell a generic drug. It relies on the brand product’s safety and efficacy findings and must show the generic is equivalent.",
-    here: "Several labels can sell the same product under one ANDA. We say so when every option rests on a single application, because they may not be separate sources.",
+    here: "Several labels can sell the same product under one ANDA. We never offer another label on the same ANDA as an option, and we say how many labelers share one, because they are not separate sources.",
     source: { label: "FDA, ANDA", url: "https://www.fda.gov/drugs/types-applications/abbreviated-new-drug-application-anda" },
   },
   {
@@ -66,7 +66,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   {
     id: "te-codes", term: "Orange Book TE codes", full: "Therapeutic equivalence codes in FDA’s Orange Book",
     definition: "Codes that say whether FDA considers products interchangeable. Codes that start with A are rated equivalent. AB1 and AB2 refer to different reference products.",
-    here: "We compare only products with the same AB-group code, form, strength and route. A code is not advice to switch.",
+    here: "We compare only products with the same AB or AP code, form, strength and route, under different FDA applications. AB covers most oral products and AP covers injectables. A code is not advice to switch.",
     source: { label: "FDA, Orange Book preface", url: "https://www.fda.gov/drugs/development-approval-process-drugs/orange-book-preface" },
   },
   {

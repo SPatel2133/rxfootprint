@@ -33,11 +33,37 @@ const WITH_STRENGTH = [
 /** Containers say nothing about the drug. "Vial" and "syringe" stay out of this list, because they hint at the form. */
 const NAME_NOISE = new RegExp(String.raw`(?<![a-z])(?:bottles?|btls?|box(?:es)?|bx|bags?|cups?|cartons?|ctns?|cases?|packs?|pkgs?|pks?|blisters?|ea|each)(?![a-z])\.?`, "gi");
 
+/**
+ * How hospital systems and wholesalers shorten an injectable's container and
+ * route: "VL", "IVPB", "GALAXY", "ADD-VANTAGE". Each becomes a word the rest of
+ * the matcher knows. IVPB keeps its "iv", because a piggyback is never a tablet.
+ */
+const HOSPITAL_WORDS: [RegExp, string][] = [
+  [/\bivpb\b/gi, "iv bag"],
+  [/\biv\s+piggy\s*back\b/gi, "iv bag"],
+  [/\b(?:galaxy|mini-?\s?bags?(?:\s+plus)?|viaflex|excel\s+bag|duplex|pre-?mix(?:ed)?)\b/gi, "iv bag"],
+  [/\badd-?\s?vantage\b|\badv(?=\s*(?:\d+\s*)?$)/gi, "iv vial"],
+  [/\b(?:sdv|mdv|vls?)\b/gi, "vial"],
+  [/\bsod\b/gi, "sodium"],
+  [/\bpot\b/gi, "potassium"],
+];
+
+/** "1 GM VL 25": a bare number after the container or route is the pack. */
+const AFTER_ROUTE = /(?<=\b(?:iv|im|po)\b[\s,.-]*(?:\b(?:bags?|vials?)\b[\s,.-]*)?)\d{1,4}\s*$/i;
+
 export function stripPackSize(text: string): string {
-  let s = ALWAYS.reduce((t, p) => t.replace(p, " "), text).replace(/\(\s*\)/g, " ").replace(NAME_NOISE, " ").trimEnd();
-  for (const p of WITH_STRENGTH) {
-    const shorter = s.replace(p, (m) => m.replace(/\d+/, " "));
-    if (shorter !== s && readDoses(shorter).doses.some((d) => d.dimension !== null)) s = shorter.trimEnd();
-  }
+  const words = HOSPITAL_WORDS.reduce((t, [p, plain]) => t.replace(p, ` ${plain} `), text)
+    // "5 MU" is five million units of penicillin.
+    .replace(/\b(\d{1,3}(?:\.\d+)?)\s*m?mu\b/gi, (_, n: string) => `${Math.round(Number(n) * 1e6)} units`);
+  let s = ALWAYS.reduce((t, p) => t.replace(p, " "), words).replace(/\(\s*\)/g, " ").trimEnd();
+  const dropCounts = () => {
+    for (const p of [...WITH_STRENGTH, AFTER_ROUTE]) {
+      const shorter = s.replace(p, (m) => m.replace(/\d+/, " "));
+      if (shorter !== s && readDoses(shorter).doses.some((d) => d.dimension !== null)) s = shorter.trimEnd();
+    }
+  };
+  dropCounts();
+  s = s.replace(NAME_NOISE, " ").trimEnd();
+  dropCounts();
   return s.replace(/\s+/g, " ").trim();
 }

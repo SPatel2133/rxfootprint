@@ -562,6 +562,12 @@ async function useCanada(page) {
   await page.press("Escape");
   await page.waitFor("Escape to close the DIN drawer", () => !document.querySelector("dialog[open]") && !location.search.includes("din="));
 
+  // Not on the critical list, and nobody else sells it. The first fact alone would read as "safe to disrupt".
+  await page.click("button", { text: "Clear search" });
+  await page.type("#din-q", "02304759");
+  await page.waitFor("the sole owner of IV ciprofloxacin", (s) => document.querySelectorAll(s).length === 1 && document.querySelector(s).textContent.includes("02304759"), row);
+  includesAll(await page.text(row), ["Not on Health Canada list", "Sole DIN owner — protect supply"], "The IV ciprofloxacin row");
+
   // The same digits are a US NDC for metronidazole. In Canada they are another drug, outside this index.
   await page.click("button", { text: "Clear search" });
   await page.type("#din-q", "02450860");
@@ -573,7 +579,7 @@ async function useCanada(page) {
   await page.click("button", { text: "Load sample Canadian hospital formulary" });
   await page.waitFor("the sample Canadian audit", () => document.querySelector("#din-results")?.textContent.includes("Matched 18 of 18 lines"));
   includesAll(await page.text("#din-results"), [
-    "Restored leading zeros on 2 DINs", "Read as DIN 02292270", "Read as DIN 00406716", "Publicly named manufacturing sites", "Not public in Canada, for any DIN from any company",
+    "Restored leading zeros on 2 DINs", "Read as DIN 02292270", "Read as DIN 00406716", "Publicly named manufacturing sites", "Not public in Canada, for any DIN from any company", "sole DIN owner", "Not on Health Canada list",
   ], "The Canadian audit");
 
   const letter = "#din-letters pre[aria-label^='Letter to']";
@@ -596,10 +602,21 @@ async function useCanada(page) {
   await page.click("button", { text: "English", root: language });
   await page.waitFor("the letter to return to English", (s) => document.querySelector(s).lang === "en-CA" && document.querySelector(s).textContent.includes("Hello,"), letter);
 
+  // Replies from DIN owners have a register of their own, kept between visits.
+  await page.click("summary", { text: "DIN Owner Follow-Up Register" });
+  const followUp = "#din-register pre[aria-label^='Follow-up to']";
+  await page.waitFor("the Canadian follow-up", (s) => document.querySelector(s)?.textContent.includes("5 evidence items still open"), followUp);
+  check(!/\bFEI\b/.test(await page.text(followUp)), "The Canadian follow-up asks for a US facility ID");
+  await page.set("#din-register [data-request] select", "refused");
+  await page.waitFor("the refusal to reach the follow-up", (s) => document.querySelector(s).textContent.includes("Following up on our unanswered manufacturing evidence request dated"), followUp);
+  check(await page.evaluate(() => /1 refusal or non-response on record/.test(document.querySelector("#din-register summary").textContent)), "The register does not count the refusal");
+  check(await page.evaluate(() => localStorage.getItem("rxfootprint.register.canada")?.includes('"refused"') && localStorage.getItem("rxfootprint.register.us") === null), "The refusal was not saved in the Canadian register alone");
+  await stage("DIN owner register", "register");
+
   await page.click("[role=tab]", { text: "GPO RFP insert & policy" });
   const insert = "article[aria-label='RFP insert']";
   await page.waitFor("the RFP insert", (s) => document.querySelector(s)?.getClientRects().length > 0, insert);
-  includesAll(await page.text(insert), ["not endorsed by HealthPRO", "Manufacturing sites", "Do not rank bidders on what is missing from public records"], "The RFP insert");
+  includesAll(await page.text(insert), ["not endorsed by HealthPRO", "Manufacturing sites", "10 points in all", "Effluent verification", "No sole-source or clinically critical antibiotic", "Do not rank bidders on what is missing from public records"], "The RFP insert");
   await page.click("button", { text: "Français", root: "[aria-label='RFP insert language']" });
   await page.waitFor("the French RFP insert", (s) => document.querySelector(s).textContent.includes("non approuvé par HealthPRO"), insert);
   includesAll(await page.text("#water-evidence"), ["24.4 million antimicrobial prescriptions", "Drug and Health Product Inspections Database", "Do not divide this figure by a PNEC"], "The Canadian water evidence");
@@ -633,7 +650,16 @@ async function auditFormulary(page) {
   await page.waitFor("the sample audit", () => document.body.textContent.includes("Matched 25 of 25 lines"));
   const letter = "pre[aria-label^='Letter to']";
   await page.waitFor("a supplier letter", (s) => document.querySelector(s)?.textContent.includes("STRUCTURED REPLY"), letter);
-  includesAll(await page.text(letter), ["WHAT WE ARE ASKING FOR", "CONTINUITY OF SUPPLY"], "The supplier letter");
+  includesAll(await page.text(letter), ["WHAT WE ARE ASKING FOR", "CONTINUITY OF SUPPLY", "This inquiry does not disrupt active clinical supply", "mutual confidentiality (NDA)"], "The supplier letter");
+  // The labeler view reaches every line, with or without a factory. The factory view says what it leaves out.
+  includesAll(await page.text("#audit-letters"), ["Letters cover 25 of 25 audited lines"], "The letters");
+  const groups = "#audit-letters fieldset";
+  const suppliersIn = () => page.evaluate(() => [...document.querySelectorAll("#audit-letters label select option")].map((o) => o.textContent).join("|"));
+  const labelers = await suppliersIn();
+  await page.click("button", { text: "Linked factory", root: groups });
+  await page.waitFor("the letters by factory", (before) => [...document.querySelectorAll("#audit-letters label select option")].map((o) => o.textContent).join("|") !== before, labelers);
+  await page.click("button", { text: "Awarded labeler", root: groups });
+  await page.waitFor("the letters by labeler", (before) => [...document.querySelectorAll("#audit-letters label select option")].map((o) => o.textContent).join("|") === before, labelers);
 
   includesAll(await page.text("#audit-results"), ["EPA / regulatory flag", "of formulary volume", "Comparable, no more-documented option", "Not comparable (missing TE / unlinked)"], "The audit summary");
   check((await page.text(letter)).length < 8000, "The letter is longer than a page or two");
@@ -659,6 +685,7 @@ async function auditFormulary(page) {
 
   // Back must close the drawer here too: leaving the page would drop the reader's list.
   await page.click("button[aria-controls]");
+  await page.waitFor("the checks before any change", () => /active drug shortages/.test(document.querySelector("section[aria-label='Check before any change']")?.textContent ?? ""));
   await page.click("button", { text: "Factory and evidence" });
   await page.waitFor("the drawer over the audit", () => Boolean(document.querySelector("dialog[open]")));
   check(await page.evaluate(() => location.search === ""), "The audit put a product from the reader's list in the address");
@@ -670,7 +697,7 @@ async function auditFormulary(page) {
   const followUp = "pre[aria-label^='Follow-up to']";
   await page.click("summary", { text: "Supplier Follow-Up Register" });
   await page.waitFor("the follow-up request", (s) => document.querySelector(s)?.textContent.includes("5 evidence items still open"), followUp);
-  for (const name of ["Export Register CSV", "Save JSON", "Load JSON", "Copy Follow-Up"]) {
+  for (const name of ["Export Register CSV", "Export JSON", "Import JSON", "Clear register", "Copy Follow-Up"]) {
     check(await page.evaluate((n) => Boolean(window.__find("button", n)), name), `The register has no visible "${name}" button`);
   }
   const progress = () => page.evaluate(() => window.__find("summary", "Supplier Follow-Up Register").textContent.match(/(\d[\d,]*) of [\d,]+ items evidenced/)?.[1]);
@@ -699,6 +726,16 @@ async function auditFormulary(page) {
   await page.waitFor("the follow-up to be copied", () => window.__copied?.includes("4 evidence items still open"));
   await page.clean("Follow-Up Register");
   await page.shot("register");
+
+  // The work is still there after a reload, and clearing it asks first.
+  await page.goto("/audit");
+  await page.click("button", { text: "Load Sample Hospital Formulary" });
+  await page.waitFor("the register to come back", () => /1 of [\d,]+ items evidenced/.test(window.__find("summary", "Supplier Follow-Up Register")?.textContent ?? ""));
+  await page.click("summary", { text: "Supplier Follow-Up Register" });
+  await page.click("button", { text: "Clear register" });
+  await page.click("button", { text: "Yes, clear it" });
+  await page.waitFor("an empty register", () => /0 of [\d,]+ items evidenced/.test(window.__find("summary", "Supplier Follow-Up Register").textContent) && localStorage.getItem("rxfootprint.register.us") === null);
+  await page.clean("Cleared register");
 
   if (!page.size.mobile) {
     // Arrow keys move through the suppliers, and Enter opens one.
@@ -730,6 +767,22 @@ async function auditWholesaler(page) {
   await page.shot("column-mapping");
   await page.click("button", { text: "Detect again" });
   await page.waitFor("the lines to match again", () => document.body.textContent.includes("Matched 3 of 3 lines"));
+}
+
+/** Contract terms in the hospital's list: the renewal comes first, and mixed units are not added up. */
+async function auditContracts(page) {
+  const soon = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+  await page.goto("/audit");
+  await page.type("#list", `ndc,annual_units,contract_number,award_tier,contract_expiry,unit_price,unit_of_measure\n0781-2613,99000,GPO-OLD,Tier 2,2031-01-01,4.10,bottle\n0409-1207,12,GPO-SOON,Tier 1,${soon},9.80,carton\n`);
+  await page.click("button", { text: "Run audit" });
+  await page.waitFor("both lines to match", () => document.body.textContent.includes("Matched 2 of 2 lines"));
+  includesAll(await page.text("#audit-results"), ["Your quantities use different units of measure: bottle, carton", "Contract GPO-SOON", "Renewal window (<180 days)", "Contract columns (5 of 5 found)"], "The contract audit");
+  check(!/% of formulary volume/.test(await page.text("#audit-results")), "Cartons and bottles were added up");
+  await page.waitFor("the letter for the contract up for renewal", () => document.querySelector("pre[aria-label^='Letter to']")?.textContent.includes("under contract GPO-SOON"));
+  await page.click("summary", { text: "Supplier Follow-Up Register" });
+  await page.waitFor("the contract in the register", (d) => [...document.querySelectorAll("#audit-register [data-request] input")].map((i) => i.value).join("|").includes(`GPO-SOON|${d}`), soon);
+  await page.clean("Contract columns");
+  await page.shot("contracts");
 }
 
 /** The letters read well without the company file, so the page has to say that it is missing. */
@@ -843,6 +896,7 @@ async function main() {
       await step("follow a term to the explainers", size, readExplainers);
       await step("audit the sample formulary and follow up", size, auditFormulary);
       await step("audit a wholesaler export and correct a column", size, auditWholesaler);
+      await step("audit a list with contract terms", size, auditContracts);
       await step("audit while the company file is down", size, auditWithoutCompanies);
       await step("look up a DIN, audit in two languages and open the RFP insert", size, useCanada);
       if (expiring) await step(`warn that ${expiring.number} needs renewal`, size, (p) => checkExpiry(p, expiring));

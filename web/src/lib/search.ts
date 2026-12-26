@@ -139,7 +139,7 @@ interface Query {
 function readQuery(query: string): Query {
   const codes: string[] = [];
   const text = stripPackSize(joinBrandSpellings(query.normalize("NFKC").toLowerCase()))
-    .replace(/(?<![\d-])(?:\d{4,5}-\d{3,4}-\d{1,2}|\d{5}-\d{3,4}|0\d{3}-\d{4}|\d{7,11})(?![\d-])/g, (code) => {
+    .replace(/(?<![\d-])(?:\d{4,5}-\d{3,4}-\d{1,2}|\d{5}-\d{3,4}|0\d{3}-\d{4}|\d{7,11})(?![\d-]|\s*(?:units?|iu)\b)/g, (code) => {
       codes.push(code);
       return " ";
     })

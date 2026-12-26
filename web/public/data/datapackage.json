@@ -4,7 +4,7 @@
  "name": "rxfootprint",
  "title": "RxFootprint: antibiotic products, factories and environmental evidence",
  "description": "Links US drug products to manufacturing sites and to public evidence on antibiotic discharge. The canada/ files list Canadian DINs, for which no factory is public. Each resource lists the licenses of its inputs. Where several apply, meet all of them.",
- "version": "6.1.0",
+ "version": "7.0.0",
  "created": "2026-12-26T00:00:00Z",
  "keywords": [
   "antimicrobial resistance",
@@ -36,12 +36,32 @@
   {
    "name": "CC-BY-NC-SA-3.0-IGO",
    "path": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
-   "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance)"
+   "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance, Annex 1)"
+  },
+  {
+   "name": "AMRIA-all-rights-reserved",
+   "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf",
+   "title": "AMRIA PNEC table: all rights reserved by AMR Industry Alliance, referenced for noncommercial research with link — permission required for redistribution"
+  },
+  {
+   "name": "BSI-all-rights-reserved",
+   "path": "https://www.bsigroup.com/",
+   "title": "BSI product directory: rights reserved by BSI. Facts on a small reviewed set of certificates, each linked to BSI's own page. The directory is not redistributed."
+  },
+  {
+   "name": "ATMF-terms",
+   "path": "https://accesstomedicinefoundation.org/",
+   "title": "Access to Medicine Foundation AMR Benchmark: subject to the Foundation's terms. Short factual summaries with links to each report card."
   },
   {
    "name": "OGL-Canada-2.0",
    "path": "https://open.canada.ca/en/open-government-licence-canada",
    "title": "Open Government Licence - Canada (Health Canada Drug Product Database). Contains information licensed under the Open Government Licence - Canada."
+  },
+  {
+   "name": "Canada.ca-terms",
+   "path": "https://www.canada.ca/en/transparency/terms.html",
+   "title": "Canada.ca web terms: noncommercial reproduction with attribution, permission needed for commercial use (Health Canada Critical and Vulnerable Drug List page). Not covered by the Open Government Licence."
   }
  ],
  "sources": [
@@ -135,8 +155,8 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 25999,
-   "hash": "sha256:382451cba2e428dead8c949284d5b348487f154fe5cd8dd31104b154e51e40ba",
+   "bytes": 27789,
+   "hash": "sha256:1f80f6acf2c43e62c6450ca966666de36679482b0c7f81621617866e194acba8",
    "layout": "object",
    "record_count": 1,
    "schema": {
@@ -191,11 +211,11 @@
       "type": "object"
      },
      {
-      "name": "quality_metrics",
+      "name": "application_counts",
       "type": "object"
      },
      {
-      "name": "regulatory_orders_not_matched",
+      "name": "quality_metrics",
       "type": "object"
      },
      {
@@ -215,7 +235,7 @@
       "type": "array"
      },
      {
-      "name": "bsi_directory_review",
+      "name": "bsi_certificate_review",
       "type": "object"
      },
      {
@@ -223,7 +243,7 @@
       "type": "string"
      },
      {
-      "name": "disclosure_gap_basis",
+      "name": "address_match_note",
       "type": "string"
      }
     ],
@@ -245,7 +265,22 @@
     {
      "name": "CC-BY-NC-SA-3.0-IGO",
      "path": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
-     "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance)"
+     "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance, Annex 1)"
+    },
+    {
+     "name": "AMRIA-all-rights-reserved",
+     "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf",
+     "title": "AMRIA PNEC table: all rights reserved by AMR Industry Alliance, referenced for noncommercial research with link — permission required for redistribution"
+    },
+    {
+     "name": "BSI-all-rights-reserved",
+     "path": "https://www.bsigroup.com/",
+     "title": "BSI product directory: rights reserved by BSI. Facts on a small reviewed set of certificates, each linked to BSI's own page. The directory is not redistributed."
+    },
+    {
+     "name": "ATMF-terms",
+     "path": "https://accesstomedicinefoundation.org/",
+     "title": "Access to Medicine Foundation AMR Benchmark: subject to the Foundation's terms. Short factual summaries with links to each report card."
     }
    ],
    "sources": [
@@ -332,8 +367,8 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 6604625,
-   "hash": "sha256:0f23fe94ad718a64dd6eee8b2fadd2c691e908bfb7920b2adac0a0b843e03e5c",
+   "bytes": 6805215,
+   "hash": "sha256:836bd0344e2a95f86c6b843abf29e4e50afd27994a3e67a021c02ba00ab88199",
    "layout": "rows",
    "record_count": 5235,
    "schema": {
@@ -420,7 +455,7 @@
      {
       "name": "factories",
       "type": "array",
-      "description": "Linked establishments. linkage_method DAILYMED_SPL marks sites added from the current label"
+      "description": "Linked establishments. DAILYMED_SPL marks sites the current label names by ID, DAILYMED_SPL_SOURCE those its verified source label names. unconfirmed_address_match marks a site known only from an address match, which sets no EPA or regional flag"
      },
      {
       "name": "api_site_declared",
@@ -466,15 +501,21 @@
      {
       "name": "more_documented_alternatives",
       "type": "array",
-      "description": "AB-rated equivalents whose every linked site is better documented"
+      "description": "AB- or AP-rated equivalents under another FDA application, with the same route, whose every linked site is tied by ID and better documented"
+     },
+     {
+      "name": "shared_anda_labeler_count",
+      "type": "integer",
+      "description": "Labelers in this index selling this product's exact FDA application, its own labeler included"
      },
      {
       "name": "orange_book_discontinued",
       "type": "boolean"
      },
      {
-      "name": "has_cleaner_alternative",
-      "type": "boolean"
+      "name": "has_more_documented_option",
+      "type": "boolean",
+      "description": "Whether more_documented_alternatives lists anything. Missing means no"
      },
      {
       "name": "options_overlap",
@@ -483,6 +524,16 @@
      {
       "name": "pnec_ingredient",
       "type": "string"
+     },
+     {
+      "name": "has_regulatory_order",
+      "type": "boolean",
+      "description": "A site tied to the product by ID has an Indian tribunal or board order. Missing means none matched"
+     },
+     {
+      "name": "hotspot_linked",
+      "type": "boolean",
+      "description": "A site tied to the product by ID is in a studied region, or a filing says it sends wastewater to a shared plant in one"
      },
      {
       "name": "orange_book_other_applications",
@@ -508,7 +559,22 @@
     {
      "name": "CC-BY-NC-SA-3.0-IGO",
      "path": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
-     "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance)"
+     "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance, Annex 1)"
+    },
+    {
+     "name": "AMRIA-all-rights-reserved",
+     "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf",
+     "title": "AMRIA PNEC table: all rights reserved by AMR Industry Alliance, referenced for noncommercial research with link — permission required for redistribution"
+    },
+    {
+     "name": "BSI-all-rights-reserved",
+     "path": "https://www.bsigroup.com/",
+     "title": "BSI product directory: rights reserved by BSI. Facts on a small reviewed set of certificates, each linked to BSI's own page. The directory is not redistributed."
+    },
+    {
+     "name": "ATMF-terms",
+     "path": "https://accesstomedicinefoundation.org/",
+     "title": "Access to Medicine Foundation AMR Benchmark: subject to the Foundation's terms. Short factual summaries with links to each report card."
     }
    ],
    "sources": [
@@ -550,12 +616,12 @@
    "name": "factories",
    "path": "factories.json",
    "title": "Factories",
-   "description": "Establishments keyed by FDA Establishment Identifier (FEI), with registration, EPA, BSI and regional evidence, and Indian pollution board orders.",
+   "description": "Establishments keyed by FDA Establishment Identifier (FEI), with registration status, EPA, BSI and regional evidence, and Indian pollution board orders.",
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 1021164,
-   "hash": "sha256:609917a44edc67ec8d8a8824ae6ba369e026d60f06371c613fdabefa1cc06d2d",
+   "bytes": 1078310,
+   "hash": "sha256:4ec700a1f804fabcd17c29708d2e391bddc7d7c8e9b99c14f9cfc41ad3d80173",
    "layout": "keyed by fei",
    "record_count": 990,
    "schema": {
@@ -597,6 +663,16 @@
      {
       "name": "registered_operations",
       "type": "array"
+     },
+     {
+      "name": "registration_active",
+      "type": "boolean",
+      "description": "Listed in FDA's current registration file with an expiration date not yet passed at build time"
+     },
+     {
+      "name": "registration_expiration_date",
+      "type": "date",
+      "description": "Expiration date in FDA's registration file. Null when the site is not listed there"
      },
      {
       "name": "country",
@@ -693,6 +769,26 @@
      "name": "CC-BY-NC-4.0",
      "path": "https://creativecommons.org/licenses/by-nc/4.0/",
      "title": "Creative Commons Attribution-NonCommercial 4.0 (ProPublica Rx Inspector data)"
+    },
+    {
+     "name": "BSI-all-rights-reserved",
+     "path": "https://www.bsigroup.com/",
+     "title": "BSI product directory: rights reserved by BSI. Facts on a small reviewed set of certificates, each linked to BSI's own page. The directory is not redistributed."
+    },
+    {
+     "name": "ATMF-terms",
+     "path": "https://accesstomedicinefoundation.org/",
+     "title": "Access to Medicine Foundation AMR Benchmark: subject to the Foundation's terms. Short factual summaries with links to each report card."
+    },
+    {
+     "name": "CC-BY-NC-SA-3.0-IGO",
+     "path": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
+     "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance, Annex 1)"
+    },
+    {
+     "name": "AMRIA-all-rights-reserved",
+     "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf",
+     "title": "AMRIA PNEC table: all rights reserved by AMR Industry Alliance, referenced for noncommercial research with link — permission required for redistribution"
     }
    ],
    "sources": [
@@ -730,10 +826,10 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 4481858,
-   "hash": "sha256:91382452a60917845be316e6108362cfc5d49cd8592a2031e372890bb3883927",
+   "bytes": 4451321,
+   "hash": "sha256:d182577f04d03dd1f2b8fb51cef2707aaee0daf39cde6d9ea8fede79cfb00cb7",
    "layout": "keyed by ndc",
-   "record_count": 4467,
+   "record_count": 4437,
    "schema": {
     "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
     "fields": [
@@ -845,8 +941,8 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 32695,
-   "hash": "sha256:95c80af8b08007b95ee196c547762eeb8ade55df22e57f66c0c4e02969911860",
+   "bytes": 33457,
+   "hash": "sha256:86c61e0a71f17209e86cb37defddc69b4c1cbe16eb4720c94f596a8f23edb84f",
    "layout": "rows",
    "record_count": 14,
    "schema": {
@@ -875,6 +971,16 @@
      {
       "name": "total_factories",
       "type": "integer"
+     },
+     {
+      "name": "registered_factories",
+      "type": "integer",
+      "description": "Linked sites with a current FDA registration"
+     },
+     {
+      "name": "unregistered_factories",
+      "type": "integer",
+      "description": "Linked sites without one, known from historical links"
      },
      {
       "name": "bsi_certified_factories",
@@ -923,15 +1029,16 @@
       "type": "string"
      },
      {
+      "name": "public_quantitative_reporting",
+      "type": "boolean",
+      "description": "Whether the company itself publishes compliance results against antibiotic limits"
+     },
+     {
       "name": "public_disclosure_note",
       "type": "string"
      },
      {
       "name": "amr_benchmark_summary",
-      "type": "string"
-     },
-     {
-      "name": "internal_audit_note",
       "type": "string"
      },
      {
@@ -945,11 +1052,6 @@
      {
       "name": "bsi_certified_antibiotic_links",
       "type": "integer"
-     },
-     {
-      "name": "disclosure_gap_pct",
-      "type": "number",
-      "description": "Share of antibiotic product-to-site links without a matching BSI scope"
      },
      {
       "name": "sample_antibiotics",
@@ -998,6 +1100,26 @@
      "name": "other-pd",
      "path": "https://www.usa.gov/government-works",
      "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
+    },
+    {
+     "name": "ATMF-terms",
+     "path": "https://accesstomedicinefoundation.org/",
+     "title": "Access to Medicine Foundation AMR Benchmark: subject to the Foundation's terms. Short factual summaries with links to each report card."
+    },
+    {
+     "name": "BSI-all-rights-reserved",
+     "path": "https://www.bsigroup.com/",
+     "title": "BSI product directory: rights reserved by BSI. Facts on a small reviewed set of certificates, each linked to BSI's own page. The directory is not redistributed."
+    },
+    {
+     "name": "AMRIA-all-rights-reserved",
+     "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf",
+     "title": "AMRIA PNEC table: all rights reserved by AMR Industry Alliance, referenced for noncommercial research with link — permission required for redistribution"
+    },
+    {
+     "name": "CC-BY-NC-SA-3.0-IGO",
+     "path": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
+     "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance, Annex 1)"
     }
    ],
    "sources": [
@@ -1033,7 +1155,7 @@
    "mediatype": "application/json",
    "encoding": "utf-8",
    "bytes": 6666,
-   "hash": "sha256:e6c896fa7206f2f5916186a0d754f8133c94f8ab3ea0f64b8cfb7fe344ac7b49",
+   "hash": "sha256:4954edf539d2ef4da4d3696d50e8ab3a3e62da352e2457ba2346ab0e291f0a7a",
    "layout": "rows",
    "record_count": 3,
    "schema": {
@@ -1113,7 +1235,12 @@
     {
      "name": "CC-BY-NC-SA-3.0-IGO",
      "path": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
-     "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance)"
+     "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance, Annex 1)"
+    },
+    {
+     "name": "AMRIA-all-rights-reserved",
+     "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf",
+     "title": "AMRIA PNEC table: all rights reserved by AMR Industry Alliance, referenced for noncommercial research with link — permission required for redistribution"
     },
     {
      "name": "CC-BY-NC-4.0",
@@ -1200,7 +1327,7 @@
    "name": "pnec-table",
    "path": "pnec_table.json",
    "title": "Discharge targets",
-   "description": "Predicted no-effect concentrations (PNECs) in ng/L from WHO 2024 Annex 1 and AMR Industry Alliance Table 1.",
+   "description": "Predicted no-effect concentrations (PNECs) in ng/L from two sources with different terms. WHO Annex 1: CC BY-NC-SA 3.0 IGO. AMRIA PNEC table: all rights reserved by AMR Industry Alliance, referenced for noncommercial research with link — permission required for redistribution. Fields named amria_*, pnec_env_ng_l, pnec_mic_ng_l and lowest_pnec_ng_l hold AMRIA values. Fields named who_* hold WHO values.",
    "type": "table",
    "format": "json",
    "mediatype": "application/json",
@@ -1299,7 +1426,12 @@
     {
      "name": "CC-BY-NC-SA-3.0-IGO",
      "path": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
-     "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance)"
+     "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance, Annex 1)"
+    },
+    {
+     "name": "AMRIA-all-rights-reserved",
+     "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf",
+     "title": "AMRIA PNEC table: all rights reserved by AMR Industry Alliance, referenced for noncommercial research with link — permission required for redistribution"
     }
    ],
    "sources": [
@@ -1322,8 +1454,8 @@
    "format": "csv",
    "mediatype": "text/csv",
    "encoding": "utf-8",
-   "bytes": 1112,
-   "hash": "sha256:71d75c31fe1a90c62bf82d04f338ca5554014a53165560b6d4a2a9f8cfaafc10",
+   "bytes": 1151,
+   "hash": "sha256:bb4d62c7b2691b0c46ba186d6ae7c6196f67f9b9e64664ca1e7121e7aaf2f796",
    "layout": "rows",
    "record_count": 25,
    "schema": {
@@ -1375,15 +1507,15 @@
    "name": "canada-drugs",
    "path": "canada/drugs.json",
    "title": "Canadian antibiotic DINs",
-   "description": "Marketed human antibiotics in Health Canada's Drug Product Database, keyed by DIN, with the DIN owner, ingredients, Critical and Vulnerable Drug List flag and matching names in pnec_table.json. Canada publishes no factory for a DIN, so there is none here.",
+   "description": "Marketed human antibiotics in Health Canada's Drug Product Database, keyed by DIN, with the DIN owner, ingredients, Critical and Vulnerable Drug List flag, matching names in pnec_table.json, and how many DIN owners hold the same ingredient, strength, form and route. Canada publishes no factory for a DIN, so there is none here.",
    "type": "table",
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 440104,
-   "hash": "sha256:22e08f7f230a6313b2a2ba68795660544d97c8e907d6de41ea55558f6831d406",
+   "bytes": 474422,
+   "hash": "sha256:f4c55adc618dfcc49a39c2eab5bf0f61e26cf2f43298e65837649ce21855ada0",
    "layout": "rows",
-   "record_count": 567,
+   "record_count": 569,
    "schema": {
     "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
     "fields": [
@@ -1474,6 +1606,16 @@
      {
       "name": "dpd_url",
       "type": "string"
+     },
+     {
+      "name": "sole_din_owner_in_group",
+      "type": "boolean",
+      "description": "True when that count is one. It does not show how many makers supply the owner"
+     },
+     {
+      "name": "group_din_owner_count",
+      "type": "integer",
+      "description": "DIN owners with a marketed product of the same ingredients, strength, dosage form and route"
      }
     ],
     "missingValues": [
@@ -1485,6 +1627,11 @@
      "name": "OGL-Canada-2.0",
      "path": "https://open.canada.ca/en/open-government-licence-canada",
      "title": "Open Government Licence - Canada (Health Canada Drug Product Database). Contains information licensed under the Open Government Licence - Canada."
+    },
+    {
+     "name": "Canada.ca-terms",
+     "path": "https://www.canada.ca/en/transparency/terms.html",
+     "title": "Canada.ca web terms: noncommercial reproduction with attribution, permission needed for commercial use (Health Canada Critical and Vulnerable Drug List page). Not covered by the Open Government Licence."
     }
    ],
    "sources": [
@@ -1506,8 +1653,8 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 3032,
-   "hash": "sha256:5b0ebb131aae3239fa64523a27c15048b22f48ddafb6e6c02c86033aacbce433",
+   "bytes": 3320,
+   "hash": "sha256:d032fdcc5ebf0b787b308ac93c1afaf3e71d6ae7e5236b9e5d677dc3dec685fc",
    "layout": "object",
    "record_count": 1,
    "schema": {
@@ -1531,6 +1678,10 @@
      },
      {
       "name": "dpd_license",
+      "type": "string"
+     },
+     {
+      "name": "critical_list_license",
       "type": "string"
      },
      {
@@ -1579,6 +1730,11 @@
      "name": "OGL-Canada-2.0",
      "path": "https://open.canada.ca/en/open-government-licence-canada",
      "title": "Open Government Licence - Canada (Health Canada Drug Product Database). Contains information licensed under the Open Government Licence - Canada."
+    },
+    {
+     "name": "Canada.ca-terms",
+     "path": "https://www.canada.ca/en/transparency/terms.html",
+     "title": "Canada.ca web terms: noncommercial reproduction with attribution, permission needed for commercial use (Health Canada Critical and Vulnerable Drug List page). Not covered by the Open Government Licence."
     }
    ],
    "sources": [

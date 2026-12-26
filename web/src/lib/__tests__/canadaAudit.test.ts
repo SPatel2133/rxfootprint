@@ -2,9 +2,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CanadaMetrics } from "@/components/CanadaAuditor";
-import { CanadaDrugDetails } from "@/components/CanadaDrugDrawer";
+import { CanadaDrugDetails, SupplyStatusBadges } from "@/components/CanadaDrugDrawer";
 import { auditCanada, canadaBrief, canadaReportCsv, INTERCHANGE_NOTE, NAME_MISMATCH_NOTE, readCanadaFormulary, summariseCanada } from "../canada/audit";
+import { readFileSync } from "node:fs";
+import { validateCanada } from "../canada/datasets";
 import { RESTORED_DIN_NOTE } from "../canada/din";
+import { withOwnerCounts } from "../canada/owners";
 import { canadaIndex } from "../canada/search";
 import { parseCsv } from "../csv";
 import { din, DRUGS, PNECS } from "./canadaFixtures";
@@ -95,6 +98,44 @@ describe("the Canadian audit", () => {
     expect(cell(first!, "input_name")).toMatch(/^'=/);
     expect(cell(second!, "code_type")).toBe("pin");
     expect(head!.join()).not.toMatch(/fei|bsi|tier|option|epa/);
+  });
+});
+
+describe("supply that the critical list leaves out", () => {
+  const drugs = withOwnerCounts(validateCanada("drugs", JSON.parse(readFileSync("public/data/canada/drugs.json", "utf8"))));
+  const cipro = drugs.find((d) => d.din === "02304759")!;
+  const badges = (d: typeof cipro) => renderToStaticMarkup(createElement(SupplyStatusBadges, { drug: d })).replace(/<[^>]+>/g, "|");
+
+  it("marks IV ciprofloxacin, whose one owner is not on the list", () => {
+    expect(cipro).toMatchObject({ critical_vulnerable: false, sole_din_owner_in_group: true });
+    expect(badges(cipro)).toContain("Not on Health Canada list");
+    expect(badges(cipro)).toContain("Sole DIN owner — protect supply");
+    const html = renderToStaticMarkup(createElement(CanadaDrugDetails, { drug: cipro, meta: null }));
+    expect(html).toContain("does not make it safe to disrupt");
+    const ix = canadaIndex(drugs);
+    const rows = auditCanada([{ line: 1, code: "02304759", name: null, units: 5 }], ix);
+    const summary = summariseCanada(rows);
+    expect(summary).toMatchObject({ critical: { lines: 0 }, soleOwner: { lines: 1, units: 5 } });
+    expect(canadaBrief({ rows, summary, table: PNECS, meta: null, preparedOn: "2026-12-25" })).toMatch(/\| 02304759 \|.*\| Sole DIN owner \| 1 \|/);
+    const [head, row] = parseCsv(canadaReportCsv(rows, PNECS, null));
+    expect(["critical_vulnerable_list", "sole_din_owner", "supply_note"].map((c) => row![head!.indexOf(c)])).toEqual(["Not on Health Canada list", "yes", "Sole DIN owner — protect supply"]);
+  });
+
+  it("never answers a bare no, for any DIN", () => {
+    const rows = auditCanada(drugs.map((d, i) => ({ line: i + 1, code: d.din, name: null, units: null })), canadaIndex(drugs));
+    const [head, ...lines] = parseCsv(canadaReportCsv(rows, PNECS, null));
+    expect(new Set(lines.map((l) => l[head!.indexOf("critical_vulnerable_list")]))).toEqual(new Set(["On Health Canada list", "Not on Health Canada list"]));
+    for (const d of drugs) expect(badges(d)).toMatch(d.critical_vulnerable ? /Critical \/ Vulnerable list/ : /Not on Health Canada list/);
+  });
+
+  it("counts owners itself where the build does not, and leaves the build's own count alone", () => {
+    const [a, b, c] = [din({ din: "02000001" }), din({ din: "02000002", din_owner: "APOTEX INC", route: "INTRAMUSCULAR" }), din({ din: "02000003", route: "ORAL" })];
+    expect(withOwnerCounts([a!, b!, c!]).map((d) => [d.group_din_owner_count, d.sole_din_owner_in_group])).toEqual([[2, false], [2, false], [1, true]]);
+    expect(withOwnerCounts([{ ...a!, sole_din_owner_in_group: true }, b!])[0]!.sole_din_owner_in_group).toBe(true);
+  });
+
+  it("sends the reader of the brief to the register on the page", () => {
+    expect(brief("02292270")).toMatch(/Record each reply, each refusal and any claim of confidentiality in the DIN Owner Follow-Up Register/);
   });
 });
 

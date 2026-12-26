@@ -7,14 +7,32 @@ import { date, isoDay, oneLine } from "./format";
  * domains. The reviewer decides what a document says: this file only checks that
  * the record is complete, and never reads or scores the reply text.
  */
-export type RegisterStatus = "not_answered" | "claimed_not_evidenced" | "evidenced";
-export const REGISTER_STATUSES: RegisterStatus[] = ["not_answered", "claimed_not_evidenced", "evidenced"];
+export type RegisterStatus = "not_answered" | "refused" | "claimed_confidential" | "claimed_not_evidenced" | "evidenced";
+export const REGISTER_STATUSES: RegisterStatus[] = ["not_answered", "refused", "claimed_confidential", "claimed_not_evidenced", "evidenced"];
 
 export const REGISTER_STATUS_LABEL: Record<RegisterStatus, string> = {
   not_answered: "Not answered",
+  refused: "Refused",
+  claimed_confidential: "Claimed confidential",
   claimed_not_evidenced: "Claimed, not evidenced",
   evidenced: "Evidenced",
 };
+
+/** Where the request itself stands. A firm that was never asked and one that will not answer are different records. */
+export type RequestStatus = "not_contacted" | "sent" | "no_response" | "refused" | "claimed_confidential" | "replied";
+export const REQUEST_STATUSES: RequestStatus[] = ["not_contacted", "sent", "no_response", "refused", "claimed_confidential", "replied"];
+
+export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
+  not_contacted: "Not yet contacted",
+  sent: "Sent, awaiting reply",
+  no_response: "No response",
+  refused: "Refused to answer",
+  claimed_confidential: "Claimed confidential",
+  replied: "Replied",
+};
+
+/** Canadian records name no FEI, so the same five domains ask for other documents there. */
+export type Market = "us" | "canada";
 
 export type RegisterDomain = "sites" | "certificate" | "pnec" | "result" | "regulatory";
 
@@ -73,6 +91,28 @@ export const DOMAINS: DomainInfo[] = [
   },
 ];
 
+const CANADIAN: Partial<Record<RegisterDomain, Pick<DomainInfo, "ask" | "points">>> = {
+  sites: {
+    ask: "The name and street address of every site in CPID sections 2.3.S.2.1 (API) and 2.3.P.3.1 (finished dose), with the matching Drug Establishment Licence (DEL) annex entries.",
+    points: [
+      { key: "identity", label: "name and street address of each site" },
+      { key: "stages", label: "the stage each site performs, with its DEL foreign building annex entry" },
+    ],
+  },
+  regulatory: {
+    ask: "The Drug Establishment Licence listing and environmental permits for each site, any open action or exceedance, its cause and the date it was closed.",
+    points: [
+      { key: "permits", label: "current licence and permit numbers" },
+      { key: "actions", label: "open actions and exceedances, or a statement that there are none" },
+      { key: "closure", label: "cause and closure date for each, where any exist" },
+    ],
+  },
+};
+const CANADIAN_DOMAINS = DOMAINS.map((d): DomainInfo => ({ ...d, ...CANADIAN[d.key] }));
+
+/** Same keys in both markets, so a saved record means the same thing in each. */
+export const domainsFor = (market: Market = "us"): DomainInfo[] => (market === "canada" ? CANADIAN_DOMAINS : DOMAINS);
+
 export interface RegisterEntry {
   status: RegisterStatus;
   /** File name, document number or link in the hospital's own system. */
@@ -88,8 +128,17 @@ export interface RegisterEntry {
 export interface SupplierRecord {
   key: string;
   name: string;
+  status: RequestStatus;
+  /** ISO dates, or blank. */
+  sentDate: string;
+  dueDate: string;
+  contractRef: string;
+  contractExpiry: string;
   entries: Record<RegisterDomain, RegisterEntry>;
 }
+
+/** The parts of a record that are about the request and not about one document. */
+export type RequestDetails = Pick<SupplierRecord, "status" | "sentDate" | "dueDate" | "contractRef" | "contractExpiry">;
 
 export type Register = Record<string, SupplierRecord>;
 
@@ -98,7 +147,12 @@ const blankEntry = (): RegisterEntry => ({ status: "not_answered", reference: ""
 const eachDomain = (make: (d: DomainInfo) => RegisterEntry) =>
   Object.fromEntries(DOMAINS.map((d) => [d.key, make(d)])) as Record<RegisterDomain, RegisterEntry>;
 
-export const blankRecord = (key: string, name: string): SupplierRecord => ({ key, name, entries: eachDomain(blankEntry) });
+const blankDetails = (): RequestDetails => ({ status: "not_contacted", sentDate: "", dueDate: "", contractRef: "", contractExpiry: "" });
+
+export const blankRecord = (key: string, name: string, details: Partial<RequestDetails> = {}): SupplierRecord => ({ key, name, ...blankDetails(), ...details, entries: eachDomain(blankEntry) });
+
+/** Asked, past its date, and not answered. */
+export const isOverdue = (r: SupplierRecord, today = isoDay()): boolean => r.status === "sent" && isIsoDate(r.dueDate) && r.dueDate < today;
 
 const isIsoDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().startsWith(s);
 
@@ -121,17 +175,17 @@ export function updateEntry(domain: DomainInfo, entry: RegisterEntry, patch: Par
   return next.status === "evidenced" && missingEvidence(domain, next, today).length > 0 ? { ...next, status: "claimed_not_evidenced" } : next;
 }
 
-export function registerCsv(records: SupplierRecord[], today = isoDay()): string {
+export function registerCsv(records: SupplierRecord[], today = isoDay(), market: Market = "us"): string {
   return toCsv([
-    ["supplier", "evidence_domain", "status", "evidence_reference", "document_date", "points_confirmed", "still_missing", "reviewer_note", "next_action", "exported_on"],
+    ["supplier", "evidence_domain", "status", "evidence_reference", "document_date", "points_confirmed", "still_missing", "reviewer_note", "next_action", "request_status", "sent_date", "due_date", "contract_reference", "contract_expiry", "exported_on"],
     ...records.flatMap((r) =>
-      DOMAINS.map((d) => {
+      domainsFor(market).map((d) => {
         const e = r.entries[d.key];
         return [
           r.name, d.label, REGISTER_STATUS_LABEL[e.status], e.reference, e.documentDate,
           d.points.filter((p) => e.confirmed.includes(p.key)).map((p) => p.label).join(" | "),
           e.status === "evidenced" ? "" : missingEvidence(d, e, today).join(" | "),
-          e.note, e.nextAction, today,
+          e.note, e.nextAction, REQUEST_STATUS_LABEL[r.status], r.sentDate, r.dueDate, r.contractRef, r.contractExpiry, today,
         ];
       }),
     ),
@@ -176,9 +230,18 @@ export function parseRegister(content: string, today = isoDay()): SupplierRecord
       throw new RegisterError(`${where} in that file is incomplete. Nothing was loaded.`);
     }
     const entries = s.entries;
+    // Files saved before v7 hold none of these, and still load.
+    const detail = (k: keyof RequestDetails, blank = "") => {
+      const v = s[k] ?? blank;
+      if (typeof v !== "string") throw new RegisterError(`${where} has an unreadable "${k}". Nothing was loaded.`);
+      return v;
+    };
+    const sent = detail("status", "not_contacted") as RequestStatus;
+    if (!REQUEST_STATUSES.includes(sent)) throw new RegisterError(`${where} has an unknown request status. Nothing was loaded.`);
     return {
       key: s.key,
       name: s.name,
+      status: sent, sentDate: detail("sentDate"), dueDate: detail("dueDate"), contractRef: detail("contractRef"), contractExpiry: detail("contractExpiry"),
       entries: eachDomain((d) => {
         const e = entries[d.key];
         if (e === undefined) return blankEntry();
@@ -200,6 +263,7 @@ export function parseRegister(content: string, today = isoDay()): SupplierRecord
 }
 
 const untouched = (r: SupplierRecord) =>
+  r.status === "not_contacted" && !r.sentDate && !r.dueDate && !r.contractRef && !r.contractExpiry &&
   DOMAINS.every(({ key }) => {
     const e = r.entries[key];
     return e.status === "not_answered" && !e.reference && !e.documentDate && !e.note && !e.nextAction && e.confirmed.length === 0;
@@ -218,6 +282,18 @@ export interface FollowUpOptions {
   recipient?: string;
   /** ISO date. */
   replyBy: string;
+  market?: Market;
+}
+
+/** Thanks nobody for an answer that never came. */
+function followUpOpening(r: SupplierRecord): string {
+  const dated = isIsoDate(r.sentDate) ? ` dated ${date(r.sentDate)}` : "";
+  const request = `manufacturing evidence request${dated}`;
+  if (r.status === "sent" || r.status === "no_response") return `Following up on our unanswered ${request}.`;
+  if (r.status === "refused") return `Following up on our unanswered ${request}. We have recorded that your firm declined to answer. Please reconsider, or send us the reason in writing.`;
+  if (r.status === "claimed_confidential") return `Following up on our ${request}. You told us that the information is confidential. We offer standard mutual confidentiality (NDA) handling, so please name each item you claim and answer the rest.`;
+  const answered = r.status === "replied" || DOMAINS.some(({ key }) => ["claimed_not_evidenced", "evidenced"].includes(r.entries[key].status));
+  return answered ? `Thank you for your reply to our ${request}.` : `This follows our ${request}.`;
 }
 
 /**
@@ -225,16 +301,18 @@ export interface FollowUpOptions {
  * are internal, so they are never included. Null when nothing is open.
  */
 export function followUpRequest(record: SupplierRecord, o: FollowUpOptions, today = isoDay()): string | null {
-  const open = DOMAINS.map((d) => ({ d, e: record.entries[d.key] })).filter(({ e }) => e.status !== "evidenced");
+  const open = domainsFor(o.market).map((d) => ({ d, e: record.entries[d.key] })).filter(({ e }) => e.status !== "evidenced");
   if (open.length === 0) return null;
   const organization = oneLine(o.organization) || "[Organization name]";
   const unanswered = open.filter(({ e }) => e.status === "not_answered");
   const claimed = open.filter(({ e }) => e.status === "claimed_not_evidenced");
+  const refused = open.filter(({ e }) => e.status === "refused");
+  const confidential = open.filter(({ e }) => e.status === "claimed_confidential");
   let n = 0;
   return [
     `Subject: Follow-up: ${open.length === 1 ? "1 evidence item" : `${open.length} evidence items`} still open`,
     `To: ${oneLine(o.recipient ?? "") || oneLine(record.name) || "[Recipient name]"}`,
-    `Thank you for your work on our manufacturing evidence request. ${open.length === 1 ? "One item is" : `${open.length} items are`} still open.`,
+    `${followUpOpening(record)} ${open.length === 1 ? "One item is" : `${open.length} items are`} still open.`,
     unanswered.length > 0 && `Not yet answered:\n\n${unanswered.map(({ d }) => `${++n}. ${d.label}. ${d.ask}`).join("\n")}`,
     claimed.length > 0 &&
       `Answered, but we still need the evidence:\n\n${claimed
@@ -246,7 +324,10 @@ export function followUpRequest(record: SupplierRecord, o: FollowUpOptions, toda
           return `${++n}. ${d.label}.${cited} Please send ${reference ? "a document" : "the dated document"} that states ${(facts.length > 0 ? facts : d.points.map((p) => p.label)).join("; ")}.`;
         })
         .join("\n")}`,
-    `Please reply by ${date(o.replyBy)}. If you cannot supply an item, tell us when you can. This request does not change any current order.`,
+    refused.length > 0 && `You declined to answer. Please reconsider, or give the reason in writing:\n\n${refused.map(({ d }) => `${++n}. ${d.label}. ${d.ask}`).join("\n")}`,
+    confidential.length > 0 &&
+      `You claimed confidentiality. We offer standard mutual confidentiality (NDA) handling, so please send these under it, and name the exact part you claim:\n\n${confidential.map(({ d }) => `${++n}. ${d.label}. ${d.ask}`).join("\n")}`,
+    `Please reply by ${date(o.replyBy)}. If you cannot supply an item, tell us when you can. This inquiry does not disrupt active clinical supply. Responses and non-responses are recorded in our P&T Committee and contract-renewal dossier.`,
     `${oneLine(o.contact) || "[Name, title, email]"}\n${organization}`,
   ].filter((s) => typeof s === "string").join("\n\n") + "\n";
 }
@@ -257,5 +338,8 @@ export const registerProgress = (records: SupplierRecord[]): { evidenced: number
   total: records.length * DOMAINS.length,
 });
 
-export const recordFor = (register: Register, key: string, name: string): SupplierRecord =>
-  Object.hasOwn(register, key) ? register[key]! : blankRecord(key, name);
+/** Contract details from the hospital's list fill in only what nobody has recorded yet. */
+export function recordFor(register: Register, key: string, name: string, contract: Partial<Pick<RequestDetails, "contractRef" | "contractExpiry">> = {}): SupplierRecord {
+  const r = Object.hasOwn(register, key) ? register[key]! : blankRecord(key, name);
+  return { ...r, contractRef: r.contractRef || (contract.contractRef ?? ""), contractExpiry: r.contractExpiry || (contract.contractExpiry ?? "") };
+}

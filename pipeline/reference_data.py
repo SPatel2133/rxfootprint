@@ -51,11 +51,6 @@ def qilu_certificate(
         entry["routes"] = ["INTRAVENOUS", "INTRAMUSCULAR", "INTRAMUSCULAR, INTRAVENOUS"]
     return entry
 
-BSI_ROWS = bsi.directory()
-EDITIONS = {
-    "Revision May 2025": "AMRIA 2.1 (May 2025)",
-    "as amended September 2022": "AMRIA June 2022, amended September 2022",
-}
 INJECTABLE = [
     "INJECTION, POWDER, FOR SOLUTION",
     "INJECTION, POWDER, LYOPHILIZED, FOR SOLUTION",
@@ -76,29 +71,28 @@ STAGE_UNKNOWN = (
 
 
 def listed(number, stage, *products, address=None, from_registration=False, forms=None, routes=None, **extra):
-    """A reviewed scope. Dates, edition, model names and URL come from the BSI snapshot."""
-    number = "KM " + number
-    rows = [r for r in BSI_ROWS if r["license"] == number]
-    if not rows or (address and any(address not in r["manufactured_at"] for r in rows)):
-        raise ValueError(f"Review {number}: missing from the BSI directory or listed at another address")
-    first = rows[0]
-    models = "; ".join(dict.fromkeys(r["model"] for r in rows))
+    """A reviewed scope. Dates, edition, names and URL come from the table in bsi.py."""
+    row = bsi.CERTIFICATES.get(number)
+    if not row or (address and address not in row["manufactured_at"]):
+        raise ValueError(f"Review KM {number}: missing from the reviewed table or listed at another address")
+    number, code = "KM " + number, number
+    models = row["model"]
     products = [list(p) if isinstance(p, tuple) else [p] for p in products]
     # Say so wherever the match relies on an FDA ingredient name that BSI does not spell out.
     inferred = sorted({n for p in products for n in p if n not in models.lower()})
     entry = {
         "number": number,
-        "effective_date": first["effective_date"],
-        "valid_until": first["valid_until"],
-        "standard_edition": next(v for k, v in EDITIONS.items() if first["standard_edition"].endswith(k)),
+        "effective_date": row["effective_date"],
+        "valid_until": row["valid_until"],
+        "standard_edition": bsi.EDITIONS[row["edition"]],
         "dosage_form_scope": "Active ingredient only." if stage == "api" else "Not specified by BSI beyond the listed name.",
         "stage_scope": stage,
         "certified_stage": stage,
         "certified_products_note": f"BSI lists: {models}."
         + (f" Reviewed FDA ingredient names, not spelled out by BSI: {', '.join(inferred)}." if inferred else ""),
-        "scope": f"{number} covers {models} at {first['manufactured_at']}.",
+        "scope": f"{number} covers {models} at {row['manufactured_at']}.",
         "products": products,
-        "url": bsi.detail_url(first),
+        "url": bsi.detail_url(code, row["product_id"]),
         "requires_declaration": True,
     }
     if from_registration:
@@ -508,26 +502,6 @@ BSI_NOT_MATCHED = [
         ),
     )
 ]
-# Directory client names that do not begin with the company's own name.
-BSI_CLIENTS = {
-    "Mylan Laboratories Limited": ("viatris", None),
-    "Mylan Teoranta (Viatris)": ("viatris", None),
-    "Madaus GmbH (A Viatris Company)": ("viatris", None),
-    "Alphapharm Pty. Ltd.": ("viatris", None),
-    "Wyeth Lederle SRL – a Company of Pfizer": ("pfizer", None),
-    "Hospira Australia Pty Ltd": ("pfizer", None),
-    "Labesfal, Laboratorios Almiro S.A.": (
-        "fresenius-kabi",
-        "https://cmo.fresenius-kabi.com/sterile-pharmaceuticals/pharmaceutical-sites/labesfal-portugal",
-    ),
-}
-
-
-def bsi_company(client):
-    """Company slug for a BSI directory client, or None when it is not one we track."""
-    return BSI_CLIENTS[client][0] if client in BSI_CLIENTS else company(client)
-
-
 BSI_ALIASES = {
     "amoxicillin trihydrate": "amoxicillin",
     "clavulanic acid": "clavulanate",
@@ -718,11 +692,15 @@ EXTRA = [
     "capreomycin",
 ]
 
-# A partial disclosure means a publicly described AMR-specific manufacturing
-# standard, target or quantification method in the cited Benchmark. Membership
-# alone, general water controls and private reports do not qualify.
+# The reporting channel says where a company describes its antibiotic wastewater controls. "partial_public"
+# means a public method or public results, with the rest missing or given to the Benchmark in confidence.
+# Membership, adopting a standard, general water controls and private reports are not public reporting.
 # slug: name, HQ, registrant regex, AMRIA membership, reporting channel, citation, public disclosure note
 PUBLIC_CHANNELS = {"public", "partial_public"}
+# Companies that publish compliance results themselves. Only these earn "company_disclosed" or can make a
+# product a more-documented option. Viatris and Fresenius Kabi publish a method but no compliance level,
+# and Pfizer publishes neither, as their notes below say.
+QUANTIFIED = {"shionogi", "aurobindo", "sandoz", "teva", "gsk", "cipla"}
 COMPANIES = {
     "shionogi": (
         "Shionogi",
@@ -783,7 +761,7 @@ COMPANIES = {
         "US",
         r"pfizer",
         True,
-        "partial_public",
+        "none_found",
         CARDS + "pfizer_amr-benchmark-2026_report-card-1772702757.pdf",
         "Public adoption of the industry standard. No public quantification method or product compliance counts were identified.",
     ),
@@ -853,11 +831,6 @@ COMPANIES = {
 }
 
 
-# Reviewer comments on the sources above. Never part of the text shown to readers.
-INTERNAL_AUDIT_NOTES = {
-    "aurobindo": "The report card limits supplier results to the Benchmark, despite broader wording in the overview.",
-}
-
 # Subsidiary names are anchored at the start of the legal name. For example,
 # Zydus Hospira Oncology does not match Hospira. Sources are published with the
 # facility so the ownership link can be checked separately from disclosure.
@@ -886,6 +859,32 @@ SUBSIDIARIES = [
         r"hospira",
         "Pfizer 2025 Form 10-K, Exhibit 21",
         "https://www.sec.gov/Archives/edgar/data/78003/000007800326000026/pfe-exh21x12312025x10k.htm",
+    ),
+    (
+        "pfizer",
+        # FDA's registration of the Kalamazoo site also names Pfizer Inc as the registrant.
+        r"pharmacia & upjohn",
+        "Pfizer 2023 Form 10-K, Exhibit 21",
+        "https://www.sec.gov/Archives/edgar/data/78003/000007800324000039/pfe-exh21x12312023x10k.htm",
+    ),
+    (
+        "lupin",
+        r"novel laboratories",
+        "Lupin acquisition of GAVIS Pharmaceuticals and Novel Laboratories, 2016",
+        "https://www.lupin.com/media/press-releases/lupin-completes-its-acquisition-of-gavis/",
+    ),
+    (
+        "cipla",
+        r"invagen",
+        "Cipla acquisition of InvaGen Pharmaceuticals and Exelan, 2016",
+        "https://www.biospace.com/cipla-completes-acquisition-of-generic-businesses-in-us",
+    ),
+    (
+        "hikma",
+        # FDA registers the Columbus plant under both names.
+        r"west-ward",
+        "Hikma renaming of West-Ward, 2018",
+        "https://hikma.com/news/west-ward-pharmaceuticals-now-hikma-in-the-us-as-part-of-global-rebranding",
     ),
     (
         "viatris",

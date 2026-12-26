@@ -40,13 +40,14 @@ const BENCHMARK: Shape = {
   report_100pct_own_and_supplier: amount, report_who_stringent_prerelease: amount,
 };
 const MEDICAID: Shape = { year: amount, total_antibiotic_rx: amount, undisclosed_rx_share_pct: amount, api_documented_rx_share_pct: amount };
-const META: Shape = { data_licensing: optional((v) => isObject(v) && Object.values(v).every(text)), benchmark_2026_context: optional(shaped(BENCHMARK)), medicaid_summary: optional(shaped(MEDICAID)), generated_at: text, counts: isObject, sources: listOf(shaped(SOURCE)) };
+const META: Shape = { supply_note: optional(text), clinical_notice: optional(text), data_licensing: optional((v) => isObject(v) && Object.values(v).every(text)), benchmark_2026_context: optional(shaped(BENCHMARK)), medicaid_summary: optional(shaped(MEDICAID)), generated_at: text, counts: isObject, sources: listOf(shaped(SOURCE)) };
 // Registrant names can be missing in FDA data. The pages fall back to the FEI.
 const LINK: Shape = { fei: id, name: optional(text), tier, site_registered_operations: optional(listOf(text)) };
 const DRUG: Shape = {
   ndc: id, generic_name: text, labeler: text, strength: optional(text), dosage_form: optional(text), te_code: optional(text), route: optional(text),
   pnec_ng_l: nullable(amount), best_tier: tier, factories: listOf(shaped(LINK)),
   ob_group_id: optional(text), brand_name: optional(text), medicaid_rx_2025: optional(amount), medicaid_spend_2025: optional(amount), more_documented_alternatives: optional(listOf(text)),
+  shared_anda_labeler_count: optional(amount), application_number: optional(text), anda: optional(text), nda: optional(text),
   who_pnec_res_ng_l: optional(amount), who_pnec_eco_ng_l: optional(amount), evidence_summary: optional(isObject),
   ingredient_pnecs: optional(listOf(shaped({
     ingredient: text, who_pnec_res_ng_l: optional(amount), who_pnec_eco_ng_l: optional(amount),
@@ -68,11 +69,12 @@ const FACTORY: Shape = {
   fei: id, name: optional(text), tier, ndc_count: amount, antibiotic_ndc_count: amount, evidence: listOf(shaped(EVIDENCE)),
   bsi_amr: optional(shaped({ ...EXPIRY, certificates: optional(listOf(shaped({ number: text, scope: text, ...EXPIRY }))) })),
   epa_echo: optional(shaped({ fac_name: text, naics_codes: optional(listOf(text)), programs_flagged: optional(listOf(text)), dmr_summary: optional(shaped(DMR)) })),
+  bsi_certificates: optional(listOf(shaped({ number: text, scope: text, ...EXPIRY }))), registration_expiration_date: optional(text),
   registered_operations: optional(listOf(text)), regulatory_orders: optional(listOf(shaped(ORDER))), wastewater_destination: optional(shaped({ type: text })),
 };
 const COMPANY: Shape = {
   slug: id, name: text, total_ndcs: amount, antibiotic_ndcs: amount, total_factories: amount, bsi_certified_factories: amount,
-  hotspot_factories: amount, epa_flagged_factories: amount, who_pqp_products: amount, disclosure_gap_pct: nullable(amount),
+  hotspot_factories: amount, epa_flagged_factories: amount, who_pqp_products: amount, disclosure_gap_pct: optional(amount), registered_factories: optional(amount),
   sample_antibiotics: listOf(text),
 };
 const HOTSPOT: Shape = {

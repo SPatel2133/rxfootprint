@@ -65,7 +65,7 @@ describe("supplier names", () => {
         ndc: "1111-1111", best_tier: "undisclosed", labeler: forged("Relabel Co"), spl_status: "repack_only",
         factories: [site({ fei: "1", name: forged("Acme"), city: forged("Pune"), tier: "undisclosed" })],
       })];
-      const found = openQuestionSuppliers(auditFormulary(parseFormulary("1111-1111"), indexesFor(list)), { factories: null }, options.date);
+      const found = openQuestionSuppliers(auditFormulary(parseFormulary("1111-1111"), indexesFor(list)), { factories: null }, options.date, "factory");
       expect(found[0]).toMatchObject({ name: "Acme Bcc: injected", repackager: "Relabel Co Bcc: injected" });
       for (const recipientMode of ["contract_supplier", "repackager", "unconfirmed"] as const) {
         for (const o of [options, { ...options, recipient: forged("Buyer"), organization: forged("City Hospital"), contact: forged("Pharmacy") }]) {
@@ -125,7 +125,7 @@ describe("disclosureLetter", () => {
     for (const ndc of ["1111-1111", "4444-4444"]) {
       const text = disclosureLetter(suppliers(ndc)[0]!, pnec, options);
       expect(text).toContain("CONTINUITY OF SUPPLY");
-      expect(text).toContain("does not change any current order");
+      expect(text).toContain("This inquiry does not disrupt active clinical supply");
       expect(text).toContain("next contract renewal or group purchasing organization (GPO) request for information");
     }
   });
@@ -222,15 +222,15 @@ describe("open-question suppliers", () => {
     company("teva", "Teva Pharmaceutical Industries"), company("quiet", "Quiet Labs", { reporting_channel: "benchmark_only" }),
   ];
   const find = (list: Drug[], f: FactoryMap = factories) =>
-    openQuestionSuppliers(auditFormulary(parseFormulary(list.map((d) => d.ndc).join("\n")), indexesFor(list)), { factories: f, spl, companies }, "2026-12-25");
+    openQuestionSuppliers(auditFormulary(parseFormulary(list.map((d) => d.ndc).join("\n")), indexesFor(list)), { factories: f, spl, companies }, "2026-12-25", "factory");
   const only = (d: Drug, f?: FactoryMap) => find([d], f)[0]!;
   const write = (s: Supplier, recipientMode?: RecipientMode) => disclosureLetter(s, pnec, { ...options, recipientMode });
 
   const OPENINGS: [LetterOpening, Supplier, RegExp][] = [
-    ["epa_flagged", only(teva), /US EPA records show a compliance flag/],
-    ["partial_certificate", only(sandoz), /We verified a BSI certificate/],
-    ["company_disclosed", only(aurobindo), /We found public company-level reporting/],
-    ["undisclosed", only(silent), /not in our reviewed BSI set, which is not a complete list of certificates\. We also searched public sources and found no current public company disclosure/],
+    ["epa_flagged", only(teva), /Public US EPA ECHO records list 4 quarters \(CWA\) in noncompliance at a linked facility \(meeting RxFootprint's screening threshold; not an EPA agency designation\)/],
+    ["partial_certificate", only(sandoz), /^According to public records compiled in RxFootprint \(reviewing 14 benchmarked companies and selected public BSI listings\), BSI's public directory lists a BSI certificate/m],
+    ["company_disclosed", only(aurobindo), /there is public company-level reporting on antibiotic wastewater for Aurobindo Pharma Limited/],
+    ["undisclosed", only(silent), /no current public company disclosure covers .* no BSI certificate is matched to them\. Those records are not a complete list of certificates/],
   ];
   const MODES: [RecipientMode, RegExp][] = [
     ["contract_supplier", /under contract\. Please coordinate one reply across the supply chain/],
@@ -281,7 +281,7 @@ describe("open-question suppliers", () => {
 
   it("tells a supplier about certificates its company holds elsewhere, and claims none for the sites listed", () => {
     const gsk = (o: Partial<Company>) => write({ ...only(silent), company: company("gsk", "GSK", { reporting_channel: "none_found", ...o }) });
-    expect(gsk({ bsi_company_has_certified_sites: true, bsi_company_certificate_count: 6 })).toContain("BSI's directory lists 6 certificates for GSK. We have not matched them to the sites below");
+    expect(gsk({ bsi_company_has_certified_sites: true, bsi_company_certificate_count: 6 })).toContain("BSI's directory lists 6 certificates for GSK. The records do not match them to the sites below");
     expect(gsk({ bsi_company_has_certified_sites: true })).toContain("BSI's directory lists certificates for GSK.");
     for (const o of [{}, { bsi_company_has_certified_sites: false, bsi_company_certificate_count: 0 }, { bsi_company_certificate_count: null }]) expect(gsk(o)).not.toContain("BSI's directory");
     // Sandoz has a matched certificate on this very list, so the sentence would be wrong.
@@ -388,7 +388,7 @@ describe("open-question suppliers", () => {
     const declared = (operations: string[]) => ({ fei: "1", firm_name: "Twin Labs", operations, referenced_product_code: "2222-3333" });
     const rows = auditFormulary(parseFormulary("2222-3333"), indexesFor([two]));
     const labels: SplMap = { "2222-3333": { ndc: "2222-3333", direct_declarations: [declared(["MANUFACTURE"]), declared(["MANUFACTURE", "PACK"])] } };
-    const letter = body(write(openQuestionSuppliers(rows, { factories: {}, spl: labels }, "2026-12-25")[0]!, "contract_supplier"));
+    const letter = body(write(openQuestionSuppliers(rows, { factories: {}, spl: labels }, "2026-12-25", "factory")[0]!, "contract_supplier"));
     expect(letter.match(/NDC 2222-3333/g)).toHaveLength(1);
     expect(letter.match(/Site on record/g)).toHaveLength(2);
     expect(letter).toContain("(FEI 1); the FDA label declares MANUFACTURE, PACK");
@@ -402,7 +402,7 @@ describe("length and order", () => {
   const many = Array.from({ length: 40 }, (_, i) => drug({ ndc: `1111-${1000 + i}`, best_tier: "undisclosed", generic_name: `drug${String(i).padStart(2, "0")}`, factories: maker }));
   const rows = (list: Drug[], units: (i: number) => number | string = () => "") =>
     auditFormulary(parseFormulary(`ndc,annual_units\n${list.map((d, i) => `${d.ndc},${units(i)}`).join("\n")}`), indexesFor(list));
-  const first = (r: ReturnType<typeof rows>) => openQuestionSuppliers(r, { factories: null }, options.date)[0]!;
+  const first = (r: ReturnType<typeof rows>) => openQuestionSuppliers(r, { factories: null }, options.date, "factory")[0]!;
 
   it("lists five products by volume, counts the rest and puts them all in the schedule", () => {
     const s = first(rows(many, (i) => (i + 1) * 100));
@@ -411,7 +411,7 @@ describe("length and order", () => {
     expect(letter).toContain("First 5 by volume and open evidence. The other 35 are in the attached product schedule");
     expect([...letter.matchAll(/NDC (1111-\d+)/g)].map((m) => m[1])).toEqual(["1111-1039", "1111-1038", "1111-1037", "1111-1036", "1111-1035"]);
     expect(letter).toContain("4,000 units a year");
-    expect(letter.length).toBeLessThan(5500);
+    expect(letter.length).toBeLessThan(6000);
     const [head, ...lines] = parseCsv(productScheduleCsv(s, [], {}));
     expect(lines).toHaveLength(40);
     const cell = (row: string[], c: string) => row[head!.indexOf(c)];
@@ -428,7 +428,7 @@ describe("length and order", () => {
     const small = drug({ ndc: "2222-0001", best_tier: "undisclosed", medicaid_rx_2025: 10, factories: [site({ fei: "2", name: "Small Buy", tier: "undisclosed" })] });
     const big = drug({ ndc: "3333-0001", best_tier: "undisclosed", medicaid_rx_2025: 9000, factories: [site({ fei: "3", name: "Zeta Bulk", tier: "undisclosed" })] });
     const statin = drug({ ndc: "4444-0001", best_tier: "undisclosed", is_antibiotic: false, generic_name: "atorvastatin", factories: [site({ fei: "4", name: "Statin Co", tier: "undisclosed" })] });
-    const names = (r: ReturnType<typeof rows>) => openQuestionSuppliers(r, { factories: null }, options.date).map((s) => s.name);
+    const names = (r: ReturnType<typeof rows>) => openQuestionSuppliers(r, { factories: null }, options.date, "factory").map((s) => s.name);
     expect(names(rows([small, statin, big], (i) => [5, 90000, 700][i]!))).toEqual(["Zeta Bulk", "Small Buy", "Statin Co"]);
     expect(names(rows([small, big]))).toEqual(["Zeta Bulk", "Small Buy"]);
     expect(disclosureLetter(first(rows([small, big])), [], options)).not.toContain("units a year");
@@ -443,7 +443,7 @@ describe("supplier letters from the real data", () => {
   const sources = { factories, spl: read("spl_evidence"), companies: read("companies") };
   const table = read("pnec_table");
   const MODES: RecipientMode[] = ["contract_supplier", "repackager", "unconfirmed"];
-  const find = (list: Drug[]) => openQuestionSuppliers(auditFormulary(parseFormulary(list.map((d) => d.ndc).join("\n")), indexesFor(list)), sources, options.date);
+  const find = (list: Drug[]) => openQuestionSuppliers(auditFormulary(parseFormulary(list.map((d) => d.ndc).join("\n")), indexesFor(list)), sources, options.date, "factory");
   const write = (s: Supplier, recipientMode: RecipientMode) => disclosureLetter(s, table, { ...options, recipientMode });
   const pick = (...ndcs: string[]) => ndcs.map((ndc) => drugs.find((d) => d.ndc === ndc)!);
   const certificates = Object.values(factories).flatMap((f) => f.bsi_amr?.certificates ?? []);
@@ -485,7 +485,7 @@ describe("supplier letters from the real data", () => {
           const letter = write(s, mode);
           expect(leaks(letter)).toEqual([]);
           // A certified link always shows the certificate behind it.
-          if (s.items.some((i) => i.site.tier === "bsi_certified")) expect(letter).toMatch(/^  - KM \d+/m);
+          if (s.items.some((i) => i.site!.tier === "bsi_certified")) expect(letter).toMatch(/^  - KM \d+/m);
         }
       }
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { auditCanada } from "../canada/audit";
-import { GPO_TEXT, gpoInsert } from "../canada/gpoInsert";
+import { GPO_TEXT, gpoInsert, maxPoints, pointsText } from "../canada/gpoInsert";
 import { canadaLetter, canadaScheduleCsv, dinOwners, MAX_LETTER_DINS, ownerOf } from "../canada/letter";
 import { canadaIndex } from "../canada/search";
 import type { Lang } from "../canada/types";
@@ -76,6 +76,15 @@ describe("the disclosure letter", () => {
     expect(canadaLetter(supplier, PNECS, { ...options("fr"), organization: "", contact: "" })).toContain("[Votre établissement]");
   });
 
+  it("protects a DIN with a single owner, and records silence without calling the request free to ignore", () => {
+    const sole = ownerOf({ ...DRUGS[3]!, sole_din_owner_in_group: true });
+    expect(canadaLetter(sole, PNECS, options("en"))).toContain("You are the only DIN owner in our index for 00406716, so its supply needs the same protection.");
+    expect(canadaLetter(sole, PNECS, options("fr"))).toContain("Vous êtes le seul titulaire d’un DIN dans notre index pour 00406716");
+    expect(canadaLetter(sole, PNECS, options("en"))).toMatch(/does not disrupt active clinical supply[\s\S]*Responses and non-responses are recorded in our P&T Committee/);
+    expect(canadaLetter(sole, PNECS, options("en"))).not.toMatch(/changes no order/);
+    expect(parseCsv(canadaScheduleCsv(sole, PNECS, "en"))[1]).toContain("Not on Health Canada list. Sole DIN owner; protect supply");
+  });
+
   it("protects supply whether or not the drug is on the list", () => {
     expect(canadaLetter(ownerOf(DRUGS[3]!), PNECS, options("en"))).toContain("Disclosure must not disrupt hospital supply.");
     expect(canadaLetter(ownerOf(DRUGS[3]!), PNECS, options("en"))).not.toContain("Critical and Vulnerable");
@@ -83,18 +92,33 @@ describe("the disclosure letter", () => {
 });
 
 describe("the GPO RFP insert", () => {
-  it("carries the disclaimer and four scored questions in both languages", () => {
+  it("carries the disclaimer and four weighted questions in both languages, ten points in all", () => {
     expect(gpoInsert("en")).toContain("Draft procurement language — not endorsed by HealthPRO, Mohawk Medbuy, CAG, or CASCADES.");
     expect(gpoInsert("fr")).toContain("non approuvé par HealthPRO, Mohawk Medbuy, le CAG ni CASCADES.");
     for (const lang of LANGS) {
       const text = gpoInsert(lang);
       expect(text.match(/^\*\*[1-4]\. /gm)).toHaveLength(4);
-      expect(text.match(/^- [012] points? ?:/gm)).toHaveLength(12);
+      expect(text.match(/^- [0-4] points? ?:/gm)).toHaveLength(14);
+      expect(GPO_TEXT[lang].questions.map(maxPoints)).toEqual([2, 2, 4, 2]);
+      expect(text).toMatch(lang === "fr" ? /Total de 10 points/ : /10 points in all/);
       for (const s of ["2.3.S.2.1", "2.3.P.3.1", "BSI Kitemark", "PNEC"]) expect(text).toContain(s);
-      expect(text.length).toBeLessThan(6500);
+      expect(text.length).toBeLessThan(8500);
     }
     expect(GPO_TEXT.fr.questions).toHaveLength(GPO_TEXT.en.questions.length);
     expect(GPO_TEXT.fr.ground).toHaveLength(GPO_TEXT.en.ground.length);
+  });
+
+  it("pays for effluent evidence in steps, from receiving water to both stages", () => {
+    const effluent = GPO_TEXT.en.questions[2]!.score;
+    expect(effluent.map((s) => s.points)).toEqual([0, 1, 2, 3, 4]);
+    [/No evidence/, /receiving water, after dilution/, /third-party verification.*finished-dose site/, /API site, or compliance with WHO Stringent before release/, /both the API and finished-dose sites/].forEach((p, i) => expect(effluent[i]!.for).toMatch(p));
+    expect(GPO_TEXT.fr.questions.map((q) => q.score.map((s) => s.points))).toEqual(GPO_TEXT.en.questions.map((q) => q.score.map((s) => s.points)));
+    expect([pointsText(0, "en"), pointsText(1, "en"), pointsText(0, "fr"), pointsText(2, "fr")]).toEqual(["0 points", "1 point", "0 point", "2 points"]);
+  });
+
+  it("asks for an audit clause, names a remedy, and protects every sole-source or critical antibiotic", () => {
+    for (const s of [/audit of the evidence above by the purchaser/, /corrective plan within 30 days/, /recover any price preference/, /No remedy may interrupt supply to patients/, /No sole-source or clinically critical antibiotic should be left without a supplier.*whether or not its DIN is on Health Canada’s/]) expect(gpoInsert("en")).toMatch(s);
+    for (const s of [/auditer les preuves/, /plan correctif dans les 30 jours/, /Aucun recours ne peut interrompre l’approvisionnement/, /Aucun antibiotique à fournisseur unique ou essentiel.*que son DIN figure ou non/]) expect(gpoInsert("fr")).toMatch(s);
   });
 
   it("does not let a tender penalise a bidder for the public gap or cut off supply", () => {

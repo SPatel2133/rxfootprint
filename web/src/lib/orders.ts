@@ -38,4 +38,5 @@ export function destinationText(f: Factory | null | undefined): string | null {
   return [DESTINATION_LABEL[w.type] ?? DESTINATION_LABEL.unknown, w.facility_name].filter(Boolean).join(": ");
 }
 
-export const orderedSites = (links: FactoryLink[], factories: FactoryMap | null): FactoryLink[] => links.filter((f) => hasOrders(factories?.[f.fei]));
+/** An order is never passed on to a product whose only tie to the site is an unconfirmed address. */
+export const orderedSites = (links: FactoryLink[], factories: FactoryMap | null): FactoryLink[] => links.filter((f) => !f.unconfirmed_address_match && hasOrders(factories?.[f.fei]));

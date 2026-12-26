@@ -134,7 +134,7 @@ describe("mixed evidence", () => {
   it("keeps a flagged or hotspot site visible behind a better sibling", () => {
     const html = renderToStaticMarkup(createElement(MixedNotice, { drug: make(disclosed, site({ fei: "2", tier: "epa_flagged" })) }));
     expect(html).toContain("Mixed / Conflicting site evidence");
-    expect(html).toContain("1 of 2 linked sites has an EPA compliance flag: Factory 2.");
+    expect(html).toContain("1 of 2 linked sites has an EPA compliance flag from public ECHO records: Factory 2.");
     expect(mixedEvidence(make(disclosed, site({ fei: "2", tier: "hotspot_undisclosed" }))).join(" ")).toMatch(/hotspot region: Factory 2.*regional context/);
   });
 
@@ -195,7 +195,7 @@ it("reports the Benchmark's own denominators and treats receiving-water testing 
 
 it("does not double the period after a firm name that ends in one", () => {
   const d = drug({ ndc: "0409-1207", best_tier: "epa_flagged", factories: [site({ fei: "h", tier: "epa_flagged", name: "HOSPIRA, INC." })], evidence_flags: { has_conflicting_evidence: true } });
-  expect(mixedEvidence(d).join(" ")).toBe("The linked site has an EPA compliance flag: Hospira, Inc.");
+  expect(mixedEvidence(d).join(" ")).toBe("The linked site has an EPA compliance flag from public ECHO records: Hospira, Inc.");
 });
 
 it("reads site registrations from the factory record once links stop carrying them", () => {

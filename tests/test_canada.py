@@ -40,6 +40,8 @@ RECORD = {
     "is_systemic_j01": bool,
     "critical_vulnerable": bool,
     "critical_vulnerable_note": (str, type(None)),
+    "sole_din_owner_in_group": bool,
+    "group_din_owner_count": int,
     "site_link_status": str,
     "dpd_url": str,
 }
@@ -77,7 +79,7 @@ class PublishedCanadaTest(unittest.TestCase):
                 self.assertEqual(set(i), INGREDIENT)
             self.assertEqual(r["dpd_url"], f"{canada.DPD_INFO}{r['drug_code']}")
             self.assertEqual(r["is_systemic_j01"], r["atc_code"].startswith("J01"))
-            self.assertTrue(r["is_systemic_j01"] or r["pnec_keys"], r["din"])
+            self.assertTrue(r["is_systemic_j01"] or r["pnec_keys"] or r["atc_code"].startswith("J04"), r["din"])
 
     def test_no_record_claims_a_factory(self):
         self.assertTrue(self.rows)
@@ -106,6 +108,29 @@ class PublishedCanadaTest(unittest.TestCase):
         self.assertIn("SANDOZ CANADA", ceftriaxone["din_owner"])
         self.assertEqual(ceftriaxone["pnec_keys"], ["ceftriaxone"])
         self.assertTrue(ceftriaxone["critical_vulnerable"])
+
+    def test_tuberculosis_drugs_without_a_pnec(self):
+        pyrazinamide = self.by_din["00618810"]
+        self.assertTrue(pyrazinamide["critical_vulnerable"])
+        # Rifabutin is not on Health Canada's list. It is indexed as an antimycobacterial, without the flag.
+        rifabutin = self.by_din["02063786"]
+        self.assertFalse(rifabutin["critical_vulnerable"])
+        for r in (pyrazinamide, rifabutin):
+            self.assertEqual((r["is_systemic_j01"], r["pnec_keys"]), (False, []))
+        # The list's antivirals and antifungals stay out.
+        for r in self.rows:
+            self.assertFalse(r["atc_code"].startswith(("J02", "J05")), r["din"])
+
+    def test_sole_din_owners(self):
+        for r in self.rows:
+            self.assertEqual(r["sole_din_owner_in_group"], r["group_din_owner_count"] == 1, r["din"])
+        for din in ("02304759", "02495910", "02495929", "02495937"):  # IV ciprofloxacin and IV amoxicillin/clavulanate.
+            self.assertTrue(self.by_din[din]["sole_din_owner_in_group"], din)
+            self.assertFalse(self.by_din[din]["critical_vulnerable"], din)
+        self.assertGreater(self.by_din["02292270"]["group_din_owner_count"], 1)
+        self.assertEqual(
+            self.meta["counts"]["sole_din_owner_dins"], sum(r["sole_din_owner_in_group"] for r in self.rows)
+        )
 
     def test_framycetin_uses_the_framycetine_limit(self):
         rows = [r for r in self.rows if any("FRAMYCETIN" in i["name"] for i in r["ingredients"])]
@@ -138,7 +163,8 @@ class PublishedCanadaTest(unittest.TestCase):
     def test_meta(self):
         meta, counts = self.meta, self.meta["counts"]
         datetime.fromisoformat(meta["generated_at"])
-        self.assertEqual(meta["version"], "6.1.0")
+        self.assertEqual(meta["version"], canada.datapackage.VERSION)
+        self.assertIn("Canada.ca", meta["critical_list_license"])
         for field in ("dpd_extract_date", "critical_list_checked_at"):
             self.assertRegex(meta[field], r"\A\d{4}-\d\d-\d\d\Z")
         self.assertEqual(meta["dpd_source_url"], canada.DPD_URL)
@@ -281,6 +307,26 @@ class CanadaParsingTest(unittest.TestCase):
         self.assertFalse(self.by_code[6]["is_systemic_j01"])
         self.assertEqual(self.by_code[6]["pnec_keys"], ["framycetine"])
 
+    def test_owner_groups_ignore_spelling_only(self):
+        def product(n, name, strength, unit, routes, owned_by, per="VIAL", value=""):
+            code = str(n)
+            return code, ingredient(code, name, strength, unit, value, per), routes, owner(code, owned_by)
+
+        base = [
+            product(1, "MEROPENEM", "1", "G", ["INTRAVENOUS"], "A"),
+            product(2, "MEROPENEM (MEROPENEM TRIHYDRATE)", "1000", "MG", ["INTRAMUSCULAR", "INTRAVENOUS"], "B"),
+            product(3, "MEROPENEM", "500", "MG", ["INTRAVENOUS"], "A"),
+            product(4, "CIPROFLOXACIN", "2", "MG", ["INTRAVENOUS"], "A", "ML"),
+            product(5, "CIPROFLOXACIN", "200", "MG", ["INTRAVENOUS"], "A", "ML", "100"),
+            product(6, "CIPROFLOXACIN", "2", "MG", ["ORAL"], "C", "ML"),
+        ]
+        listed = [(c, f"0200000{c}", "X", "Human", "MARKETED", [], ["J01"], r) for c, _, r, _ in base]
+        raw = extract(listed, ingred=table(*[i for _, i, _, _ in base]), comp=table(*[o for *_, o in base]))
+        rows = canada.build_records(canada.read_dpd(raw)[0], KEYS, [])
+        self.assertEqual(
+            {r["drug_code"]: r["group_din_owner_count"] for r in rows}, {1: 2, 2: 2, 3: 1, 4: 1, 5: 1, 6: 1}
+        )
+
     def test_ingredient_names(self):
         cases = {
             "FRAMYCETIN SULFATE": "framycetine",
@@ -405,7 +451,7 @@ class CanadaParsingTest(unittest.TestCase):
 
     def test_meta_timestamp(self):
         critical = {"checked_at": "2026-12-25", "modified": None, "basis": "curated_snapshot"}
-        now = datetime(2026, 12, 25, 12, tzinfo=timezone.utc)
+        now = datetime(2026, 12, 25, 12, tzinfo=timezone.utc)  # noqa: UP017 (Python 3.9)
         meta = canada.build_meta(self.tables, self.rows, self.built, critical, now)
         self.assertEqual(meta["generated_at"], "2026-12-25T12:00:00+00:00")
 

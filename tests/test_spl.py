@@ -282,7 +282,7 @@ class LabelTests(unittest.TestCase):
         self.assertIn("CC BY-NC 4.0", meta["data_licensing"]["propublica"])
         self.assertGreater(coverage["antibiotic_set_id_coverage_pct"], 95)
         self.assertIsInstance(coverage["unknown_operation_codes"], list)
-        self.assertTrue({"LABEL", "STERILIZE", "PARTICLE SIZE REDUCTION"} <= coverage["operation_code_labels"].keys())
+        self.assertTrue({"LABEL", "STERILIZE", "ANALYSIS"} <= coverage["operation_code_labels"].keys())
         for d in drugs:
             detail = labels.get(d["ndc"])
             self.assertEqual(d["spl_status"], spl.status(detail))

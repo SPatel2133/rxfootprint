@@ -32,7 +32,8 @@ const MODES: RecipientMode[] = ["contract_supplier", "repackager", "unconfirmed"
 
 const index = indexesFor(drugs, factories);
 const everyProduct = auditFormulary(parseFormulary(drugs.map((d) => d.ndc).join("\n"), index), index);
-const suppliers = openQuestionSuppliers(everyProduct, { factories, spl, companies }, TODAY);
+const suppliers = openQuestionSuppliers(everyProduct, { factories, spl, companies }, TODAY, "factory");
+const byLabeler = openQuestionSuppliers(everyProduct, { factories, spl, companies }, TODAY);
 
 const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'");
 const card = (role: SiteRole) => text(renderToStaticMarkup(createElement(RoleText, { role, labelState: "ready", labelNamesOthers: false, apiKnown: true, fdaOnly: false })));
@@ -89,7 +90,7 @@ describe("declared roles", () => {
       // The page itself carries the same words for the first product.
       const letter = disclosureLetter(s, [], { ...options, recipientMode: "contract_supplier" });
       const top = byPriority(s)[0]![0]!;
-      expect(letter).toContain(`(FEI ${top.site.fei}); ${siteRoleText(siteRole(top.drug, top.site, spl))}`);
+      expect(letter).toContain(`(FEI ${top.site!.fei}); ${siteRoleText(siteRole(top.drug, top.site!, spl))}`);
     }
     expect(checked).toBeGreaterThan(3000);
   });
@@ -147,10 +148,12 @@ describe("letters", () => {
   it("stay short whatever the supplier, because the schedule carries the list", () => {
     expect(suppliers.length).toBeGreaterThan(300);
     const lengths = suppliers.map((s) => disclosureLetter(s, table, { ...options, recipientMode: "contract_supplier" }).length).sort((a, b) => a - b);
-    expect(lengths[Math.floor(lengths.length / 2)]).toBeLessThan(5000);
+    expect(lengths[Math.floor(lengths.length / 2)]).toBeLessThan(5800);
     // The longest quotes an EPA record, a tribunal order and company reporting for one maker of 300 products.
-    expect(lengths.at(-1)).toBeLessThan(8500);
-    for (const s of suppliers) for (const letter of lettersOf(s)) expect(letter).not.toMatch(/undefined|NaN|\bnull\b|\n{3}/);
+    expect(lengths.at(-1)).toBeLessThan(10_500);
+    // A repackager of 500 products by many makers adds a cover letter to all of that.
+    for (const s of byLabeler) expect(disclosureLetter(s, table, options).length, s.name).toBeLessThan(12_000);
+    for (const s of [...suppliers, ...byLabeler]) for (const letter of lettersOf(s)) expect(letter).not.toMatch(/undefined|NaN|\bnull\b|\n{3}/);
   });
 
   it("put the words of the page together with their spaces", () => {
@@ -168,7 +171,7 @@ describe("letters", () => {
     expect(renderToStaticMarkup(createElement(CompaniesWarning, { failed: false, onRetry: () => {} }))).toBe("");
     // This is what the warning is about: without the file, the same supplier's letter says less.
     const withFile = suppliers.find((s) => s.company?.reporting_channel === "partial_public")!;
-    const without = openQuestionSuppliers(everyProduct, { factories, spl, companies: null }, TODAY).find((s) => s.key === withFile.key)!;
+    const without = openQuestionSuppliers(everyProduct, { factories, spl, companies: null }, TODAY, "factory").find((s) => s.key === withFile.key)!;
     expect(without.company).toBeNull();
     expect(disclosureLetter(without, table, options)).not.toContain("Others reached the AMR Benchmark in confidence");
   });

@@ -63,7 +63,8 @@ describe("buildExecutiveBrief", () => {
 
   it("counts an EPA flag hidden behind a better headline tier, and names the program", () => {
     const s = section(brief(everything), 1);
-    expect(s).toContain("| US EPA compliance flag at a linked site | 1 | 20% |");
+    expect(s).toContain("| Public US EPA ECHO entries at a linked site that meet our screening threshold | 1 | 20% |");
+    expect(s).toContain("not an EPA designation");
     expect(s).toContain("- Hospira, Rocky Mount, United States: Clean Water Act (CWA); 9 quarters (CWA) in noncompliance; 1 formal action in five years");
     expect(brief("0409-1207", all, null)).toContain("program details not available");
   });
@@ -74,7 +75,7 @@ describe("buildExecutiveBrief", () => {
     expect(md).toContain("**For decision:** keep current supply in place, and make wastewater evidence a contract-renewal request for 4 lines");
     expect(s).toContain("Preserve supply on 4 lines");
     expect(s).toContain("WHO 2024, Section 6");
-    expect(s).toContain("| 2 | Ciprofloxacin 500 mg | 65862-700 | Solo Labs | Undisclosed · Hotspot Region | No equivalent from another labeler in this index |");
+    expect(s).toContain("| 2 | Ciprofloxacin 500 mg | 65862-700 | Solo Labs | Undisclosed · Hotspot Region | No equivalent under another FDA application in this index |");
     expect(s).toContain("Cannot be compared");
     expect(s).not.toContain("0781-1852");
     // Undisclosed lines come first even when a disclosed one has no other labeler.
@@ -152,7 +153,7 @@ describe("buildExecutiveBrief", () => {
     const lines = [...drugs.map((d) => d.ndc), "9999-9999"].join("\n");
     const md = brief(lines, drugs, factories, { buildMode: "fda_only" });
     expect(md).toContain("**Not checked in this build.**");
-    expect(section(md, 1)).toContain("| US EPA compliance flag at a linked site | 1 | 25% |");
+    expect(section(md, 1)).toContain("| Public US EPA ECHO entries at a linked site that meet our screening threshold | 1 | 25% |");
     expect(section(md, 1)).toContain("| Certification, company disclosure and study regions | Not checked | Not checked |");
     expect(section(md, 2)).toContain("| Disclosure not checked |");
     expect(section(md, 3)).toMatch(/^3\. Manufacturers to ask for evidence/);

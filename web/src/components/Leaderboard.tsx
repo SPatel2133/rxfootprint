@@ -5,8 +5,11 @@ import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
 import { isFdaOnly } from "@/lib/buildMode";
 import { dataOf, useBuildMode, useDataset, type DataState } from "@/lib/data";
-import { countryName, number, place, plural, siteName } from "@/lib/format";
-import { bsiHeadline, channelOf, companyCell, companyCertificates, discloses, disclosureLabel, formatGap, publicNote, sortCompanies, worldwideLabel, type SortKey } from "@/lib/leaderboard";
+import { countryName, date, number, place, plural, siteName } from "@/lib/format";
+import {
+  bsiHeadline, channelOf, COMPANY_FILTERS, companyCell, companyCertificates, companyRegistrations, discloses, disclosureLabel, formatGap, isRegistered, publicNote, registrationText, siteRegistrations, sortCompanies, worldwideLabel,
+  type CompanyFilter, type SortKey,
+} from "@/lib/leaderboard";
 import { tierRank } from "@/lib/tiers";
 import type { BenchmarkContext, Company, Factory, FactoryMap, ReportingChannel } from "@/lib/types";
 import { Term } from "./Term";
@@ -23,13 +26,15 @@ const COLUMNS: { key: SortKey; label: string }[] = [
 /** Columns that hold words rather than numbers. */
 const isText = (key: SortKey) => key === "disclosure" || key === "bsi_certified_factories";
 
-type Show = "all" | "disclosing" | "silent" | "hotspot";
-const SHOW: { id: Show; label: string; test: (c: Company) => boolean }[] = [
-  { id: "all", label: "All", test: () => true },
-  { id: "disclosing", label: "Discloses at company level", test: (c) => discloses(c) },
-  { id: "silent", label: "No verified AMR disclosure", test: (c) => !discloses(c) },
-  { id: "hotspot", label: "Has hotspot sites", test: (c) => c.hotspot_factories > 0 },
-];
+/** FDA registrations lapse and old links stay, so a site count alone overstates what a company runs today. */
+function RegisteredSites({ c, sites, failed }: { c: Company; sites: Factory[] | null; failed: boolean }) {
+  const counts = companyRegistrations(c) ?? (sites && siteRegistrations(sites));
+  return (
+    <span className="block min-h-5 text-[13px] text-ink-2">
+      {counts ? registrationText(counts) : failed ? "Site registrations did not load" : "Checking FDA registrations…"}
+    </span>
+  );
+}
 
 /** US-linked sites first, then what the company holds anywhere, so a zero is never the whole story. */
 export function BsiCell({ c }: { c: Company }) {
@@ -144,14 +149,33 @@ export function Dossier({ c, sites, factories, onRetry }: { c: Company } & Sites
               : "No US-linked site of this company is in our reviewed BSI set. That set is not a complete list."}
           </p>
         </div>
+        {sites && sites.length > 0 && (
+          <div className="mt-4">
+            <h3 className="font-semibold">FDA registration today</h3>
+            <p className="mt-1">{registrationText(companyRegistrations(c) ?? siteRegistrations(sites))}.</p>
+            <p className="mt-1 text-ink-2">
+              Links go back years, so the list includes sites that are closed, sold or no longer registered. An unregistered site is a historical link, not a current supplier.
+            </p>
+          </div>
+        )}
         <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5">
           <dt className="text-ink-2">AMR Industry Alliance</dt>
           <dd>{c.amria_member ? "Listed member" : "Not listed"}</dd>
-          <dt className="text-ink-2">US antibiotic links outside our BSI set</dt>
-          <dd>{formatGap(c.disclosure_gap_pct)}</dd>
+          {c.disclosure_gap_pct !== undefined && (
+            <>
+              <dt className="text-ink-2">US antibiotic links outside our BSI set</dt>
+              <dd>{formatGap(c.disclosure_gap_pct)}</dd>
+            </>
+          )}
+          {c.public_quantitative_reporting !== undefined && (
+            <>
+              <dt className="text-ink-2">Publishes results against antibiotic limits</dt>
+              <dd>{c.public_quantitative_reporting ? "Yes" : c.reporting_channel === "benchmark_only" ? "No. Reported to the Benchmark in confidence" : "None found"}</dd>
+            </>
+          )}
           <dt className="text-ink-2">WHO prequalified products</dt>
           <dd>{number(c.who_pqp_products)}</dd>
-          <dt className="text-ink-2">Sites with an EPA compliance flag</dt>
+          <dt className="text-ink-2">Sites whose public EPA ECHO entries meet our threshold</dt>
           <dd>{number(c.epa_flagged_factories)}</dd>
         </dl>
         {c.sample_antibiotics.length > 0 && (
@@ -188,6 +212,8 @@ export function Dossier({ c, sites, factories, onRetry }: { c: Company } & Sites
                   <span className="block text-ink-2">
                     {place(f)}, {plural(f.ndc_count, "product")}
                   </span>
+                  {isRegistered(f) === false && <span className="block text-[13px] font-medium">Not currently FDA-registered. Historical link only</span>}
+                  {isRegistered(f) === true && f.registration_expiration_date && <span className="block text-[13px] text-ink-2">FDA registration runs to {date(f.registration_expiration_date)}</span>}
                 </span>
                 <TierBadge tier={f.tier} />
               </li>
@@ -203,7 +229,7 @@ export function Leaderboard() {
   const { state, retry } = useDataset("companies");
   const fdaOnly = isFdaOnly(useBuildMode());
   const [query, setQuery] = useState("");
-  const [show, setShow] = useState<Show>("all");
+  const [show, setShow] = useState<CompanyFilter>("all");
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "disclosure", desc: true });
   const [open, setOpen] = useState<string | null>(null);
   const factories = useDataset("factories", state.status === "ready");
@@ -239,7 +265,7 @@ export function Leaderboard() {
   }
 
   const companies = state.data;
-  const test = SHOW.find((s) => s.id === show)!.test;
+  const test = COMPANY_FILTERS.find((s) => s.id === show)!.test;
   const rows = sortCompanies(
     companies.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase()) && test(c)),
     sort.key,
@@ -280,7 +306,7 @@ export function Leaderboard() {
           <input className="field pl-9" type="text" aria-label="Find a company" placeholder="Find a company" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         <div role="group" aria-label="Filter companies" className="flex flex-wrap gap-2">
-          {SHOW.map((s) => (
+          {COMPANY_FILTERS.map((s) => (
             <button key={s.id} type="button" className="chip" aria-pressed={show === s.id} onClick={() => setShow(s.id)}>
               {s.label}
             </button>
@@ -348,6 +374,7 @@ export function Leaderboard() {
                         <th scope="row" className="px-4 py-3 text-left font-normal">
                           <span className="block font-semibold">{c.name}</span>
                           <span className="block text-ink-2">{countryName(c.hq_country)}</span>
+                          <RegisteredSites c={c} sites={siteProps(c.slug).sites} failed={factories.state.status === "error"} />
                         </th>
                         {COLUMNS.map((k) => (
                           <td key={k.key} className={`px-3 py-3 ${isText(k.key) ? "" : "text-right"}`}>
@@ -401,6 +428,7 @@ export function Leaderboard() {
                         <span className="block text-sm text-ink-2">
                           {countryName(c.hq_country)}
                         </span>
+                        <RegisteredSites c={c} sites={siteProps(c.slug).sites} failed={factories.state.status === "error"} />
                         <span className="mt-1.5 block">
                           <ChannelCell c={c} />
                         </span>
@@ -431,7 +459,7 @@ export function Leaderboard() {
         This list covers companies we reviewed by hand, not every maker. It starts with companies that publish their results, then those that
         report to the Benchmark alone, then the rest. Within each group, verified BSI certificates at US-linked sites come first, then
         certificates held worldwide, then the name. The order describes openness, not emissions. Site counts include factories
-        that make no antibiotics.
+        that make no antibiotics and historical links. The line under each name says how many sites FDA registers today.
       </p>
     </div>
   );

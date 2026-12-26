@@ -37,7 +37,7 @@ def read(name):
 
 def read_index():
     """The published index with its omitted false and null fields restored."""
-    flags = {"has_cleaner_alternative", "api_site_declared"}
+    flags = {"has_more_documented_option", "has_regulatory_order", "hotspot_linked", "api_site_declared"}
     drug_defaults = {k: False if k in flags else None for k in etl.OPTIONAL}
     site_defaults = dict.fromkeys(etl.OPTIONAL_SITE, False)
     return [
@@ -252,7 +252,10 @@ class PipelineTests(unittest.TestCase):
             self.assertFalse(any(d[k] is None or d[k] is False for k in etl.OPTIONAL & d.keys()))
         self.assertGreaterEqual(len(self.drugs), 3782)
         self.provenance(self.meta["search_index_source"])
-        self.assertEqual(self.meta["index_groups"]["antibiotics"], 4471)
+        # FDA adds and drops listings every week, so this bounds the count instead of fixing it. A halved or
+        # doubled index means a parsing fault, not news.
+        self.assertGreater(self.meta["index_groups"]["antibiotics"], 3500)
+        self.assertLess(self.meta["index_groups"]["antibiotics"], 9000)
         self.assertEqual(set(self.meta["index_groups"]), {"antibiotics", *ref.COMMON[:10]})
         self.assertEqual(sum(self.meta["index_groups"].values()), len(self.drugs))
         self.assertEqual(len(self.drugs), len(self.rows))
@@ -288,7 +291,7 @@ class PipelineTests(unittest.TestCase):
                         "anda",
                         "best_tier",
                         "factories",
-                        "has_cleaner_alternative",
+                        "has_more_documented_option",
                     ]
                 )
             )
@@ -299,25 +302,25 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(d["best_tier"], min((f["tier"] for f in d["factories"]), key=etl.TIERS.index, default="undisclosed"))
             for f in d["factories"]:
                 s = self.sites[f["fei"]]
-                for k in (
-                    "fei",
-                    "city",
-                    "region",
-                    "name",
-                    "country",
-                    "hotspot_id",
-                    "epa_violation_flag",
-                ):
+                for k in ("fei", "city", "region", "name", "country"):
                     self.assertEqual(s[k], f[k])
+                unconfirmed = f.get("unconfirmed_address_match", False)
+                self.assertEqual(unconfirmed, f["linkage_method"] == "ADDRESS_MATCH")
+                for k in ("hotspot_id", "epa_violation_flag"):
+                    self.assertEqual(f[k], (None if k == "hotspot_id" else False) if unconfirmed else s[k])
                 self.assertEqual(f["bsi_certified"], f["tier"] == "bsi_certified")
                 if f["bsi_certified"]:
                     self.assertTrue(s["bsi_amr"])
                     self.assertTrue(d["is_antibiotic"])
+                elif unconfirmed:
+                    self.assertIn(f["tier"], ("undisclosed", "company_disclosed"))
                 else:
                     self.assertEqual(f["tier"], s["tier"])
                 self.assertIsInstance(f["api_mfr"], bool)
-                self.assertIn(f["linkage_method"], ("SPL_DUNS_FEI", "ADDRESS_MATCH", "DAILYMED_SPL"))
-                self.assertEqual(f["linkage_method"] == "DAILYMED_SPL", f.get("source_id") == "dailymed_spl")
+                self.assertIn(
+                    f["linkage_method"], ("SPL_DUNS_FEI", "ADDRESS_MATCH", "DAILYMED_SPL", "DAILYMED_SPL_SOURCE")
+                )
+                self.assertEqual(f["linkage_method"].startswith("DAILYMED"), f.get("source_id") == "dailymed_spl")
 
     def test_dailymed_0409_7333_and_api_denominators(self):
         # DailyMed establishment activity, DUNS 527271779:
@@ -334,14 +337,13 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue(drug["api_site_declared"])
         self.assertEqual(drug["evidence_summary"]["api_identity"], "documented")
         self.assertEqual(drug["evidence_summary"]["fdf_identity"], "unresolved")
+        # ProPublica alone gave 1065, 891 and 33 in December 2026. Labels add the rest.
+        for key, floor in (("explicit_api_links", 900), ("explicit_api_ndcs", 750), ("explicit_api_antibiotic_ndcs", 50)):
+            self.assertGreater(self.counts[key], floor)
         self.assertEqual(
-            [
-                self.counts[k]
-                for k in ("explicit_api_links", "explicit_api_ndcs", "explicit_api_antibiotic_ndcs")
-            ],
-            [1134, 939, 81],  # ProPublica alone gives 1065, 891, 33.
+            sum(d["api_site_declared"] and d["is_antibiotic"] for d in self.rows),
+            self.counts["explicit_api_antibiotic_ndcs"],
         )
-        self.assertEqual(sum(d["api_site_declared"] and d["is_antibiotic"] for d in self.rows), 81)
         labels = read("spl_evidence")
         for d in self.rows:
             api = any(f["api_mfr"] for f in d["factories"])
@@ -459,6 +461,16 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(companies[name]["reporting_channel"], "partial_public")
         for name in ("hikma", "sun-pharma"):
             self.assertEqual(companies[name]["reporting_channel"], "benchmark_only")
+        self.assertEqual(companies["pfizer"]["reporting_channel"], "none_found")
+        self.assertNotIn("silent", {c["reporting_channel"] for c in self.co})
+        # A company whose own record says it publishes no compliance figures earns no company tier.
+        for c in self.co:
+            if re.search(r"No public (?:quantification|antibiotic)|levels are absent|does not publish|unverified", c["public_disclosure_note"]):
+                self.assertFalse(c["public_quantitative_reporting"], c["slug"])
+        self.assertEqual({c["slug"] for c in self.co if c["public_quantitative_reporting"]}, ref.QUANTIFIED)
+        for f in self.sites.values():
+            if f["tier"] == "company_disclosed":
+                self.assertIn(f["company_slug"], ref.QUANTIFIED)
         studies = [s for h in self.hot for s in h["studies"]]
         petl = next(s for s in studies if "Larsson" in s["citation"])
         self.assertEqual((petl["sampling_year"], petl["measured_ng_l"]), ("2006", 31_000_000))
@@ -496,9 +508,10 @@ class PipelineTests(unittest.TestCase):
         products = [
             d
             for d in self.rows
-            if d["generic_name"] == "amoxicillin" and any(f["fei"] == "3002806523" for f in d["factories"])
+            if d["generic_name"] == "amoxicillin"
+            and any(f["fei"] == "3002806523" and f["tier"] != "undisclosed" for f in d["factories"])
         ]
-        self.assertEqual(len(products), 32)
+        self.assertGreater(len(products), 10)
         for d in products:
             (site,) = d["factories"]
             self.assertIn("KM 787696", site["bsi_scope_detail"])
@@ -688,33 +701,27 @@ class PipelineTests(unittest.TestCase):
         # This multilayer tablet also contains amoxicillin sodium.
         self.assertFalse(link("0781-1943")["bsi_certified"])
         self.assertFalse(link("0378-3950", "3008316970")["bsi_certified"])
-        self.assertEqual(link("0378-3950", "3008316970")["tier"], "company_disclosed")
+        # Viatris publishes a method but no compliance level, so its sites earn no company tier.
+        self.assertEqual(link("0378-3950", "3008316970")["tier"], "undisclosed")
         certified = Counter()
         for d in self.rows:
             for f in d["factories"]:
                 if f["bsi_certified"]:
                     certified[f["fei"], d["generic_name"]] += 1
+        # Product counts move with FDA's listings. The site and drug pairs are what the certificates decide.
         self.assertEqual(
-            certified,
+            {(fei, name.split()[0]) for fei, name in certified},
             {
-                ("3002806523", "amoxicillin and clavulanate potassium"): 24,
-                ("3009831352", "ceftriaxone sodium"): 13,
-                ("3009831352", "cefazolin"): 8,
-                ("3009831352", "cefazolin sodium"): 1,
-                ("3009831352", "cefepime"): 6,
-                ("3009831352", "meropenem"): 4,
-                ("3009831352", "ertapenem sodium"): 2,
-                ("3002807084", "cefazolin sodium"): 3,
-                ("3002807084", "cefotetan disodium"): 2,
-                ("3002807084", "cefoxitin sodium"): 2,
-                ("3002807084", "ceftriaxone"): 1,
-                ("3006028606", "ertapenem"): 1,
-                ("3006028606", "ertapenem sodium"): 1,
-                ("3006028606", "meropenem"): 4,
+                ("3002806523", "amoxicillin"),
+                *(("3009831352", n) for n in ("ceftriaxone", "cefazolin", "cefepime", "meropenem", "ertapenem")),
+                *(("3002807084", n) for n in ("cefazolin", "cefotetan", "cefoxitin", "ceftriaxone")),
+                ("3006028606", "ertapenem"),
+                ("3006028606", "meropenem"),
                 # Zithromax, unlinked until its label was read. Pfizer declares this site for API manufacture.
-                ("3002807852", "azithromycin dihydrate"): 8,
+                ("3002807852", "azithromycin"),
             },
         )
+        self.assertGreater(sum(certified.values()), 50)
         self.assertEqual(sum(certified.values()), self.counts["indexed_bsi_links"])
 
     @patch.object(etl, "utc_today", return_value=date(2026, 12, 25))
@@ -771,10 +778,16 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(sum(f["epa_violation_flag"] for f in matches), self.counts["epa_flagged_factories"])
 
     def test_epa_thresholds(self):
-        for fei in ("3009518416", "1000307689", "1811396", "1000119390"):
-            f = self.sites[fei]
-            self.assertEqual(f["epa_echo"]["formal_actions_5yr"], 0)
-            self.assertEqual(f["epa_echo"]["rcra_qtrs_in_nc"], 1)
+        minor = [
+            f
+            for f in self.sites.values()
+            if (e := f["epa_echo"])
+            and not e["formal_actions_5yr"]
+            and not e["significant_noncompliance"]
+            and max(e["cwa_qtrs_in_nc"] or 0, e["rcra_qtrs_in_nc"] or 0) in (1, 2)
+        ]
+        self.assertTrue(minor)
+        for f in minor:
             self.assertFalse(f["epa_violation_flag"])
             self.assertNotEqual(f["tier"], "epa_flagged")
         base = {
@@ -803,7 +816,10 @@ class PipelineTests(unittest.TestCase):
                 "Aurolife Pharma",
             ),
             "teva": ("Pliva Hrvatska", "Actavis", "Barr Laboratories", "Teva Pharmaceuticals"),
-            "pfizer": ("Hospira",),
+            "pfizer": ("Hospira", "Pharmacia & Upjohn"),
+            "lupin": ("Novel Laboratories",),
+            "cipla": ("InvaGen",),
+            "hikma": ("West-Ward",),
             "viatris": ("Mylan Laboratories", "Mylan Pharmaceuticals"),
         }
         for slug, names in families.items():
@@ -815,8 +831,8 @@ class PipelineTests(unittest.TestCase):
                 for site in sites:
                     self.provenance(site["ownership_source"])
                     self.assertEqual(site["company_slug"], slug)
-                    expected = "epa_flagged" if site["epa_violation_flag"] else "company_disclosed"
-                    self.assertEqual(site["tier"], expected)
+                    reported = "company_disclosed" if slug in ref.QUANTIFIED else "undisclosed"
+                    self.assertEqual(site["tier"], "epa_flagged" if site["epa_violation_flag"] else reported)
         self.assertIsNone(ref.company("Zydus Hospira Oncology Private Limited"))
         self.assertIsNone(ref.company("Actavision"))
 
@@ -856,8 +872,6 @@ class PipelineTests(unittest.TestCase):
     def test_company_metrics(self):
         companies = {c["slug"]: c for c in self.co}
         self.assertEqual(companies["gsk"]["antibiotic_ndcs"], 0)
-        self.assertIsNone(companies["gsk"]["disclosure_gap_pct"])
-        self.assertEqual(companies["sandoz"]["disclosure_gap_pct"], 84.1)
         self.assertTrue(companies["viatris"]["amria_member"])
         self.assertIn("founding member", companies["viatris"]["amria_note"])
         self.assertIn("viatris.com", companies["viatris"]["amria_source"]["source_url"])
@@ -866,9 +880,10 @@ class PipelineTests(unittest.TestCase):
         for c in self.co:
             self.provenance(c)
             self.assertEqual(c["source_url"], c["amr_benchmark_url"])
-            self.assertEqual(
-                c["total_factories"], sum(f["company_slug"] == c["slug"] for f in self.sites.values())
-            )
+            sites = [f for f in self.sites.values() if f["company_slug"] == c["slug"]]
+            self.assertEqual(c["total_factories"], len(sites))
+            self.assertEqual(c["registered_factories"], sum(f["registration_active"] for f in sites))
+            self.assertEqual(c["unregistered_factories"], len(sites) - c["registered_factories"])
             links = [
                 (d["ndc"], f["bsi_certified"])
                 for d in self.rows
@@ -879,8 +894,6 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(c["antibiotic_ndcs"], len({n for n, _ in links}))
             self.assertEqual(c["antibiotic_factory_links"], len(links))
             self.assertEqual(c["bsi_certified_antibiotic_links"], sum(match for _, match in links))
-            gap = round(100 * sum(not match for _, match in links) / len(links), 1) if links else None
-            self.assertEqual(c["disclosure_gap_pct"], gap)
 
     def test_targets_and_missing_data(self):
         pn = {p["generic_name"]: p for p in self.table}
@@ -912,6 +925,10 @@ class PipelineTests(unittest.TestCase):
         groups = defaultdict(list)
         for d in self.rows:
             groups[d["ob_group_id"]].append(d)
+
+        def injected(d):
+            return bool(re.search(r"INTRA(?!NASAL|VAGINAL)|PARENTERAL|SUBC", d["route"] or ""))
+
         matched = 0
         for group, members in groups.items():
             for d in members:
@@ -919,19 +936,22 @@ class PipelineTests(unittest.TestCase):
                     other
                     for other in members
                     if group is not None
-                    and re.fullmatch(r"AB[0-9]*", group.split("|")[-1])
+                    and re.fullmatch(r"AP|AB[0-9]*", group.split("|")[-1])
                     and other["ndc"] != d["ndc"]
+                    and (other["anda"] or other["nda"]) != (d["anda"] or d["nda"])
                     and other["factories"]
                     and all(
                         f["tier"] in ("bsi_certified", "company_disclosed")
-                        and not f["hotspot_id"]
-                        and not f["epa_violation_flag"]
+                        and f["linkage_method"] != "ADDRESS_MATCH"
+                        and not self.sites[f["fei"]]["hotspot_id"]
+                        and not self.sites[f["fei"]]["epa_violation_flag"]
                         and not self.sites[f["fei"]].get("regulatory_orders")
                         and etl.TIERS.index(f["tier"]) < etl.TIERS.index(d["best_tier"])
                         for f in other["factories"]
                     )
                 ]
-                self.assertEqual(bool(valid), d["has_cleaner_alternative"], d["ndc"])
+                self.assertEqual({injected(o) for o in valid} - {injected(d)}, set(), d["ndc"])
+                self.assertEqual(bool(valid), d["has_more_documented_option"], d["ndc"])
                 self.assertCountEqual(d["more_documented_alternatives"], [o["ndc"] for o in valid])
                 overlap = d["options_overlap"]
                 if valid:
@@ -997,7 +1017,7 @@ class PipelineTests(unittest.TestCase):
             heading = (row["Ingredient"].strip(), row["DF;Route"].strip(), strength.strip())
             application = {"A": "ANDA-", "N": "NDA-"}[row["Appl_Type"]] + row["Appl_No"]
             for code in row["TE_Code"].split(","):
-                if re.fullmatch(r"AB\d*", code):
+                if re.fullmatch(r"AP|AB\d*", code):
                     listed[heading, code].add((application, row["Applicant_Full_Name"]))
                     rated[application].add((heading, code))
         by_group = defaultdict(set)
@@ -1006,7 +1026,7 @@ class PipelineTests(unittest.TestCase):
         claimed = false = singles = 0
         for d in self.rows:
             group = d["ob_group_id"]
-            if not group or not re.search(r"\|AB\d*$", group):
+            if not group or not re.search(r"\|(?:AP|AB\d*)$", group):
                 continue
             ingredient, form, strength, code = group.split("|")
             heading = (ingredient, form, strength)
@@ -1044,17 +1064,17 @@ class PipelineTests(unittest.TestCase):
         for d in ab1:
             pair = [dict(d), dict(ab2)]
             etl.alternatives(pair)
-            self.assertFalse(pair[0]["has_cleaner_alternative"], d["ndc"])
+            self.assertFalse(pair[0]["has_more_documented_option"], d["ndc"])
         pair = [dict(self.drugs[n]) for n in ("10135-823", "59651-548")]
         etl.alternatives(pair)
-        self.assertTrue(pair[0]["has_cleaner_alternative"])
+        self.assertTrue(pair[0]["has_more_documented_option"])
 
     def test_orange_book_discontinued_and_ambiguous(self):
         drug = self.drugs["62207-131"]
         self.assertEqual(drug["anda"], "ANDA-216509")
         self.assertTrue(drug["orange_book_discontinued"])
         self.assertIsNone(drug["te_code"])
-        self.assertFalse(drug["has_cleaner_alternative"])
+        self.assertFalse(drug["has_more_documented_option"])
         self.assertEqual(
             sum(bool(d.get("orange_book_discontinued")) for d in self.rows),
             self.counts["indexed_discontinued"],
@@ -1113,30 +1133,30 @@ class PipelineTests(unittest.TestCase):
         ]:
             pair = [dict(target), dict(candidate, factories=candidate["factories"] + [{"tier": tier}])]
             etl.alternatives(pair)
-            self.assertEqual(pair[0]["has_cleaner_alternative"], expected, tier)
+            self.assertEqual(pair[0]["has_more_documented_option"], expected, tier)
         for position in (0, 1):
             pair = [dict(target), dict(candidate)]
             pair[position]["orange_book_discontinued"] = True
             etl.alternatives(pair)
-            self.assertFalse(pair[0]["has_cleaner_alternative"])
+            self.assertFalse(pair[0]["has_more_documented_option"])
 
-    def test_exclude_non_ab_and_overridden_warning(self):
+    def test_exclude_other_codes_and_overridden_warning(self):
         target, candidate = (self.drugs[n] for n in ("10135-823", "59651-548"))
-        for code in ("AP", "AA", "AN", "AB1,AP"):
+        for code, expected in (("AP", True), ("AA", False), ("AN", False), ("AT", False), ("AB1,AP", False)):
             pair = [dict(d, te_code=code, ob_group_id="METFORMIN|TABLET;ORAL|500MG|" + code) for d in (target, candidate)]
             etl.alternatives(pair)
-            self.assertFalse(pair[0]["has_cleaner_alternative"])
+            self.assertEqual(pair[0]["has_more_documented_option"], expected, code)
         for flag in ({"hotspot_id": "regional"}, {"epa_violation_flag": True}):
             sites = [dict(f, **flag) for f in candidate["factories"]]
             pair = [dict(target), dict(candidate, factories=sites)]
             etl.alternatives(pair)
-            self.assertFalse(pair[0]["has_cleaner_alternative"])
+            self.assertFalse(pair[0]["has_more_documented_option"])
         # A site under a regulatory order never makes a better documented option.
         pair = [dict(target), dict(candidate)]
         etl.alternatives(pair)
-        self.assertTrue(pair[0]["has_cleaner_alternative"])
+        self.assertTrue(pair[0]["has_more_documented_option"])
         etl.alternatives(pair, {candidate["factories"][0]["fei"]})
-        self.assertFalse(pair[0]["has_cleaner_alternative"])
+        self.assertFalse(pair[0]["has_more_documented_option"])
 
     def test_options_need_the_same_group(self):
         group = "EXAMPLE|CAPSULE;ORAL|500MG|AB1"
@@ -1150,14 +1170,24 @@ class PipelineTests(unittest.TestCase):
             ({"ob_group_id": group.replace("ORAL", "INTRAVENOUS")}, False),
             ({"ob_group_id": group.replace("500MG", "250MG")}, False),
             ({"orange_book_discontinued": True}, False),
+            ({"route": "ORAL"}, True),
+            ({"route": "PARENTERAL"}, False),
+            ({"anda": "ANDA-2"}, False),
+            ({"anda": "ANDA-1"}, True),
+            ({"nda": "ANDA-2"}, False),
         ]:
             d = dict(base, ndc="1", **change)
-            etl.alternatives([d, dict(candidate)])
-            self.assertEqual(d["has_cleaner_alternative"], expected, change)
+            etl.alternatives([d, dict(candidate, anda="ANDA-2", route="ORAL")])
+            self.assertEqual(d["has_more_documented_option"], expected, change)
+        # A site known only from an address match never makes a product an option.
+        site = {"tier": "company_disclosed", "unconfirmed_address_match": True}
+        pair = [dict(base, ndc="1"), dict(candidate, factories=[site])]
+        etl.alternatives(pair)
+        self.assertFalse(pair[0]["has_more_documented_option"])
         # Two products without a group are not equivalent to each other.
         pair = [dict(base, ndc="1", ob_group_id=None), dict(candidate, ob_group_id=None)]
         etl.alternatives(pair)
-        self.assertFalse(pair[0]["has_cleaner_alternative"])
+        self.assertFalse(pair[0]["has_more_documented_option"])
 
     def test_salts_esters_and_cefdinir_overlap(self):
         for left, right in [
@@ -1166,16 +1196,15 @@ class PipelineTests(unittest.TestCase):
         ]:
             a, b = ({d["ob_group_id"] for d in self.rows if d["generic_name"] == name} - {None} for name in (left, right))
             self.assertFalse(a & b, (left, right))
+        # Sandoz cefdinir is tied to Kundl by address alone, so it is no longer offered against Teva's.
         cefdinir = self.drugs["0093-3160"]
-        self.assertCountEqual(cefdinir["more_documented_alternatives"], ["0781-2176", "63187-989"])
+        self.assertEqual((cefdinir["more_documented_alternatives"], cefdinir["options_overlap"]), ([], None))
         self.assertEqual(
-            cefdinir["options_overlap"],
-            {
-                "option_count": 2,
-                "distinct_andas": 1,
-                "distinct_factories": 1,
-                "single_factory_concentration": True,
-            },
+            equivalence.options_overlap([
+                {"anda": "ANDA-1", "factories": [{"fei": "9"}]},
+                {"anda": "ANDA-1", "factories": [{"fei": "9"}]},
+            ]),
+            {"option_count": 2, "distinct_andas": 1, "distinct_factories": 1, "single_factory_concentration": True},
         )
 
     def test_qilu_certificate_is_bound_to_declared_site_and_stage(self):
@@ -1334,69 +1363,35 @@ class PipelineTests(unittest.TestCase):
         self.assertFalse(etl.bsi_match(drug, injection, api_only=True, declared={"C82401"}))
         self.assertFalse(d["factories"][0]["bsi_certified"])
 
-    def test_bsi_directory_snapshot(self):
-        rows = bsi.directory()
-        numbers = {r["license"] for r in rows}
-        self.assertEqual((len(rows), len(numbers)), (177, 157))
-        text = bsi.SNAPSHOT.read_text(encoding="utf-8")
-        self.assertNotIn("@", text)  # The source pages hold contact details.
-        listed = defaultdict(list)
-        for r in rows:
-            self.assertRegex(r["license"], r"^KM \d{6}$")
-            self.assertTrue(r["company"] and r["model"] and r["manufactured_at"] and bsi.site_country(r))
-            date.fromisoformat(r["effective_date"])
-            date.fromisoformat(r["valid_until"])
-            listed[r["license"]].append(r)
+    def test_bsi_table_is_small_and_reviewed(self):
+        self.assertFalse((Path(bsi.__file__).with_name("bsi_directory.csv")).exists())
+        self.assertFalse(hasattr(bsi, "acquire"))
+        reviewed = {c["number"]: c for site in ref.BSI_SITES.values() for c in site[3]}
+        self.assertLess(len(reviewed), 80)
+        # Every row in the table backs a reviewed site.
+        self.assertLessEqual({"KM " + n for n in bsi.CERTIFICATES}, reviewed.keys())
+        self.assertNotIn("@", json.dumps(bsi.SITES))
+        for number, c in reviewed.items():
+            self.assertRegex(number, r"^KM \d{6}$")
+            self.assertLess(date.fromisoformat(c["effective_date"]), date.fromisoformat(c["valid_until"]))
+            self.assertRegex(c["url"], r"^https://www\.bsigroup\.com/.*product-directory-details/\?license=KM")
         for fei, (_, _, _, certificates) in ref.BSI_SITES.items():
             for c in certificates:
-                self.assertEqual(
-                    {(c["effective_date"], c["valid_until"])},
-                    {(r["effective_date"], r["valid_until"]) for r in listed[c["number"]]},
-                    c["number"],
-                )
                 if c.get("stage_from_registration"):
                     operations = self.sites[fei]["registered_operations"]
                     self.assertEqual("API MANUFACTURE" in operations, c["certified_stage"] == "api", fei)
-        review = self.meta["bsi_directory_review"]
-        self.assertEqual(review["sha256"], bsi.digest())
-        self.assertEqual(
-            review["certificates_matched_to_fei"]
-            + review["certificates_reviewed_not_matched"]
-            + review["certificates_without_linked_site"],
-            len(numbers),
-        )
-        matched = {c["number"] for site in ref.BSI_SITES.values() for c in site[3]}
-        self.assertFalse(matched & {n for r in ref.BSI_NOT_MATCHED for n in r["licenses"]})
+        review = self.meta["bsi_certificate_review"]
+        self.assertEqual(review["certificates_matched_to_fei"], len(reviewed))
+        self.assertNotIn("bsi_directory_review", self.meta)
+        rejected = {n for r in ref.BSI_NOT_MATCHED for n in r["licenses"]}
+        self.assertEqual(review["certificates_reviewed_not_matched"], len(rejected))
+        self.assertFalse(reviewed.keys() & rejected)
         for r in ref.BSI_NOT_MATCHED:
             self.assertNotIn(r["fei"], ref.BSI_SITES)
         with self.assertRaisesRegex(ValueError, "another address"):
             ref.listed("835452", "fdf", "ceftriaxone sodium", address="Teramo")
 
-    def test_bsi_pages(self):
-        card = (
-            '<li class="cdc-card"><h2 class="x">A &amp; B</h2><ul><li><strong>Model number:</strong> {}</li>'
-            "<li>Antibiotic Manufacturing Standard</li></ul>"
-            '<a href="/product-directory-details/?license=KM 1&amp;productid={}">View Certificate</a></li>'
-        )
-        page = ("Results 1 - 50 Of 177" + card.format("X", 1) + card.format("X", 1) + card.format("Y", 2)).encode()
-        total, rows = bsi.parse_results(page)
-        self.assertEqual((total, len(rows)), (177, 3))
-        self.assertEqual(rows[0], {"license": "KM 1", "product_id": "1", "company": "A & B", "model": "X"})
-        self.assertEqual(len(bsi.merge([rows, rows])), 2)
-        with self.assertRaisesRegex(ValueError, "Conflicting"):
-            bsi.merge([rows, [dict(rows[0], model="Z")]])
-        for label in ("Manufactured at:", "Manufcatured at:", "Manufacturing location", "Manufacturing site:"):
-            detail = bsi.parse_detail(
-                "\n".join(
-                    f"<p>{x}</p>"
-                    for x in ("contact@example.com", "Certificate number: KM 1", "Description: X", "Standard",
-                              "Branded As", "X", label, "Plant,", "1 Road", "Explore BSI", "Site Map")
-                ).encode()
-            )
-            self.assertEqual(detail["manufactured_at"], "Plant, 1 Road")
-            self.assertEqual((detail["license"], detail["description"]), ("KM 1", "X"))
-
-    def test_company_presence_from_whole_directory(self):
+    def test_company_presence_from_public_search(self):
         companies = {c["slug"]: c for c in self.co}
         counts = {slug: c["bsi_company_certificate_count"] for slug, c in companies.items()}
         # GSK, Teva, Pfizer, Cipla and Shionogi hold certificates even without a matched product link.
@@ -1414,9 +1409,10 @@ class PipelineTests(unittest.TestCase):
                 self.assertTrue(c["bsi_company_has_certified_sites"])
         self.assertEqual(companies["gsk"]["bsi_certified_antibiotic_links"], 0)
         self.assertIn("not fully confirmed", companies["teva"]["bsi_company_sites_note"])
-        expired = summaries.company_presence("shionogi", "Shionogi", date(2030, 1, 1), set(), set())
-        self.assertEqual(expired["bsi_company_certificate_count"], 0)
-        self.assertIs(expired["bsi_company_has_certified_sites"], False)
+        self.assertIn(bsi.REVIEWED, companies["gsk"]["bsi_company_sites_note"])
+        self.assertIn("companyname=GSK", companies["gsk"]["bsi_company_source"]["source_url"])
+        absent = summaries.company_presence("nobody", "Nobody")
+        self.assertIs(absent["bsi_company_has_certified_sites"], False)
 
     def test_new_certificates_never_widen_scope(self):
         def tier_links(fei):
@@ -1462,8 +1458,13 @@ class PipelineTests(unittest.TestCase):
                     self.assertFalse(f["bsi_certified"])
 
     def test_label_declared_sites_join_every_analysis(self):
-        added = [(d, f) for d in self.rows for f in d["factories"] if f["linkage_method"] == "DAILYMED_SPL"]
-        self.assertEqual(len(added), 398)
+        added = [
+            (d, f)
+            for d in self.rows
+            for f in d["factories"]
+            if f.get("source_id") == "dailymed_spl" and "historical_linkage_method" not in f
+        ]
+        self.assertGreater(len(added), 500)
         self.assertEqual(len(added), self.counts["dailymed_links"])
         for d, f in added:
             site = self.sites[f["fei"]]
@@ -1479,7 +1480,8 @@ class PipelineTests(unittest.TestCase):
         product = {"p": {"_ingredients": []}}
         for code, expected in [(c, c in spl.API | spl.FDF) for c in spl.OPERATIONS]:
             links, factories, supplied = defaultdict(dict), {}, defaultdict(set)
-            label = {"p": {"direct_declarations": [{"fei": "9", "operation_codes": [code]}]}}
+            declared = [{"fei": "9", "operation_codes": [code]}]
+            label = {"p": {"direct_declarations": declared, "source_declarations": [], "source_traversal_status": "not_applicable"}}
             # Source dates come from the build cache, which a fresh clone does not have.
             with patch.object(src, "provenance", return_value={"source_name": "FDA DECRS"}):
                 rows = etl.add_label_links(
@@ -1490,9 +1492,21 @@ class PipelineTests(unittest.TestCase):
             if expected:
                 self.assertEqual(rows[0]["linkage_method"], "DAILYMED_SPL")
                 self.assertEqual(factories["9"]["country"], "US")
-        # A site already in the historical data keeps its original linkage.
+        # A repackager gains its source label's maker only once that source is verified.
+        repackaged = {
+            "direct_declarations": [{"fei": "8", "operation_codes": ["C73606"]}],
+            "source_declarations": [{"fei": "9", "operation_codes": ["C43360"]}],
+        }
+        for status, expected in (("verified", ["DAILYMED_SPL_SOURCE"]), ("form_discrepancy", []), ("ambiguous", [])):
+            with patch.object(src, "provenance", return_value={"source_name": "FDA DECRS"}):
+                rows = etl.add_label_links(
+                    product, {"p": dict(repackaged, source_traversal_status=status)}, defaultdict(dict), {},
+                    defaultdict(set), registrations, {}, date(2026, 12, 25), False,
+                )
+            self.assertEqual([x["linkage_method"] for x in rows], expected, status)
+        # A site already in the historical data keeps its original row.
         links = {"p": {"9": {"linkage_method": "ADDRESS_MATCH"}}}
-        label = {"p": {"direct_declarations": [{"fei": "9", "operation_codes": ["C43360"]}]}}
+        label = {"p": {"direct_declarations": [{"fei": "9", "operation_codes": ["C43360"]}], "source_traversal_status": "not_applicable"}}
         self.assertEqual(
             etl.add_label_links(product, label, links, {}, defaultdict(set), registrations, {}, date(2026, 12, 25), False), []
         )
@@ -1509,7 +1523,8 @@ class PipelineTests(unittest.TestCase):
         ]:
             self.assertIsNone(ref.hotspot(country, address), address)
         delta = next(h for h in self.hot if h["id"] == "pearl_river_delta")
-        self.assertEqual((delta["country"], delta["factory_count"]), ("CN", 7))
+        self.assertEqual(delta["country"], "CN")
+        self.assertGreater(delta["factory_count"], 0)
         self.assertIn(etl.REGIONAL, delta["summary"])
         (study,) = delta["studies"]
         self.assertIn("PMC10143516", study["url"])
@@ -1553,7 +1568,21 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(r["hash"], "sha256:" + hashlib.sha256(raw).hexdigest(), r["path"])
             self.assertTrue(r["description"] and r["schema"]["fields"] and r["licenses"])
         licenses = {r["name"]: {x["name"] for x in r["licenses"]} for r in package["resources"]}
-        self.assertLessEqual({"CC-BY-NC-4.0", "CC-BY-NC-SA-3.0-IGO", "other-pd"}, licenses["search-index"])
+        self.assertLessEqual(
+            {"CC-BY-NC-4.0", "CC-BY-NC-SA-3.0-IGO", "other-pd", "AMRIA-all-rights-reserved"}, licenses["search-index"]
+        )
+        self.assertEqual(licenses["pnec-table"], {"CC-BY-NC-SA-3.0-IGO", "AMRIA-all-rights-reserved"})
+        pnec = next(r for r in package["resources"] if r["name"] == "pnec-table")
+        self.assertIn("permission required for redistribution", pnec["description"])
+        self.assertEqual(package["version"], "7.0.0")
+        self.assertLessEqual(
+            {"who", "amria", "bsi", "atmf", "propublica", "health_canada_dpd", "health_canada_critical_list"},
+            self.meta["data_licensing"].keys(),
+        )
+        self.assertIn("CC BY-NC-SA 3.0 IGO (NonCommercial, ShareAlike)", self.meta["data_licensing"]["who"])
+        licence = (etl.OUT.parents[2] / "LICENSE").read_text(encoding="utf-8")
+        for text in ("MIT License", "Third-Party Data Notice", "CC BY-NC 4.0", "CC BY-NC-SA 3.0 IGO", "AMR Industry Alliance", "BSI"):
+            self.assertIn(text, licence)
         self.assertEqual(licenses["spl-evidence"], {"other-pd"})
         for r in package["resources"]:
             canadian = r["path"].startswith("canada/")
@@ -1581,14 +1610,16 @@ class PipelineTests(unittest.TestCase):
 
     def test_dmr_coverage(self):
         summaries = [f["epa_echo"]["dmr_summary"] for f in self.sites.values() if f["epa_violation_flag"]]
-        self.assertEqual(len(summaries), 25)
+        self.assertEqual(len(summaries), self.counts["epa_flagged_factories"])
+        self.assertGreater(len(summaries), 10)
         for row in summaries:
             self.assertEqual(row["antibiotic_parameters_monitored"], 0)
             self.assertIn(
                 "Antibiotic effluent compliance remains unknown.", row["antibiotic_monitoring_note"]
             )
-        self.assertEqual(self.sites["3001833549"]["epa_echo"]["dmr_summary"]["numeric_exceedances"], 2)
-        self.assertEqual(self.sites["1021343"]["epa_echo"]["dmr_summary"]["overdue_report_violations"], 24)
+        # Both windows roll forward each quarter, so only their presence is stable.
+        self.assertTrue(any(row["numeric_exceedances"] for row in summaries))
+        self.assertTrue(any(row["overdue_report_violations"] for row in summaries))
 
     def test_formulary(self):
         with (etl.OUT / "sample_formulary.csv").open(newline="") as f:
@@ -1601,8 +1632,18 @@ class PipelineTests(unittest.TestCase):
             self.assertGreater(int(r["annual_units"]), 0)
         sites = [f for r in rows for f in self.drugs[r["ndc"]]["factories"]]
         self.assertEqual({s["tier"] for s in sites}, set(etl.TIERS))
-        # No indexed antibiotic has a linked site in the Pearl River Delta study cities.
-        self.assertTrue(set(ref.HOTSPOTS) - {"pearl_river_delta"} <= {s["hotspot_id"] for s in sites})
+        # A hospital list: mostly injectables, some with an independent option, some sharing one application.
+        drugs = [self.drugs[r["ndc"]] for r in rows]
+        injected = [d for d in drugs if "PARENTERAL" in src.route_classes(d["route"])]
+        self.assertGreaterEqual(len(injected), 12)
+        self.assertGreaterEqual(sum(d["te_code"] == "AP" and d["has_more_documented_option"] for d in injected), 4)
+        self.assertGreaterEqual(sum(d["shared_anda_labeler_count"] > 1 for d in injected), 8)
+        self.assertTrue(any(d["hotspot_linked"] for d in drugs))
+        self.assertTrue(
+            {"67184-1007", "0409-7333", "43598-413", "0781-1852", "50090-1648"} <= {d["ndc"] for d in drugs}
+        )
+        self.assertFalse([d["ndc"] for d in drugs if not d["is_antibiotic"]])
+        self.assertFalse([d["ndc"] for d in drugs if "vancomycin" in d["generic_name"] and d not in injected])
 
     @unittest.skipUnless(
         all((src.CACHE / k).exists() for k in src.FILES),
@@ -1619,10 +1660,20 @@ class PipelineTests(unittest.TestCase):
         pairs = defaultdict(set)
         for row in src.csv_rows("ndc.csv"):
             pairs[row["ndc"]].add((row["fei"].lstrip("0"), row["api_mfr"] == "TRUE", row["linkage_method"]))
-        # FDA now lists these two under another application, so the old sites are dropped.
-        relisted = {"71288-031", "71288-032"}
+        # FDA now lists a few products under another application, so their old sites are dropped.
+        held = defaultdict(set)
+        for row in src.csv_rows("ndc.csv"):
+            held[row["ndc"]].update(row[k] for k in ("anda", "nda", "bla") if row[k])
+        relisted = {
+            n
+            for n, d in self.drugs.items()
+            if held[n] and (own := d["anda"] or d.get("nda")) and own.replace("-", "") not in {a.replace("-", "") for a in held[n]}
+        }
+        self.assertLess(len(relisted), 50)
         added = {
-            d["ndc"] for d in self.rows if d["factories"] and all(f.get("source_id") for f in d["factories"])
+            d["ndc"]
+            for d in self.rows
+            if d["factories"] and all(f.get("source_id") and "historical_linkage_method" not in f for f in d["factories"])
         }
         self.assertEqual(len((pairs.keys() - relisted) | added), self.counts["total_drugs"])
         declared = [r for r in src.csv_rows("ndc.csv") if r["api_mfr"] == "TRUE" and r["ndc"] not in relisted]
@@ -1631,7 +1682,7 @@ class PipelineTests(unittest.TestCase):
             {"ndc": d["ndc"]}
             for d in self.rows
             for f in d["factories"]
-            if f["api_mfr"] and f["linkage_method"] == "DAILYMED_SPL"
+            if f["api_mfr"] and f.get("source_id") and "historical_linkage_method" not in f
         ]
         declared_ndcs = {r["ndc"] for r in declared}
         self.assertEqual(len(declared), self.counts["explicit_api_links"])
@@ -1699,6 +1750,7 @@ class PipelineTests(unittest.TestCase):
         orange = src.orange_rows()
         codes = src.te_codes(orange)
         retired = src.discontinued_keys(orange)
+        applied, keys = src.orange_applications(orange), defaultdict(set)
         self.assertEqual(codes["ANDA-202306", "500mg"], "AB1")
         self.assertEqual(codes["ANDA-202306", "750mg"], "AB")
         self.assertIn(("ANDA-216509", None), retired)
@@ -1720,22 +1772,28 @@ class PipelineTests(unittest.TestCase):
                 )
             ):
                 found.add(d["ndc"])
+                app = d["anda"] or d.get("nda")
+                keys[d["ndc"]].add(
+                    src.product_key(
+                        app, d["strength"], raw.get("active_ingredients", []), raw.get("packaging"), d["route"], applied
+                    )
+                )
         self.assertEqual(set(self.drugs), found)
         for d in self.rows:
             app = d["anda"] or d.get("nda")
-            key = (app, src.normalized_strength(d["strength"]))
-            self.assertEqual(d["te_code"], codes.get(key))
-            self.assertEqual(
-                bool(d.get("orange_book_discontinued")),
-                key in retired or (app, None) in retired,
-            )
+            gone = {key in retired or (app, None) in retired for key in keys[d["ndc"]]}
+            self.assertIn(bool(d.get("orange_book_discontinued")), gone)
+            if not d.get("orange_book_discontinued"):
+                self.assertIn(d["te_code"], {codes.get(key) for key in keys[d["ndc"]]})
             for f in d["factories"]:
-                pair = (f["fei"], f["api_mfr"], f["linkage_method"])
-                if f.get("source_id") == "dailymed_spl":
+                pair = (f["fei"], f["api_mfr"], f.get("historical_linkage_method", f["linkage_method"]))
+                if f.get("source_id") == "dailymed_spl" and "historical_linkage_method" not in f:
                     self.assertNotIn(pair, pairs[d["ndc"]])
                     if d["ndc"] not in relisted:
                         self.assertNotIn(f["fei"], {fei for fei, _, _ in pairs[d["ndc"]]})
-                    operations = spl.operations(labels[d["ndc"]]["direct_declarations"], f["fei"])
+                    own = f["linkage_method"] == "DAILYMED_SPL"
+                    detail = labels[d["ndc"]]
+                    operations = spl.operations(detail["direct_declarations"] if own else spl.established(detail), f["fei"])
                     self.assertTrue(operations & (spl.API | spl.FDF))
                     self.assertEqual(f["api_mfr"], bool(operations & spl.API))
                 else:

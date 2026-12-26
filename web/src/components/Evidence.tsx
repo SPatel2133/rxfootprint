@@ -1,6 +1,8 @@
-import { CalendarClock, Check, CircleDashed, CircleHelp, CircleSlash, Flag } from "lucide-react";
+import { CalendarClock, Check, CircleDashed, CircleHelp, CircleSlash, ClipboardCheck, Flag, Layers } from "lucide-react";
+import Link from "next/link";
 import {
-  CERTIFIED_SITE, optionsOverlap, OVERLAP_NOTICE, overlapSummary, PRESERVE_SUPPLY, supplyReason, type Alternative, type SupplyStatus,
+  CERTIFIED_SITE, changeChecks, optionsOverlap, OVERLAP_NOTICE, overlapSummary, PRESERVE_SUPPLY, sharedApplicationText, supplyReason,
+  type Alternative, type EquivalenceIndex, type SupplyStatus,
 } from "@/lib/alternatives";
 import { isFdaOnly, type Mode } from "@/lib/buildMode";
 import { useBuildMode } from "@/lib/data";
@@ -9,7 +11,7 @@ import {
 } from "@/lib/evidence";
 import { date, plural, siteName } from "@/lib/format";
 import { AMRIA_PNEC_URL, ingredientPnecs, ngl, pnecNotes, strictest, WHO_GUIDANCE_URL } from "@/lib/pnec";
-import type { Drug, EvidenceStatus, Factory, FactoryLink, FactoryMap, IngredientPnec, LifecycleStatus, Pnec, SplMap } from "@/lib/types";
+import type { Drug, EvidenceStatus, Factory, FactoryLink, FactoryMap, IngredientPnec, LifecycleStatus, Meta, Pnec, SplMap } from "@/lib/types";
 import { Source } from "./ui";
 
 const STATUS_STYLE: Record<EvidenceStatus, { icon: typeof Check; style: string }> = {
@@ -226,8 +228,46 @@ export function OverlapNote({ items }: { items: Alternative[] }) {
   );
 }
 
-export function SupplySafeguard({ drug, status }: { drug: Drug; status: SupplyStatus }) {
-  const reason = supplyReason(drug, status, useBuildMode());
+/** Several labels on one application look like a choice of suppliers in a shortage, and are not. */
+export function SharedApplicationBadge({ drug, index }: { drug: Drug; index: EquivalenceIndex | null }) {
+  const text = sharedApplicationText(drug, index);
+  if (text === null) return null;
+  return (
+    <span className="inline-flex items-start gap-1.5 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[13px] leading-5 font-medium text-amber-950">
+      <Layers className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+      {text}
+    </span>
+  );
+}
+
+const SUPPLY_NOTE =
+  "An empty list of more-documented options does not establish sole sourcing. Verify availability, shortages and continuity of supply before procurement changes (WHO §6).";
+const CLINICAL_NOTICE = "Consult a clinician or pharmacist before switching or stopping medication. Check route, release and FDA equivalence.";
+
+/** What to check before any change. It belongs beside every list of options, and where there are none too. */
+export function ChangeChecks({ drug, meta }: { drug: Drug; meta: Pick<Meta, "supply_note" | "clinical_notice"> | null }) {
+  return (
+    <section aria-label="Check before any change" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+      <p className="flex items-center gap-2 font-semibold">
+        <ClipboardCheck className="size-4 shrink-0" aria-hidden="true" /> Check before any change
+      </p>
+      <ul className="mt-1.5 list-disc space-y-1 pl-5">
+        {changeChecks(drug).map((c) => (
+          <li key={c}>{c}</li>
+        ))}
+        <li>{meta?.supply_note?.trim() || SUPPLY_NOTE}</li>
+        <li>{meta?.clinical_notice?.trim() || CLINICAL_NOTICE}</li>
+      </ul>
+      <p className="mt-1.5">
+        <Source href="https://www.accessdata.fda.gov/scripts/drugshortages/">FDA drug shortages</Source>,{" "}
+        <Source href="https://www.ashp.org/drug-shortages/current-shortages">ASHP drug shortages</Source>
+      </p>
+    </section>
+  );
+}
+
+export function SupplySafeguard({ drug, status, index = null }: { drug: Drug; status: SupplyStatus; index?: EquivalenceIndex | null }) {
+  const reason = supplyReason(drug, status, useBuildMode(), index);
   if (reason === null) return null;
   if (status === "certified_site") {
     return (
@@ -243,7 +283,11 @@ export function SupplySafeguard({ drug, status }: { drug: Drug; status: SupplySt
       <p className="mt-1 text-ink-2">{reason}</p>
       <p className="mt-2 text-ink-2">
         Do not drop or restrict this product over missing wastewater evidence. Ask for the evidence at contract renewal, or
-        through your group purchasing organization, such as Vizient or Premier.{" "}
+        through your group purchasing organization. Reuse of this data has{" "}
+        <Link href="/hotspots#reuse" className="link">
+          licensing terms
+        </Link>
+        , and some sources allow noncommercial use only.{" "}
         <Source href={WHO_GUIDANCE_URL}>WHO 2024, Section 6</Source> tells buyers to weigh whether new criteria could
         disturb supply or raise prices.
       </p>

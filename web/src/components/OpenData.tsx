@@ -1,9 +1,14 @@
 "use client";
 
 import { Check, Copy, Download } from "lucide-react";
+import type { Mode } from "@/lib/buildMode";
+import { dataOf, useDataset } from "@/lib/data";
+import type { Meta } from "@/lib/types";
 import { useCopy } from "@/lib/useCopy";
+import { ReuseTerms } from "./ReuseTerms";
 
-export function OpenData({ bibtex, hasPackage }: { bibtex: string; hasPackage: boolean }) {
+export function OpenData({ bibtex, hasPackage, licensing, buildMode }: { bibtex: string; hasPackage: boolean; licensing?: Meta["data_licensing"]; buildMode?: Mode }) {
+  const meta = dataOf(useDataset("meta").state);
   const { copied, copy } = useCopy(bibtex);
   return (
     <section id="open-data" className="shell mt-16 scroll-mt-28">
@@ -15,11 +20,7 @@ export function OpenData({ bibtex, hasPackage }: { bibtex: string; hasPackage: b
             sources.
           </p>
           <p className="mt-2 text-ink-2">
-            The files mix sources with different terms, and some allow noncommercial use only. Read the{" "}
-            <a href="#reuse" className="link">
-              reuse terms
-            </a>{" "}
-            first.
+            The files mix sources with different terms, and some allow noncommercial use only. The terms of each source are below.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {hasPackage && (
@@ -48,6 +49,8 @@ export function OpenData({ bibtex, hasPackage }: { bibtex: string; hasPackage: b
           </p>
         </div>
       </div>
+      <h3 className="mt-8 text-lg font-semibold">Reuse terms by source</h3>
+      <ReuseTerms licensing={meta?.data_licensing ?? licensing} buildMode={meta?.build_mode ?? buildMode} />
     </section>
   );
 }
