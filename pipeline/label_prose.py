@@ -5,24 +5,33 @@ a town, and rarely one factory. Nothing here is matched to an FEI, and nothing h
 """
 
 import re
+from bisect import bisect_right
 
 NS = "{urn:hl7-org:v3}"
 ROLES = ("manufactured_by", "manufactured_for", "distributed_by")
+NDC_SYSTEM = "2.16.840.1.113883.6.69"
+PRODUCT_CODE = re.compile(r"(?<![\d-])\d{4,5}-\d{3,4}(?!\d)")
+PANEL, INSTRUCTIONS = "51945-4", "59845-8"  # LOINC section codes
 BREAKS = {"paragraph", "item", "title", "td", "th", "caption", "br", "list", "table", "tr"}
 MAX_TEXT = 240
+MAX_ROWS = 8  # Lines between two statements that belong together.
 
 MADE = r"(?:manufactured|manufacured|manufacutred|mfd\.?|mfg\.?|manuf\.?|made)"
 ALSO = r"(?:\s*(?:and|&|/|,)\s*(?:packaged|packed|distributed|marketed|tested|released|bottled)(?:\s+by)?)*"
+ALSO_BY = r"(?:\s*(?:and|&|/|,)\s*(?:packaged|packed|distributed|marketed)\s+by\b)*"  # "Manufactured by, Packed by:"
 PLACE = r"(?:\s+in\s+(?:the\s+)?\w+(?:\s\w+)?)?"  # "Manufactured In Canada By:"
 ANCHOR = re.compile(
     rf"(?P<repack>\b(?:re-?packaged|re-?packed|re-?labell?ed)\b[^:]{{0,40}}?\b(?:by|for)\b)"
-    rf"|(?P<manufactured_by>\b{MADE}{ALSO}{PLACE}\s*by\b|\bmanufacturer\s*:)"
+    rf"|(?P<manufactured_by>\b{MADE}{ALSO}{PLACE}\s*by\b{ALSO_BY}|\bmanufacturer\s*:)"
     rf"|(?P<manufactured_for>\b{MADE}{ALSO}{PLACE}\s*(?:exclusively\s+)?for\b)"
-    r"|(?P<distributed_by>\b(?:(?:packaged|marketed|exported)\s*(?:and|&|/)\s*)?(?:distributed|dist\.?|marketed)(?:\s*(?:and|&|/)\s*(?:marketed|distributed))?\s*by\b)",
+    r"|(?P<distributed_by>\b(?:(?:packaged|marketed|exported)\s*(?:and|&|/)\s*)?(?:distributed|dist\.?|marketed)(?:\s*(?:and|&|/)\s*(?:marketed|distributed))?\s*by\b|\bdistributor\s*:)",
     re.IGNORECASE,
 )
 # "Manufactured for: Camber Pharmaceuticals ... By: Hetero Labs Limited" names the maker last.
 BARE_BY = re.compile(r"^by\s*:?\s+(?=[A-Z])|^by\s*:\s*|^by\s*:?\s*$", re.IGNORECASE)
+# "Apotex Inc. Apotex Corp." under two headings whose columns were flattened into one line.
+COMPANY = r"[A-Z][\w.&'’-]*(?: [\w.&'’-]+){0,5}?,? (?:Inc|Corp|LLC|Ltd|Limited|GmbH)\b\.?"
+TWO_COMPANIES = re.compile(rf"({COMPANY})[,\s]+({COMPANY})")
 MADE_IN = re.compile(r"\b(?:made|manufactured|product)\s+(?:in|of)\s+(?:the\s+)?([A-Z][A-Za-z.]*(?:\s+[A-Z][A-Za-z.]*)*)", re.IGNORECASE)
 # Anything from here on is no longer the name or address.
 STOP = re.compile(
@@ -36,6 +45,7 @@ STOP = re.compile(
     r"|\(?\b\d{3}\)?[ -]\s?\d{3}-\d{4}\b|\b1-\d{3}-|\bbarcode\b|[©®™]",
     re.IGNORECASE,
 )
+COLON = re.compile(r"\s*:")
 INVISIBLE = re.compile("[\u200b-\u200f\u2060\ufeff\xad]")
 PRINT_CODE = re.compile(r"\d{4,} \[\d+\]|[A-Z]{0,4}[\d/-]*\d{3,}[A-Z\d/-]*|(?=.*\d)(?=.*[A-Z])[A-Z\d/-]{6,}")
 # A logo replaces the name on some labels and leaves only "Lake Zurich, IL 60047".
@@ -66,11 +76,58 @@ COUNTRIES = {
 COUNTRY = {name: re.compile(rf"(?<![\w-])(?:{pattern})(?!\w)", re.IGNORECASE) for name, pattern in COUNTRIES.items()}
 
 
-def country(text):
-    """The last country named, since addresses end with it. "Pharmaceuticals USA, Inc." is a company name."""
+def countries(text):
+    """Every country named, in order. "Pharmaceuticals USA, Inc." is a company name."""
     text = re.sub(r"\b(?:USA|U\.S\.A\.?|US|India|Canada|UK|Israel|Ireland)\b(?=,? (?:Inc|LLC|Ltd|Limited|Corp|LP|Pvt|Private|Co)\b)", "", text)
-    found = [(m.end(), name) for name, pattern in COUNTRY.items() for m in pattern.finditer(text)]
-    return max(found)[1] if found else None
+    return [name for _, name in sorted((m.end(), name) for name, pattern in COUNTRY.items() for m in pattern.finditer(text))]
+
+
+def country(text):
+    """The last country named, since addresses end with it."""
+    found = countries(text)
+    return found[-1] if found else None
+
+
+def tag(node):
+    return node.tag.rsplit("}", 1)[-1]
+
+
+def words(cell):
+    return " ".join("".join(cell.itertext()).split())
+
+
+def is_heading(text):
+    """A role heading and nothing else."""
+    return bool((found := ANCHOR.match(text)) and not re.search(r"\w", text[found.end() :]))
+
+
+def columns(table):
+    """The cells of a table with role headings side by side, column by column. None for any other table.
+
+    "Manufactured by: | Manufactured for:" over "Apotex Inc. | Apotex Corp." reads down, not across.
+    """
+    # The table's own rows. Rows of a table nested in a cell are read with that cell.
+    groups = [[child] if tag(child) == "tr" else child for child in table if tag(child) in {"tr", "thead", "tbody", "tfoot"}]
+    rows = [[cell for cell in row if tag(cell) in {"td", "th"}] for group in groups for row in group]
+    for top, row in enumerate(rows):
+        filled = [text for cell in row if (text := words(cell))]
+        if len(filled) > 1 and all(map(is_heading, filled)):
+            break
+    else:
+        return None
+    if top + 1 == len(rows) or any(cell.get("rowspan", "1") != "1" for row in rows for cell in row):
+        return None
+    starts, below = [], []
+    for row in rows[top:]:
+        at = 0
+        for cell in row:
+            if row is rows[top]:
+                starts.append(at)
+                below.append([])
+            below[bisect_right(starts, at) - 1].append(cell)
+            span = cell.get("colspan", "1")
+            at += int(span) if span.isdigit() else 1
+    return [cell for group in (*rows[:top], *below) for cell in group]
 
 
 def lines(text):
@@ -78,7 +135,11 @@ def lines(text):
     out = [""]
 
     def walk(node):
-        block = node.tag.rsplit("}", 1)[-1] in BREAKS
+        block = tag(node) in BREAKS
+        if tag(node) == "table" and (cells := columns(node)):
+            for cell in cells:
+                walk(cell)
+            return
         if block:
             out.append("")
         out[-1] += node.text or ""
@@ -101,8 +162,9 @@ def anchors(line):
             continue
         if match.lastgroup == "repack":
             repack_end = match.end()
-        before, after = line[: match.start()].rstrip(), line[match.end() :]
-        if not before or before[-1] in ".;:)]|•*" or re.match(r"\s*:", after) or re.search(r"\d$", before):
+        # lines() leaves single spaces, so two characters hold the last visible one.
+        before = line[max(0, match.start() - 2) : match.start()].rstrip()
+        if not before or before[-1] in ".;:)]|•*" or before[-1].isdigit() or COLON.match(line, match.end()):
             yield match.lastgroup, match.start(), match.end()
 
 
@@ -127,8 +189,9 @@ def block(rows, start, offset):
     parts, made_in = [], None
     for i in range(start, min(start + 7, len(rows))):
         row = rows[i][offset:] if i == start else rows[i]
-        following = [a for a in anchors(row) if i > start or a[1] > 0]
-        cut = row[: following[0][1]] if following else row
+        # Only the first one matters. Listing them all would take quadratic time on a line of headings.
+        following = next((a for a in anchors(row) if i > start or a[1] > 0), None)
+        cut = row[: following[1]] if following else row
         if found := MADE_IN.search(cut):
             made_in = made_in or country(found[1])
         kept = trim(cut)
@@ -152,43 +215,60 @@ def join(parts):
     return re.sub(r"\b(for|and|of),", r"\1", ", ".join(p.rstrip(",") for p in parts))
 
 
+def statement(head, address, role, made_in, origin, name):
+    return {
+        "text": f"{head}: {address}" + (f" (made in {made_in})" if made_in else ""),
+        "role": role,
+        "country_mentioned": made_in or origin,
+        "made_in": made_in,
+        "name": re.sub(r"\W+", " ", name.split(",")[0]).strip().casefold(),
+    }
+
+
 def statements(rows):
     """Every well-formed maker statement in one section, in order."""
-    result = []
+    result, unnamed, last = [], None, 0
     for i, row in enumerate(rows):
         for role, start, end in anchors(row):
             if role == "repack":
+                unnamed, last = None, -MAX_ROWS
                 continue
             parts, made_in = block(rows, i, end)
-            if not parts or not valid(parts[0]):
+            head = row[start:end].rstrip(" :")
+            if not parts:
+                unnamed = role, head
                 continue
-            head = row[start:end]
             address = join(parts)
+            pair, before, unnamed = unnamed and TWO_COMPANIES.match(address), unnamed, None
+            if pair:
+                # Two headings, then two companies: flattened columns. The rest mixes both addresses, and
+                # only two countries in a row can be told apart.
+                places = countries(address[pair.end() :])
+                for n, (r, h) in enumerate((before, (role, head))):
+                    origin = places[n] if len(places) == 2 and r == "manufactured_by" else None
+                    result.append(statement(h, pair[n + 1], r, made_in, origin, pair[n + 1]))
+                last = i
+                continue
+            if not valid(parts[0]):
+                continue
             # "Manufactured by Sandoz GmbH for Sandoz Inc., Princeton, NJ": the address is not the maker's.
             maker = re.split(r"\bfor\b", address, maxsplit=1, flags=re.IGNORECASE)[0]
-            result.append(
-                {
-                    "text": f"{head.rstrip(' :')}: {address}" + (f" (made in {made_in})" if made_in else ""),
-                    "role": role,
-                    # A distributor's own address says nothing about where the drug was made.
-                    "country_mentioned": made_in or country(head) or (country(maker) if role == "manufactured_by" else None),
-                    "name": re.sub(r"\W+", " ", maker.split(",")[0]).strip().casefold(),
-                }
-            )
+            # A distributor's own address says nothing about where the drug was made.
+            origin = country(head) or (country(maker) if role == "manufactured_by" else None)
+            found = statement(head, address, role, made_in, origin, maker)
+            # "Manufactured by: X. Manufactured for: Y. Made in China": the last line is about the product.
+            if made_in and role != "manufactured_by" and result and i - last <= MAX_ROWS and not result[-1]["country_mentioned"]:
+                result[-1].update(text=f"{result[-1]['text']} (made in {made_in})", country_mentioned=made_in, made_in=made_in)
+            result.append(found)
+            last = i
         if (by := BARE_BY.match(row)) and any(
             role == "manufactured_for" for line in rows[max(0, i - 5) : i] for role, *_ in anchors(line)
         ):
             parts, made_in = block(rows, i, by.end())
             if parts and valid(parts[0]):
                 address = join(parts)
-                result.append(
-                    {
-                        "text": f"By: {address}" + (f" (made in {made_in})" if made_in else ""),
-                        "role": "manufactured_by",
-                        "country_mentioned": made_in or country(address),
-                        "name": re.sub(r"\W+", " ", parts[0].split(",")[0]).strip().casefold(),
-                    }
-                )
+                result.append(statement("By", address, "manufactured_by", made_in, country(address), parts[0]))
+                last = i
     return result
 
 
@@ -210,17 +290,41 @@ def same(left, right):
 
 
 def sections(root):
-    """Every maker statement on the label, with the section that holds it."""
-    return [
-        dict(s, section=section_name(section))
-        for section in root.iter(NS + "section")
-        for text in section.findall(NS + "text")
-        for s in statements(lines(text))
-    ]
+    """Every maker statement on the label, with the section that holds it.
+
+    `products` holds the codes a package panel prints, out of those the label covers. It is empty for any
+    other text. `instructions` marks Instructions for Use, which can name the maker of a device.
+    """
+    covered = {c.get("code") for c in root.iter(NS + "code") if c.get("codeSystem") == NDC_SYSTEM}
+    result = []
+    for section in root.iter(NS + "section"):
+        code = section.find(NS + "code")
+        kind = code.get("code") if code is not None else None
+        for text in section.findall(NS + "text"):
+            rows = lines(text)
+            if found := statements(rows):
+                printed = {n for row in rows for n in PRODUCT_CODE.findall(row)} & covered if kind == PANEL else set()
+                name = section_name(section)
+                result.extend(dict(s, section=name, products=printed, instructions=kind == INSTRUCTIONS) for s in found)
+    return result
 
 
 def maker(root):
-    return best(sections(root))
+    return best(about(sections(root)))
+
+
+def about(found, ndc=None):
+    """The statements that can describe this product, or the whole label when no product is given.
+
+    A shared label prints one panel per product, so another product's panel does not count. Instructions for
+    Use that name none of the companies on the rest of the label belong to a device, such as a nebulizer.
+    """
+    if ndc:
+        found = [s for s in found if not s["products"] or ndc in s["products"]] or found
+    drug = [s for s in found if not s["instructions"]]
+    if drug and not any(same(s["name"], d["name"]) for s in found if s["instructions"] for d in drug):
+        return drug
+    return found
 
 
 def best(found):

@@ -217,10 +217,10 @@ describe("same-application leads", () => {
   const leads = drugs.filter((d) => d.anda_leads);
   const show = (d: Drug) => words(render(AndaLead, { leads: d.anda_leads, factories }));
 
-  it("are 88 of the 636 unlinked products, and the page counts say so", () => {
+  it("are 88 of the 642 unlinked products, and the page counts say so", () => {
     const f = accountabilityFindings(drugs);
     expect([f.unlinked, f.leads, f.unlinked - f.leads]).toEqual([meta.counts.unlinked_antibiotics, meta.counts.unlinked_with_application_lead, meta.counts.unlinked_without_lead]);
-    expect(unlinkedText(f.unlinked, f.leads)).toBe("636 with no factory on record (88 with a same-application lead, 548 with no lead)");
+    expect(unlinkedText(f.unlinked, f.leads)).toBe("642 with no factory on record (88 with a same-application lead, 554 with no lead)");
     expect(unlinkedText(3, 0)).toBe("3 with no factory on record");
     expect(leads.every((d) => d.factories.length === 0)).toBe(true);
   });

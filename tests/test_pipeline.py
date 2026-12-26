@@ -1596,7 +1596,9 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(licenses["pnec-table"], {"CC-BY-NC-SA-3.0-IGO", "AMRIA-all-rights-reserved"})
         pnec = next(r for r in package["resources"] if r["name"] == "pnec-table")
         self.assertIn("permission required for redistribution", pnec["description"])
-        self.assertEqual(package["version"], "8.0.0")
+        self.assertEqual(package["version"], "8.0.1")
+        citation = (etl.OUT.parents[2] / "CITATION.cff").read_text(encoding="utf-8")
+        self.assertIn(f"\nversion: {datapackage.VERSION}\n", citation)
         self.assertLessEqual(
             {
                 "who", "amria", "bsi", "atmf", "propublica", "health_canada_dpd", "health_canada_critical_list",
@@ -1909,7 +1911,7 @@ class EnrichmentTests(unittest.TestCase):
     # --- Label text ---
 
     def test_prose_match_never_carries_a_site_fact(self):
-        # 194 at release. Labels change weekly, so these counts are bounded, not fixed.
+        # 188 at version 8.0.1. Labels change weekly, so these counts are bounded, not fixed.
         links = sum(bool(f.get("prose_match_unconfirmed")) for d in self.rows for f in d["factories"])
         self.assertEqual(self.meta["counts"]["unconfirmed_prose_links"], links)
         self.assertGreater(links, 100)
@@ -1933,6 +1935,32 @@ class EnrichmentTests(unittest.TestCase):
         self.assertFalse([n for n in offered if any(f.get("prose_match_unconfirmed") for f in self.drugs[n]["factories"])])
         # Teflaro's label names a plant certified for ceftaroline. Printed text is not enough for a certificate.
         self.assertEqual(self.drugs["0456-2700"]["best_tier"], "undisclosed")
+
+    def test_shown_registration_row(self):
+        """One FEI, several addresses. Only the reviewed FEI departs from the file's last row."""
+        head = ["FEI_NUMBER", "DUNS_NUMBER", "FIRM_NAME", "ADDRESS", "EXPIRATION_DATE", "OPERATIONS"] + [""] * 8
+
+        def row(fei, address, operations, expires="12/31/2027", excluded="N"):
+            return [fei, "1", "Firm", address, expires, operations] + [""] * 7 + [excluded]
+
+        plant = row("3002906944", "150 Signet Drive, Toronto", "ANALYSIS; MANUFACTURE")
+        laboratory = row("3002906944", "3701 Weston Raod, Toronto", "ANALYSIS", "12/31/2026")
+        others = [row("0009", "1 Plant St", "MANUFACTURE"), row("0009", "2 Office St", "ANALYSIS")]
+
+        def read_rows(*rows):
+            with TemporaryDirectory() as folder, patch.object(src, "CACHE", Path(folder)):
+                with zipfile.ZipFile(Path(folder) / "decrs.zip", "w") as archive:
+                    archive.writestr("drls_reg.txt", "\n".join("\t".join(r) for r in [head, *rows]))
+                return src.registrations(), src.registration_expirations()
+
+        for rows in ([plant, laboratory], [laboratory, plant]):
+            shown, expires = read_rows(*rows, *others)
+            self.assertEqual(shown["3002906944"], ("Firm", "150 Signet Drive, Toronto", ["ANALYSIS", "MANUFACTURE"]))
+            self.assertEqual(expires["3002906944"], "2027-12-31")
+            self.assertEqual(shown["9"][1], "2 Office St")
+        # Without the plant's row, the site keeps what FDA still lists.
+        self.assertEqual(read_rows(laboratory)[0]["3002906944"][1], "3701 Weston Raod, Toronto")
+        self.assertIn("MANUFACTURE", read("factories")["3002906944"]["registered_operations"])
 
     def test_prose_link_to_a_flagged_site(self):
         """The worst case: a flagged, certified, reporting site in a studied region with an order against it."""
@@ -1982,6 +2010,14 @@ class EnrichmentTests(unittest.TestCase):
         self.assertIsNone(match("Manufactured by: Unichem Laboratories Ltd., Ghaziabad and Pilerne, Goa"))
         for text in ("Manufactured by: Sandoz GmbH, Austria", "Manufactured by: ACS Dobfar S.p.A., Tribiano, Italy", "Manufactured by: Gland Pharma Limited, India"):
             self.assertIsNone(match(text), text)
+        # A company-wide address, and a label naming both Qilu plants.
+        self.assertIsNone(match("Manufactured by: Apotex Inc., Toronto, Ontario, Canada M9L 1T9"))
+        antibiotics = "Manufactured by: QILU Antibiotics Pharmaceutical Co., Ltd., Jinan, 250105, China"
+        self.assertEqual(match(antibiotics), "3009831352")
+        self.assertIsNone(match(antibiotics, "Manufactured by: Qilu Pharmaceutical Co., Ltd., High Tech Zone, Jinan, 250101, China"))
+        for ndc in ("60505-4946", "60505-4947", "60505-6124", "60505-6125", "60505-4833", "60687-969"):
+            self.assertEqual(self.drugs[ndc]["site_link_status"], "unlinked_fda_listed", ndc)
+            self.assertNotIn("prose_site_match", self.labels[ndc])
         self.assertIsNone(prose_sites.match(None, []))
         for _, fei, basis, level in prose_sites.RULES:
             self.assertRegex(fei, r"^[1-9]\d+$")

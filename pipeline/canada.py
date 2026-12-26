@@ -636,7 +636,8 @@ def build(refresh=False, out=OUT):
     }
     out.mkdir(parents=True, exist_ok=True)
     for name, text in files.items():
-        (out / name).write_text(text, encoding="utf-8", newline="\n")
+        # Bytes keep "\n" on every platform. write_text() takes no newline argument before Python 3.10.
+        (out / name).write_bytes(text.encode("utf-8"))
     return records, meta
 
 

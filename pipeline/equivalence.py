@@ -13,7 +13,9 @@ if __package__:
 else:
     import sources as src
 
-TIERS = ("bsi_certified", "company_disclosed", "undisclosed", "epa_flagged", "hotspot_undisclosed")
+# Best to worst documented, in the same order as web/src/lib/tiers.ts. A studied region is only
+# context from the literature, so it never ranks below a site's own EPA compliance record.
+TIERS = ("bsi_certified", "company_disclosed", "undisclosed", "hotspot_undisclosed", "epa_flagged")
 A_CODE = re.compile(r"A[A-Z]\d*")
 # AB for ordinary dosage forms, AP for injected solutions and powders. The code must match exactly.
 OPTION_CODE = re.compile(r"AP|AB\d*")

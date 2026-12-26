@@ -552,7 +552,12 @@ def main(seed):
         run("Medicaid", rows, medicaid_totals)
         company = rng.choice(["Lupin Limited", "Aurobindo Pharma Limited", "HIKMA FARMACÊUTICA (PORTUGAL), S.A."])
         head, role = rng.choice(
-            [("Manufactured by:", "manufactured_by"), ("Mfd. for", "manufactured_for"), ("Distributed By:", "distributed_by")]
+            [
+                ("Manufactured by:", "manufactured_by"),
+                ("Mfd. for", "manufactured_for"),
+                ("Distributed By:", "distributed_by"),
+                ("Distributor:", "distributed_by"),
+            ]
         )
         filler = [
             "A decision should be made by a physician.",

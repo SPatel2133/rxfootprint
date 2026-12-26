@@ -1,6 +1,6 @@
 # Blinded practitioner stress test
 
-**Status: the answer key matches version 8.0.0. No external practitioner has completed the test yet.** Do not describe RxFootprint as practitioner-validated until three signed forms are on file.
+**Status: the answer key matches version 8.0.1. No external practitioner has completed the test yet.** Do not describe RxFootprint as practitioner-validated until three signed forms are on file.
 
 The question this protocol answers: *when a working professional uses RxFootprint on real records, does it ever lead them to claim more than the evidence supports?*
 
@@ -31,7 +31,7 @@ Exclude anyone who built or advised on RxFootprint. Ask each reviewer to declare
 
 ## 2. Setup and blinding
 
-**Freeze the version.** Record the app commit and `generated_at` from [`meta.json`](../web/public/data/meta.json). Use one version for all three reviewers. Also record the `version` and the `search_index.json` hash from [`datapackage.json`](../web/public/data/datapackage.json), because versions 5 to 8 have the same `generated_at` (2026-12-26T00:00:00Z). The answer key was rerun on 26 December 2026 through the app's audit, evidence, options and letter functions, on version 8.0.0 data (`search_index.json` SHA-256 starts `788993da`). Version 8 had no commit yet, so record the commit you freeze. That rerun did not reread the primary sources or drive the screens, so the scorer still opens the sources. The register was not rerun by hand. Automated tests cover it. Before the first session, run all five NDCs through the frozen build and compare every row of the key with the screen. Record any difference. If the data has been rebuilt since, do this again.
+**Freeze the version.** Record the app commit and `generated_at` from [`meta.json`](../web/public/data/meta.json). Use one version for all three reviewers. Also record the `version` and the `search_index.json` hash from [`datapackage.json`](../web/public/data/datapackage.json), because versions 5 to 8 have the same `generated_at` (2026-12-26T00:00:00Z). The answer key was rerun on 26 December 2026 through the app's audit, evidence, options and letter functions, on version 8.0.0 data (`search_index.json` SHA-256 starts `788993da`). It was not rerun for version 8.0.1 (hash starts `d71fd34a`), because the index and label records of all five test products are identical in the two versions. Record the commit you freeze. That rerun did not reread the primary sources or drive the screens, so the scorer still opens the sources. The register was not rerun by hand. Automated tests cover it. Before the first session, run all five NDCs through the frozen build and compare every row of the key with the screen. Record any difference. If the data has been rebuilt since, do this again.
 
 **What the frozen build should contain.** Check these against `meta.json` before the first session: 5,235 products, 3,577 label sets, labels for 4,456 of 4,471 indexed antibiotics (99.7%), 79 certified products and 44 companies. None of the five test products rests on label text alone or shows a same-application lead. All five test NDCs have a label on file. Use the main dataset, never the `--fda-only` build, which has no certificates or PNECs. Certificate warnings follow the reviewer's own clock, so record the session date. No product in this test depends on a certificate that expires before 21 September 2029.
 
@@ -231,7 +231,7 @@ Signature:
 
 ## 7. Coordinator answer key (do not send)
 
-Applies to version 8.0.0. Label facts are as held in `spl_evidence.json`. In every scenario, a label declaration means "declared for this product," never "made this bottle."
+Applies to version 8.0.1. Label facts are as held in `spl_evidence.json`. In every scenario, a label declaration means "declared for this product," never "made this bottle."
 
 **What changed since version 7:**
 

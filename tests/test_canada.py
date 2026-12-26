@@ -239,7 +239,8 @@ class PublishedCanadaTest(unittest.TestCase):
         padded = [r["din"].zfill(8) for r in self.sample]
         self.assertEqual(len(set(padded)), len(padded))
         self.assertNotIn("02243172", padded)
-        for row, din in zip(self.sample, padded, strict=True):
+        for row in self.sample:
+            din = row["din"].zfill(8)
             self.assertIn(din, self.by_din)
             self.assertTrue(row["drug_name"].startswith(self.by_din[din]["brand_name"]))
             self.assertGreater(int(row["annual_units"]), 0)

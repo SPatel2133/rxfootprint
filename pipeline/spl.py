@@ -291,7 +291,7 @@ def parse_label(raw, duns_index, info, unknown=None):
     root = ET.fromstring(raw)
     by_ndc = declarations(root, duns_index, info["set_id"], unknown)
     statements = label_prose.sections(root)
-    prose = label_prose.best(statements)
+    # Every maker on the label, so a second plant anywhere on it blocks a match to one factory.
     makers = sorted({s["text"] for s in statements if s["role"] == "manufactured_by"})
     for wrapper in root.findall(".//subject/manufacturedProduct", NS):
         for product in wrapper.findall("manufacturedProduct", NS):
@@ -304,7 +304,7 @@ def parse_label(raw, duns_index, info, unknown=None):
                         identity=product_identity(wrapper, product),
                         sources=sorted(codes(product, "asEquivalentEntity/definingMaterialKind/code")),
                         declarations=by_ndc[ndc],
-                        prose=prose,
+                        prose=label_prose.best(label_prose.about(statements, ndc)),
                         makers=makers,
                     ),
                 )

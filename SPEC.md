@@ -1,4 +1,4 @@
-# RxFootprint v8.0.0: design and data contracts
+# RxFootprint v8.0.1: design and data contracts
 
 ## Mission
 
@@ -18,7 +18,7 @@ Five routes (`/`, `/audit`, `/leaderboard`, `/hotspots`, `/canada`), static JSON
 - **`company_disclosed` needs published compliance results.** Aurobindo, Cipla, GSK, Sandoz, Shionogi and Teva qualify. A public method without results, or a report to the Benchmark in confidence, does not.
 - A `general_esg_only` report has no results against antibiotic limits and earns nothing. A zero liquid discharge (ZLD) claim is a company statement.
 - Company reporting, EPA records, the EU register archive and regional studies never stand in for a measurement at a site. Zero exceedances is not a clean antibiotic result.
-- Tiers, strongest first: `bsi_certified`, `company_disclosed`, `undisclosed`, `epa_flagged`, `hotspot_undisclosed`. The app lists `epa_flagged` last, because a study region is only context. A product's headline tier is its strongest link, so conflicting sites are shown beside it.
+- Tiers, strongest first: `bsi_certified`, `company_disclosed`, `undisclosed`, `hotspot_undisclosed`, `epa_flagged`. A study region is only context, so `epa_flagged` ranks last. The pipeline (`pipeline/equivalence.py`) and the web app (`web/src/lib/tiers.ts`) use the same `TIERS` order, and `test_tier_order_matches_the_web_app` fails if they differ. A product's headline tier is its strongest link, so conflicting sites are shown beside it.
 - An Indian pollution board order is a permit record. It sets no tier or EPA flag. It sets `has_regulatory_order` on linked products and stops a site from qualifying a product as an option.
 - A maker named in label text is an unverified statement. It never raises a tier. It can corroborate or contradict an address match, or add an unconfirmed link as described above.
 - Medicaid volume ranks and weighs. It never changes evidence, and it is not hospital spending.
@@ -62,11 +62,11 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 
 ## Data contracts (`web/public/data/`)
 
-`datapackage.json` is a [Data Package v2](https://datapackage.org) descriptor at version 8.0.0. It lists each published file, `canada/` included, with its fields, size, SHA-256, licenses and sources. [`CITATION.cff`](CITATION.cff) says how to cite the dataset.
+`datapackage.json` is a [Data Package v2](https://datapackage.org) descriptor at version 8.0.1. It lists each published file, `canada/` included, with its fields, size, SHA-256, licenses and sources. [`CITATION.cff`](CITATION.cff) says how to cite the dataset.
 
 | File | Contents |
 |---|---|
-| `search_index.json` | Array of products keyed by `ndc`, with `factories[]`, `best_tier`, `evidence_summary`, `evidence_flags`, `spl_status`, `te_code`, `route`, `more_documented_alternatives` and the fields below. The build fails above 7,000,000 bytes. It now holds 6,926,831 |
+| `search_index.json` | Array of products keyed by `ndc`, with `factories[]`, `best_tier`, `evidence_summary`, `evidence_flags`, `spl_status`, `te_code`, `route`, `more_documented_alternatives` and the fields below. The build fails above 7,000,000 bytes. It now holds 6,925,251 |
 | `factories.json` | Sites by FEI: address, `registered_operations`, `registration_active`, `bsi_amr.certificates[]`, `epa_echo.dmr_summary`, `hotspot_id`, `evidence[]`, `regulatory_orders[]`, `wastewater_destination`, `eprtr_archive` and `parent_disclosure_unconfirmed` |
 | `spl_evidence.json` | Label records by NDC: `direct_declarations`, `source_declarations`, `source_traversal_status`, `source_discrepancy_note`, `source_chain`, `repack_operation_declared`, `label_sets`, `label_prose_maker` and `prose_site_match` |
 | `companies.json` | 44 companies: site counts, current registrations, reporting channel, Benchmark review or own report, and company-level BSI counts |
@@ -144,9 +144,9 @@ Read a missing flag as false. Read missing Medicaid volume as unknown, not zero,
 
 ### Version 8 coverage
 
-- **Products:** 5,235, of which 4,471 are antibiotics. 3,835 antibiotics link to a site, 194 of them only by label text. 636 are unlinked: 88 have a same-application lead and 548 have none. No public record names the API maker for 96.9% of the linked ones.
-- **By application:** the 4,471 antibiotics sit under 1,034 applications (856 ANDA, 178 NDA), and 137 list no application number. The API maker is missing for 93.8% of applications and 97.3% of NDCs. 154 applications have no linked site. Repackagers account for 1,835 NDCs but 0.03% of Medicaid prescriptions.
-- **Labels:** 3,577 label sets. 4,456 of 4,471 antibiotic NDCs have a label read (99.7%). 3,801 antibiotics name a maker in label text.
+- **Products:** 5,235, of which 4,471 are antibiotics. 3,829 antibiotics link to a site, 188 of them only by label text. 642 are unlinked: 88 have a same-application lead and 554 have none. No public record names the API maker for 96.9% of the linked ones.
+- **By application:** the 4,471 antibiotics sit under 1,034 applications (856 ANDA, 178 NDA), and 137 list no application number. The API maker is missing for 93.8% of applications and 97.3% of NDCs. 156 applications have no linked site. Repackagers account for 1,835 NDCs but 0.03% of Medicaid prescriptions.
+- **Labels:** 3,577 label sets. 4,456 of 4,471 antibiotic NDCs have a label read (99.7%). 3,810 antibiotics name a maker in label text.
 - **Label links:** 834 links at 176 sites come from label declarations: 409 from the product's own label and 425 from a verified source label, 18 of them two steps away. Each needs a declaration of API or finished-dose manufacture and one DECRS match. Packing, labeling and testing never add one.
 - **Address matches:** 987 links in the index stay unconfirmed. The label's text contradicts 73 of them.
 - **Equivalence:** 3,922 products fall in 266 Orange Book groups. 876 have a more-documented option, 810 rated AB and 66 rated AP. No product is wrongly called the only one.
@@ -201,7 +201,7 @@ Reads the FDA NDC Directory, DailyMed, DECRS, the Orange Book, EPA ECHO and CMS 
 - **`/`:** search by name, brand or NDC, including drug strings pasted from an EHR or wholesaler export, such as `CEFAZOLIN SOD 1GM VL 25`. Shows headline findings, evidence matrix, label declarations, labels that share an application, EPA numeric exceedances, overdue reports and action levels, certificate warnings, Indian orders and more-documented AB- and AP-rated options. Unconfirmed label-text matches, same-application leads, EPA notes and the EU register archive each carry their own limit.
 - **`/audit`:** column mapping, five optional contract columns (`contract_number`, `award_tier`, `contract_expiry`, `unit_price`, `unit_of_measure`), a CSV report and a P&T brief.
   - A contract with fewer than 180 days left is in its renewal window, and its letter comes first. Quantities in different units are never added.
-  - Letters go to the **awarded labeler** by default, and a toggle groups them by **linked factory**. Labeler mode also covers products with no linked factory. In the full index that is all 636 unlinked antibiotics, 184 of them injectables.
+  - Letters go to the **awarded labeler** by default, and a toggle groups them by **linked factory**. Labeler mode also covers products with no linked factory. In the full index that is all 642 unlinked antibiotics, 188 of them injectables.
   - A site known only from label text gets its own opening, which asks the labeler to confirm it. Letters say that 14 companies were benchmarked, never 44, and a test ties that number to `amr_benchmark_2026_assessed`.
   - The recipient is a contract supplier, a repackager or unconfirmed. A contract number in the list settles it as a contract supplier, unless every product is repackaged.
 - **Follow-Up Register** (`/audit` and `/canada`): saved in `localStorage`, under a separate key for each market. It can be exported as CSV or JSON. A request is `not_contacted`, `sent`, `no_response`, `refused`, `claimed_confidential` or `replied`. Each of five subjects is `not_answered`, `refused`, `claimed_confidential`, `claimed_not_evidenced` or `evidenced`.
@@ -213,4 +213,4 @@ The audit's "Hotspot-linked" count and its `hotspot_linked` CSV column use a fac
 
 ## Verification
 
-`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. At version 8.0.0 that is 154 Python tests, 655 web tests, 28,638 fuzzer trials over three seeds with 0 failures, and 39 browser journey steps. CI omits the journey. A quarterly workflow refreshes the data and opens a pull request.
+`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. At version 8.0.1 that is 164 Python tests, 655 web tests, 28,638 fuzzer trials over three seeds with 0 failures, and 39 browser journey steps. CI omits the journey, and runs the Python tests on 3.9 and 3.12. A quarterly workflow refreshes the data and opens a pull request.

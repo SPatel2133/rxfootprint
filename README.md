@@ -6,7 +6,7 @@ Manufacturers are held accountable for drug quality, not the pollution generated
 
 ![RxFootprint v8.0.0 home screen showing the active-ingredient finding (96.9%), how many products have no factory on record, task shortcuts, search, and the worked ceftriaxone 67184-1007 chain.](docs/images/drug-lookup.png)
 
-*Live screenshot from version 8.0.0.*
+*Screenshot from version 8.0.0. Version 8.0.1 withdrew six label-text links, so the page now reads 3,710 of 3,829 linked, 188 by label text only, and 642 with no factory on record (554 with no lead). The 96.9% is unchanged.*
 
 Every record follows one chain: **product label → declared operation → establishment → certificate or regulatory record → what is still left to ask.**
 
@@ -63,13 +63,13 @@ Rebuild with `python3 -m pipeline.canada`. Add `--refresh` to download the sourc
 
 ## What the US data covers
 
-Version 8.0.0, built 26 December 2026 (UTC). Counts come from [`meta.json`](web/public/data/meta.json) and the files beside it.
+Version 8.0.1, built 26 December 2026 (UTC). Counts come from [`meta.json`](web/public/data/meta.json) and the files beside it.
 
-**No public record names the maker of the active ingredient for 96.9% of US-linked antibiotics** (3,716 of 3,835). The share rose from 96.6% in version 7 because 310 more products now have a site, and none of the new links says who made the ingredient. One application can sit behind many product codes, so the gap is also given by application:
+**No public record names the maker of the active ingredient for 96.9% of US-linked antibiotics** (3,710 of 3,829). The share rose from 96.6% in version 7 because 304 more products now have a site, and none of the new links says who made the ingredient. One application can sit behind many product codes, so the gap is also given by application:
 
 | Antibiotics with no named API maker | Share |
 |---|---:|
-| Product codes linked to a site (3,835) | 96.9% |
+| Product codes linked to a site (3,829) | 96.9% |
 | All indexed product codes (4,471) | 97.3% |
 | FDA applications (1,034: 856 ANDA and 178 NDA) | 93.8% |
 
@@ -77,10 +77,10 @@ Version 8.0.0, built 26 December 2026 (UTC). Counts come from [`meta.json`](web/
 |---|---:|
 | Searchable products | 5,235 (4,471 antibiotics) |
 | Antibiotics with a DailyMed label read | 4,456 of 4,471 (99.7%) |
-| Antibiotics linked to a site | 3,835, of which 194 only by unconfirmed label text |
-| Antibiotics with no factory on record | 636: 88 with a same-application lead, 548 with no lead |
-| US product codes (NDCs) with a site link | 39,823 |
-| Product–factory links | 48,731 (47,703 from ProPublica, 409 from the product's own label, 425 from a verified source label, 18 of them two steps away, and 194 from label text) |
+| Antibiotics linked to a site | 3,829, of which 188 only by unconfirmed label text |
+| Antibiotics with no factory on record | 642: 88 with a same-application lead, 554 with no lead |
+| US product codes (NDCs) with a site link | 39,817 |
+| Product–factory links | 48,725 (47,703 from ProPublica, 409 from the product's own label, 425 from a verified source label, 18 of them two steps away, and 188 from label text) |
 | Links known only from an address match | 987 among searchable products, each marked unconfirmed |
 | Factories | 995 (949 with a current FDA registration) |
 | BSI certificates in our reviewed set | 57, at 16 US-linked sites |
@@ -107,11 +107,11 @@ FDA rates most generic injectables `AP`, not `AB`. Both are compared.
 
 | Addition | Before | Now |
 |---|---:|---:|
-| Antibiotics with no factory on record | 946 | 636 |
+| Antibiotics with no factory on record | 946 | 642 |
 | US sites linked to an antibiotic, with an EPA record | 21 of 74 | 63 of 76 |
 | Companies whose public reporting we have read | 14 | 44 |
 
-The 310 products that gained a site did so in two very different ways. **116** come from a label that names the site by ID: the product's own, its source's, or its source's source. The other **194** rest on a maker and place printed as text that match one FDA registration. Those are marked unconfirmed, sit in the tier `undisclosed`, and pass on no EPA flag, order, certificate, company report or option.
+The 304 products that gained a site did so in two very different ways. **116** come from a label that names the site by ID: the product's own, its source's, or its source's source. The other **188** rest on a maker and place printed as text that match one FDA registration. Those are marked unconfirmed, sit in the tier `undisclosed`, and pass on no EPA flag, order, certificate, company report or option. Version 8.0.0 had 194. [Six were withdrawn](docs/accuracy-audit.md#second-pass-by-an-ai-reviewer-v801) after a second pass.
 
 For another 88 products we show a **same-application lead**. In our own test, 9 of 589 single-site leads were wrong, so a lead is never counted as a link.
 
@@ -133,15 +133,16 @@ Products with no linked site are included. A labeler's reporting does not show w
 
 ### How accurate it is
 
-**[Read the accuracy audit](docs/accuracy-audit.md).** It checks 100 antibiotics from version 6, drawn by group, against raw FDA inputs, with 95% Wilson intervals. The checks that run on the whole index were repeated for version 8. One person read the 100 labels, for version 6 only.
+**[Read the accuracy audit](docs/accuracy-audit.md).** It checks 100 antibiotics from version 6, drawn by group, against raw FDA inputs, with 95% Wilson intervals. The checks that run on the whole index were repeated for version 8. One person read the 100 labels, for version 6 only. An independent **AI** reviewer, not a person, made a second pass over version 8.0.0.
 
 | Check | Result | 95% interval |
 |---|---:|---:|
 | Historical and label site links share a site, all 2,113 antibiotics that have both (v8) | 99.1% | 98.7 to 99.5% |
 | Orange Book group matches the product's own application, all 3,922 (v8) | 100% | 99.9 to 100% |
-| Maker named in label text, sample, after one fix (v6) | 98.8% | 93.3 to 99.8% |
+| Maker named in label text, one person's reading, after one fix (v6) | 98.8% | 93.3 to 99.8% |
+| Maker named in label text, AI reading of 95 other labels, before the 8.0.1 fixes (v8.0.0) | 97.5% precision, 95.1% recall | 91.2 to 99.3%, 88.0 to 98.1% |
 
-The two site sources are not independent. No person has checked the 194 label-text matches against a second source. The audit also logs what versions 3 to 8 got wrong.
+The two site sources are not independent. The AI reviewer approved 188 of the 194 label-text matches in version 8.0.0, and the other 6 are gone. No person has checked them against a second source. The audit also logs what versions 3 to 8 got wrong.
 
 ## Quick start
 
@@ -167,7 +168,7 @@ Set `NEXT_PUBLIC_SITE_URL` when you build for a public address. Canonical links,
 
 | Step | What it does |
 |---|---|
-| Unit tests | 154 Python tests and 655 web tests (Vitest) |
+| Unit tests | 164 Python tests and 655 web tests (Vitest) |
 | Property fuzzers | `tests/fuzz_rxfootprint.py` and `web/tests/fuzz_web.mjs`, each with seeds 42, 1337 and 99999: 28,638 trials, 0 failures |
 | Type check and production build | Next.js |
 | Browser journey | `npm run test:journey` checks the prerendered HTML and headers, then drives headless Chrome through the production build: 39 steps, one for the HTML and 19 each at 1280×900 and 390×844 |
@@ -175,7 +176,7 @@ Set `NEXT_PUBLIC_SITE_URL` when you build for a public address. Canonical links,
 - The journey **skips** if Chrome is not installed. Run `npm run test:journey -- --require-browser` to make that a failure.
 - Two of the 39 steps test the expiry warning. They run only while a certificate is near or past its end date.
 - Lint is skipped if Ruff is not installed.
-- GitHub CI runs the unit tests, both fuzzers, lint, type check and build. It does not run the browser journey.
+- GitHub CI runs the Python tests on 3.9 and 3.12, the web tests, both fuzzers, lint, type check and build. It does not run the browser journey.
 
 What the fuzzers first broke, and what changed, is in the [break report](docs/break-report.md).
 
@@ -185,7 +186,7 @@ What the fuzzers first broke, and what changed, is in the [break report](docs/br
 python3 pipeline/build_data.py --fda-only --out <DIR>
 ```
 
-This writes a separate dataset from FDA, DailyMed, EPA and CMS Medicaid inputs, with no ProPublica rows, no WHO, AMRIA or BSI data and no Indian orders. A version 8 run on 26 December 2026, with 3,039 of the 3,040 label sets it asks for already in the cache, gave 3,707 searchable antibiotics. Of those, 2,994 link to a site, 138 of them only by unconfirmed label text, through 4,426 links to 269 sites. It is meant for commercial reuse but is not legal clearance.
+This writes a separate dataset from FDA, DailyMed, EPA and CMS Medicaid inputs, with no ProPublica rows, no WHO, AMRIA or BSI data and no Indian orders. A version 8.0.1 run on 26 December 2026, with 3,039 of the 3,040 label sets it asks for already in the cache, gave 3,707 searchable antibiotics. Of those, 2,989 link to a site, 133 of them only by unconfirmed label text, through 4,421 links to 268 sites. It is meant for commercial reuse but is not legal clearance.
 
 The web app recognizes this build. A banner on every page says which sources are missing, and the lookup, audit, brief, CSV and supplier letters say "not checked" where a full build would report a search result. The letters ask the supplier for its certificates and discharge targets directly. See the [methodology](docs/methodology-and-citations.md#licensing).
 
@@ -196,7 +197,7 @@ The web app recognizes this build. A banner on every page says which sources are
 - **A label is not a batch record.** It lists the sites declared for a product, not the one that made your bottle. Listing is not FDA approval (21 CFR 207.77).
 - **Reading a label is not the same as finding a maker.** We have read labels for 4,456 of 4,471 antibiotics. For 1,132, the label declares no operation. Another 528 declare only repacking or relabeling, and we found no manufacturer on a source product's label. Some labels name a maker in their text. We show that as an unverified statement, and as an unconfirmed link only where the name and place match exactly one FDA registration.
 - **The EPA permits we reviewed monitor no antibiotic.** Zero exceedances is not a clean result. Where no reports were returned, the result is unknown. Read the note beside the counts: Cerovene's 3 formal actions, for example, are one case recorded twice.
-- **The EU register is old and general.** The E-PRTR archive stops in 2019, covers only pollutants above a reporting threshold, and has no antibiotic on its list.
+- **The EU register is old and general.** The E-PRTR archive stops in 2019, covers only pollutants above a reporting threshold, and has no antibiotic on its list. The EEA's live services still returned HTTP 503 when rechecked on 26 December 2026 at 18:12 UTC, so newer years are not included.
 - **A company report is not a site result.** A zero liquid discharge claim is the company's own statement. The coverage note says which linked sites it leaves out.
 - **Certification is not WHO compliance.** BSI certifies the AMRIA standard. WHO's Good and Stringent levels go further (WHO 2024, Box 5). "Not in our reviewed BSI set" means we matched no certificate to that site and product. It does not mean that none exists.
 - **An address match is not proof.** Where only an address ties a product to a site, the link is marked unconfirmed. It never sets an EPA or regional flag and never supports an option. It keeps a company or certificate tier only where the label names the same firm as the maker.
@@ -232,7 +233,7 @@ The web app recognizes this build. A banner on every page says which sources are
 - [web/](web/): Next.js app, with unit tests in `src/lib/__tests__/` and the fuzzer and browser journey in `tests/`
 - `web/public/data/`: the prebuilt dataset
 - [docs/](docs/): [methodology and sources](docs/methodology-and-citations.md), [practitioner test protocol](docs/practitioner-validation-protocol.md), [outreach playbook](docs/outreach-playbook.md), [accuracy audit](docs/accuracy-audit.md) and [break report](docs/break-report.md)
-- [SPEC.md](SPEC.md): version 8.0.0 design and data contracts
+- [SPEC.md](SPEC.md): version 8.0.1 design and data contracts
 - [LICENSE](LICENSE): MIT for the code, and the third-party data notice
 - [CITATION.cff](CITATION.cff) and [`datapackage.json`](web/public/data/datapackage.json): how to cite the data, and each file's fields, sources and licenses
 - [.github/workflows/](.github/workflows/): CI, and a quarterly data refresh that opens a pull request

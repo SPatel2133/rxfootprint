@@ -1,6 +1,6 @@
 # Accuracy audit
 
-This audit checks the v6 dataset against raw inputs. It uses separate code from the build, and one person's reading of 100 labels. **The sample below is the v6 sample, and its figures are unchanged.** What was rerun for v8.0.0 is [listed separately](#what-was-rerun-for-v800). The [correction log](#corrections-v3-to-v8) runs to v8. It covers how well the data repeats its sources. It says nothing about how much antibiotic any site discharges.
+This audit checks the v6 dataset against raw inputs. It uses separate code from the build, and one person's reading of 100 labels. **The sample below is the v6 sample, and its figures are unchanged.** What was rerun for v8.0.0 is [listed separately](#what-was-rerun-for-v800), and so is a [second pass by an AI reviewer](#second-pass-by-an-ai-reviewer-v801). That reviewer is not a person, so the audit still has only one human reader. The [correction log](#corrections-v3-to-v8) runs to v8. It covers how well the data repeats its sources. It says nothing about how much antibiotic any site discharges.
 
 Rerun it after a build, with the source cache present:
 
@@ -74,13 +74,13 @@ One reader recorded the role, company and country for all 100 labels from the la
 81 labels name a maker and 19 do not. The parser stayed silent on all 19. The first pass made two errors:
 
 - `63187-533` prints "Manufactured In Canada By: Teva Canada Limited". The parser missed it and reported the "Manufactured For" company. This was fixed, so the second figure is no longer a blind result.
-- `60505-6124` prints two columns that run together. The parser reported Qilu Antibiotics, the second company listed, instead of Qilu Pharmaceutical. It is still counted as an error.
+- `60505-6124` prints two columns that run together. The parser reported Qilu Antibiotics, the second company listed, instead of Qilu Pharmaceutical. It is still counted as an error here. Version 8.0.1 reads the columns correctly.
 
 After the fix, 40 more labels were drawn with seed 777 and read beside the parser's output. 35 named a maker and all 35 were right on role and company. The other 5 had none. One statement carried a print code, since removed. This reading was not blind.
 
 The five country gaps are blanks, not wrong countries. The country was printed before the statement or after another company.
 
-This was one reader. A second reader has not checked the file.
+This was one reader. No second person has checked the file.
 
 ### 4. Stage
 
@@ -106,11 +106,48 @@ Five API labels are too few to be sure of that row (95% interval 56.6 to 100%). 
 | "Only product" claims contradicted by the Orange Book | 0 | 0 | 0 |
 | Products offered an option from a site with an Indian order | 0 | 0 | 0 |
 
-**The label reading was not repeated.** The same seed draws a different sample from each new index, because the groups change size. For v8 the script lists 95 newly drawn labels that no one has read. Checks 3 and 4 therefore stand for v6 only, and no v7 or v8 rate is given for them.
+**The label reading was not repeated.** The same seed draws a different sample from each new index, because the groups change size. For v8.0.0 the script lists 95 newly drawn labels that no person has read. An AI reviewer has since read them, as described next. Checks 3 and 4 above stand for v6 only.
 
 **One v7 sample row failed the strength check, 69/70.** The v8 sample passes 68 of 68, but only because it did not draw this product. The script has not changed. `72485-418` is ampicillin and sulbactam, listed as "10 g/15g + 5 g/15g". The Orange Book lists "EQ 10GM BASE/VIAL;EQ 5GM BASE/VIAL". The amounts agree, but the audit's own strength reader cannot read a denominator in grams. Its group does belong to its own application. We count the row as a failure of the check until the script handles that form.
 
 This says nothing new about AP-rated strength matching in general. No person has compared the 354 newly grouped injectables with their package labels.
+
+## Second pass by an AI reviewer (v8.0.1)
+
+**The reviewer was an independent AI model (Claude), not a human second reader.** It was a separate, read-only session that checked the v8.0.0 dataset on 26 December 2026 and changed no code. Do not cite this as a second person's reading. Its readings are not in this repository.
+
+| Check on v8.0.0 | Result | 95% interval |
+| --- | ---: | ---: |
+| Label-text links approved as matching one registered factory | 188/194 | |
+| Maker statement, precision, 95 newly sampled labels | 77/79 = 97.5% | 91.2 to 99.3% |
+| Maker statement, recall, same labels | 77/81 = 95.1% | 88.0 to 98.1% |
+| Country beside a correct maker statement | 75/77 = 97.4% | 91.0 to 99.3% |
+| Stage: API, finished dose and repack, against raw label text | 100/100 | 96.3 to 100% |
+
+The 95 labels gave 77 true positives, 2 false positives, 4 misses and 14 correct silences. A wrong role or company counts as both a false positive and a miss. **These rates describe the parser before the v8.0.1 fixes.** "Approved" means that the printed firm and place fit one active registration for manufacture. It does not prove that the product was made there. The reading was not fully blind: some parser output had been seen earlier, and 3 readings were corrected against the raw label after comparison. The stage check is done by machine.
+
+**Six label-text links were withdrawn, 194 → 188.** None was shown to name a wrong factory. Each failed the claim that only one factory fits.
+
+- `60505-4946`, `60505-4947`, `60505-6124` and `60505-6125` name two Qilu plants in Jinan, each under its own "Manufactured by:" heading. The first sat in a table column beside "Manufactured for:", and the parser lost it. Both are now read, and a label that names two plants gets no link.
+- `60505-4833` and `60687-969` print "Apotex Inc., Toronto, Ontario, Canada M9L 1T9". That is a company address. `51407-321` prints it too, but its label declares manufacture in Richmond Hill, and `60505-4775` lists only a site in Etobicoke. The rule is gone.
+
+The earlier check of these rules against labels that declare an ID could not have caught this. It asked whether the matched site was among the declared ones, not whether it was the only one.
+
+**The parser defects it found are fixed by general rules.** 82 products now carry a different maker statement. 9 of them had none before, and none lost its statement:
+
+| Defect | Example | Products the reviewer listed |
+| --- | --- | ---: |
+| "Distributor:" was not seen as a heading, so the distributor's US address became the maker's country | `51655-490`, Yiling in Shijiazhuang, China | 16 |
+| The same, with the whole statement missed | `43598-326` | 7 |
+| "Manufactured by" and "Manufactured for" in side-by-side columns gave the maker the wrong role | `60505-0363` | 15 |
+| The same, with nothing read | `71205-420` | 2 |
+| "Made in China" printed after a second company was not credited to the maker | `0143-9430`, `62135-615` | 2 |
+| A nebulizer's maker was reported as the drug's | `71558-590` | 1 |
+| Another product's package panel supplied the role and country | `50419-773` | 1 |
+
+After the fixes, the parser agrees with all 95 AI readings, and with the person's v6 readings on 81 of 82 statements, with none missed. The one difference is `43598-413`, which prints "Distributor: Dr. Reddy's Laboratories Inc." and which the person left blank. **These are not new accuracy rates.** The rules were written with these labels in view, so only a fresh sample can measure v8.0.1. In 3 of the 15 column cases (`68071-1588`, `72189-108`, `80425-0239`) a repackager had flattened the table into one line. We report the maker's name there and leave the country blank.
+
+No tier and no more-documented option changed in v8.0.1. The registration shown for Apotex's Toronto campus (`3002906944`) was also corrected, from a laboratory at 3701 Weston Road to the plant at 150 Signet Drive. Eleven other sites with several registered addresses also show one that is not registered for manufacture, while another is. Product links use the FEI, not the address shown.
 
 ## New in v8, not audited by a person
 
@@ -118,7 +155,7 @@ Version 8 adds evidence that this audit does not cover. Treat each figure as unt
 
 | Addition | Count | What was checked, and what was not |
 | --- | ---: | --- |
-| Links from a maker and place printed on a label | 194 products | Each rule in `prose_sites.py` was reviewed by hand against FDA's registrations. No second reader has checked them, and no error rate is known. Every link is marked unconfirmed and passes on no site record |
+| Links from a maker and place printed on a label | 188 products | Each rule in `prose_sites.py` was reviewed by hand against FDA's registrations. An AI reviewer approved these 188 and rejected 6 others, now withdrawn. No second person has checked them. Every link is marked unconfirmed and passes on no site record |
 | Same-application leads | 88 products | Tested by machine on labels that name their own maker: 9 of 589 single-site leads were wrong (1.5%). Those labels may be easier than the 88, so that is a guide and not their error rate. 8 leads name more than one site |
 | Links two steps from the label | 14 products | Every step must have the same application, ingredients, strength, route and form. Not read by a person |
 | EPA matches made by hand | 41 sites | Each rests on a permit record that names the FDA firm at the FDA address. 24 of the 120 matched sites carry a note about what the counts mean |
@@ -152,8 +189,11 @@ Version 8 adds evidence that this audit does not cover. Treat each figure as unt
 | v8 | 63187-320 has makers on its source's label, but the page said only that a declaration was "on record" | The names are shown, with a note that they carry no facility ID |
 | v8 | We followed a repackager's source for one step only, and only where the label declared repacking | 106 more products reach a label that names the maker by ID |
 | v8 | The page said that O.A. 24/2023 was pending in November 2025, and nothing later | Listed for final hearing on 19 August 2026. No later order, stay or dismissal found through 24 December 2026 |
+| v8.0.1 | Six label-text links claimed one factory where the label named two plants or only a company address | 194 → 188 links. 636 → 642 antibiotics with no factory on record |
+| v8.0.1 | Label text gave the wrong country, role or company, as [listed above](#second-pass-by-an-ai-reviewer-v801) | 82 products carry a corrected or fuller statement. 0 tiers and 0 options changed |
+| v8.0.1 | The pipeline ranked `hotspot_undisclosed` below `epa_flagged`, and the app did the reverse | One order in both, with `epa_flagged` last. No published tier changed |
 
-The v7 counts compare the committed v6.1.0 dataset with the v7.0.0 dataset, product by product. Each "→ 0" row counts products that had at least one such case, so one product can appear in several rows. The v8 counts compare v7.0.0 with v8.0.0 in the same way.
+The v7 counts compare the committed v6.1.0 dataset with the v7.0.0 dataset, product by product. Each "→ 0" row counts products that had at least one such case, so one product can appear in several rows. The v8 counts compare v7.0.0 with v8.0.0 in the same way, and the v8.0.1 counts compare v8.0.0 with v8.0.1.
 
 ## Indian orders: what the filing supports
 

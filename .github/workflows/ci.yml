@@ -11,11 +11,16 @@ permissions:
 jobs:
   pipeline-tests:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The README promises Python 3.9 and later.
+        python-version: ["3.9", "3.12"]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
       - run: python3 -m unittest discover -s tests -v
       - run: |
           python3 tests/fuzz_rxfootprint.py 42

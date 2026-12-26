@@ -171,7 +171,13 @@ def historical_links():
     return [dict(row, fei=row["fei"].lstrip("0")) for row in csv_rows("ndc.csv")]
 
 
-def registrations():
+# One FEI can hold several addresses, and the file's last row is the one shown. Apotex's Toronto campus has
+# five, and its last is a laboratory. Show the plant instead. Every other FEI keeps its last row.
+DISPLAY_ADDRESS = {"3002906944": "150 Signet Drive,"}
+
+
+def registration_rows():
+    """The one registration row shown for each active FEI."""
     with zipfile.ZipFile(CACHE / "decrs.zip") as z:
         rows = z.read("drls_reg.txt").decode("cp1252").splitlines()
     if rows[0].split("\t")[5].strip() != "OPERATIONS":
@@ -181,10 +187,19 @@ def registrations():
         cols = [v.strip() for v in line.split("\t")]
         if len(cols) < 14 or not cols[0].isdigit() or cols[13] == "Y":
             continue
-        # Never copy personal contact fields.
-        operations = [op.strip() for op in cols[5].split(";") if op.strip()]
-        result[str(int(cols[0]))] = (cols[2], cols[3], operations)
+        fei = str(int(cols[0]))
+        if fei in result and fei in DISPLAY_ADDRESS and result[fei][3].startswith(DISPLAY_ADDRESS[fei]):
+            continue
+        result[fei] = cols
     return result
+
+
+def registrations():
+    # Never copy personal contact fields.
+    return {
+        fei: (cols[2], cols[3], [op.strip() for op in cols[5].split(";") if op.strip()])
+        for fei, cols in registration_rows().items()
+    }
 
 
 def manufacturing_sites():
@@ -202,15 +217,10 @@ def manufacturing_sites():
 
 def registration_expirations():
     """ISO expiration date by FEI, from the same registration row registrations() keeps."""
-    with zipfile.ZipFile(CACHE / "decrs.zip") as z:
-        rows = z.read("drls_reg.txt").decode("cp1252").splitlines()
     result = {}
-    for line in rows[1:]:
-        cols = [v.strip() for v in line.split("\t")]
-        if len(cols) < 14 or not cols[0].isdigit() or cols[13] == "Y":
-            continue
+    for fei, cols in registration_rows().items():
         found = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", cols[4])
-        result[str(int(cols[0]))] = f"{found[3]}-{int(found[1]):02}-{int(found[2]):02}" if found else None
+        result[fei] = f"{found[3]}-{int(found[1]):02}-{int(found[2]):02}" if found else None
     return result
 
 

@@ -3,12 +3,16 @@
 Many labels declare no establishment ID but print "Manufactured by: Unichem Laboratories, Ghaziabad 201003,
 India". Each rule below pairs such a statement with the only active FDA registration for that firm and place
 that is registered for manufacture. The rules were read by hand against FDA's registration file on
-2026-12-26. On labels that also declare an ID, they agreed 205 times and disagreed 0 times, but only 19 of
-the 46 factories could be checked that way.
+2026-12-26. On labels that also declare a finished-dose site by ID, that site was among the declared ones for
+all 128 products a rule matched. Only 19 of the 45 factories could be checked that way, and 20 of those 128
+labels declare a second site, so the check cannot show that a printed maker is the only one.
 
 A match is a lead, not a link by ID. It never sets an EPA or regional flag, a tier or a certificate, and it
 never makes a product an option. Head offices, distributors and firms with several plants in one place have
 no rule. Do not add one without checking every registered site of that firm.
+
+Apotex Inc. has no rule. "Toronto, Ontario, Canada M9L 1T9" is its company address. 51407-321 prints it but
+declares manufacture in Richmond Hill, and 60505-4775 prints it but lists only the Etobicoke site.
 """
 
 import re
@@ -32,7 +36,6 @@ RULES = [
     (r"ani pharmaceuticals, inc.*baudette", "2111358", "city + state; three Baudette addresses share one FEI", CITY),
     (r"apl strangnas", "3006524831", "street + city", CITY),
     (r"alembic.*derma division.*karakhadi", "3013826490", "division name + postal 391450; other Alembic Vadodara sites are API or formulation divisions", "firm+named division"),
-    (r"apotex inc.*toronto.*m9l 1t9", "3002906944", "city + postal; all Toronto M9L Apotex addresses share one FEI", CITY),
     (r"aucta pharmaceuticals.*piscataway", "3015204529", "city + state; the Basking Ridge site is analysis only", CITY),
     (r"bausch health companies.*laval", "3002807186", "city + postal H7L 4A8; the other Canadian site is in Steinbach", CITY),
     (r"celltrion pharm.*cheongju", "3012279978", "street + city + postal 28117", CITY),

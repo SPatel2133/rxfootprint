@@ -6,7 +6,7 @@ RxFootprint follows one chain of evidence for each US drug product code:
 
 It reports what each record establishes and what it leaves open. It holds no antibiotic discharge measurements for any factory, and it does not score pollution.
 
-**Data snapshot:** sources retrieved 25 and 26 December 2026. [`meta.json`](../web/public/data/meta.json) is the authority on counts, and holds SHA-256 values for the bulk downloads. If a number here disagrees with it, trust `meta.json`. This page describes **version 8.0.0**. Sections 1 to 12 cover the US data, [Section 13](#13-canada-methodology-and-sources) covers Canada, and [Section 14](#14-falsifiability-and-empirical-validation-agenda) says how the project could be proved wrong. How well the data repeats its sources is tested in the [accuracy audit](accuracy-audit.md). Build rules are in the [pipeline README](../pipeline/README.md).
+**Data snapshot:** sources retrieved 25 and 26 December 2026. [`meta.json`](../web/public/data/meta.json) is the authority on counts, and holds SHA-256 values for the bulk downloads. If a number here disagrees with it, trust `meta.json`. This page describes **version 8.0.1**. Sections 1 to 12 cover the US data, [Section 13](#13-canada-methodology-and-sources) covers Canada, and [Section 14](#14-falsifiability-and-empirical-validation-agenda) says how the project could be proved wrong. How well the data repeats its sources is tested in the [accuracy audit](accuracy-audit.md). Build rules are in the [pipeline README](../pipeline/README.md).
 
 ## Contents
 
@@ -151,17 +151,17 @@ The dosage forms differ, so the link is marked as a form discrepancy. The suppli
 
 `not_fetched` means we have not looked. It does not mean the label is silent. Totals are under `spl_coverage` in `meta.json`.
 
-**The index lists every active antibiotic in FDA's directory.** Of the 4,471, **3,835** link to a site and **636** have `site_link_status: unlinked_fda_listed`. Of the linked ones, 194 rest on [label text alone](#a-maker-and-place-printed-on-the-label). Of the unlinked ones, 88 have a [same-application lead](#same-application-leads) and 548 have nothing.
+**The index lists every active antibiotic in FDA's directory.** Of the 4,471, **3,829** link to a site and **642** have `site_link_status: unlinked_fda_listed`. Of the linked ones, 188 rest on [label text alone](#a-maker-and-place-printed-on-the-label). Of the unlinked ones, 88 have a [same-application lead](#same-application-leads) and 554 have nothing.
 
 **The API gap depends on what you count.** Repackagers list one application many times, so we publish both denominators:
 
 | Antibiotics with no named API maker | Counted | Share |
 |---|---:|---:|
-| Product codes linked to a site. This is the app's headline | 3,716 of 3,835 | **96.9%** |
+| Product codes linked to a site. This is the app's headline | 3,710 of 3,829 | **96.9%** |
 | All product codes | 4,471 | **97.3%** |
 | FDA applications (856 ANDA, 178 NDA) | 1,034 | **93.8%** |
 
-137 product codes list no application number and are left out of the last row. 154 applications have no linked site. The 1,835 repackager codes are 41% of the antibiotics here and 0.03% of their Medicaid prescriptions.
+137 product codes list no application number and are left out of the last row. 156 applications have no linked site. The 1,835 repackager codes are 41% of the antibiotics here and 0.03% of their Medicaid prescriptions.
 
 **A build can read fewer labels.** Each run has a four-minute download budget, and labels linked to a certified site, an EPA flag, a historical API link or many sites are fetched first. Running the build again resumes where it stopped.
 
@@ -175,20 +175,22 @@ The dosage forms differ, so the link is marked as a form discrepancy. The suppli
 
 ### Makers named in label text
 
-Many labels print a sentence such as "Manufactured by: Lupin Limited, Goa 403722, India". We keep it in `label_prose_maker`, with its role, label section and any country named. It covers 3,801 indexed antibiotics, 520 of them with no linked site.
+Many labels print a sentence such as "Manufactured by: Lupin Limited, Goa 403722, India". We keep it in `label_prose_maker`, with its role, label section and any country named. It covers 3,810 indexed antibiotics, 526 of them with no linked site.
 
 | Rule | Detail |
 |---|---|
 | Which statement wins | "Manufactured by", then "Manufactured for", then "Distributed by" |
 | When it is null | No company is named, only a repackager is named, or two unrelated makers are named |
-| Country | Taken only from the statement. A distributor's address never sets it |
+| Country | Taken from the statement, or from a "Made in" line just after it. A distributor's address never sets it |
+| Shared labels | A package panel counts only for the product codes it prints |
+| Devices | Instructions for Use that name no company found elsewhere on the label are skipped, so a nebulizer's maker is not taken for the drug's |
 | What it can change | It never closes a gap. It can support or contradict an address match, as described above, or add an unconfirmed link, as described next |
 
-The app marks it as an unverified statement. Against one person's reading of 100 labels, it was right on 80 of 81 after one fix (98.8%, 95% interval 93.3 to 99.8%). See the [audit](accuracy-audit.md#3-maker-statements-in-label-text).
+The app marks it as an unverified statement. Against one person's reading of 100 labels, it was right on 80 of 81 after one fix (98.8%, 95% interval 93.3 to 99.8%). An independent AI reviewer then read 95 other labels from version 8.0.0 and found 97.5% precision and 95.1% recall. Version 8.0.1 fixes the defects it found. See the [audit](accuracy-audit.md#second-pass-by-an-ai-reviewer-v801).
 
 ### A maker and place printed on the label
 
-Some labels declare no establishment and print only a sentence, such as "Manufactured by: Hikma Pharmaceuticals, P.O. Box 182400, Amman 11118 − Jordan". Where nothing else links the product, and the company and place match **exactly one** FDA registration under a reviewed rule, version 8 adds a link with `linkage_method: SPL_PROSE_UNIQUE_FEI` and `prose_match_unconfirmed: true`. This applies to **194 products**. For some, the sentence is on the source product's label.
+Some labels declare no establishment and print only a sentence, such as "Manufactured by: Hikma Pharmaceuticals, P.O. Box 182400, Amman 11118 − Jordan". Where nothing else links the product, and the company and place match **exactly one** FDA registration under a reviewed rule, version 8 adds a link with `linkage_method: SPL_PROSE_UNIQUE_FEI` and `prose_match_unconfirmed: true`. This applies to **188 products**. For some, the sentence is on the source product's label.
 
 | The link shows | The link never brings |
 |---|---|
@@ -198,9 +200,11 @@ Some labels declare no establishment and print only a sentence, such as "Manufac
 
 The five-row matrix stays "Unresolved" for all of them. The letter opens by asking the labeler to confirm the site. No person has checked these matches against a second source.
 
+Version 8.0.0 had 194. An independent AI reviewer approved 188, and version 8.0.1 withdrew the other six. Four Apotex-labeled products name two Qilu plants in Jinan, and the first was lost in a table column. Two print only Apotex's company address in Toronto, which appears on products from more than one Apotex site. None of the six was shown to name a wrong factory. Each failed the claim that only one factory fits.
+
 ### Same-application leads
 
-For 88 of the 636 unlinked products, another labeler's product under the **same FDA application** declares a finished-dose site. We show it as a **"Same-application lead — not a direct NDC site link"**, with the application number, the sites and the product codes it came from. It counts in no total and carries no tier, certificate, EPA record or order. Eight applications name more than one site, and the page then says that this product's site is unknown. In a test on labels that name their own maker, 9 of 589 single-site leads were wrong.
+For 88 of the 642 unlinked products, another labeler's product under the **same FDA application** declares a finished-dose site. We show it as a **"Same-application lead — not a direct NDC site link"**, with the application number, the sites and the product codes it came from. It counts in no total and carries no tier, certificate, EPA record or order. Eight applications name more than one site, and the page then says that this product's site is unknown. In a test on labels that name their own maker, 9 of 589 single-site leads were wrong.
 
 ### The historical ProPublica role field
 
@@ -403,7 +407,7 @@ The requests go further than criteria A to D, for example on sampling and detect
 
 ### Letters that match the evidence and the recipient
 
-**Letters go to the labeler by default.** A hospital buys from the firm on the label, not from the plant. Every labeler whose products have an evidence gap gets one letter, covering all its products on the list. That includes products with **no linked factory**, because the labeler is the one firm that can name the sites. In the full index this reaches all 636 unlinked antibiotics, 184 of them injectables. A toggle groups letters by **linked factory** for a buyer who already knows the supply chain. That view has no letter for an unlinked product, and says how many it leaves out.
+**Letters go to the labeler by default.** A hospital buys from the firm on the label, not from the plant. Every labeler whose products have an evidence gap gets one letter, covering all its products on the list. That includes products with **no linked factory**, because the labeler is the one firm that can name the sites. In the full index this reaches all 642 unlinked antibiotics, 188 of them injectables. A toggle groups letters by **linked factory** for a buyer who already knows the supply chain. That view has no letter for an unlinked product, and says how many it leaves out.
 
 **The opening states what we found.** There are seven. A supplier with several kinds of record gets each one that applies. "No public record" is used only where nothing else is known of the linked sites:
 
@@ -652,7 +656,9 @@ For 14 European sites we show the last figures in the European Pollutant Release
 
 > **Historical archive (2007–2019). Tracks general industrial pollutants only; no antibiotic APIs are reported in E-PRTR.**
 
-It lists substances such as nitrogen, organic carbon and chlorides, above a reporting threshold. An empty list means nothing was reported above the threshold. It is not a zero. The archive sets no tier, flag or option. The live EEA portal was unavailable on 26 December 2026, so we used an [archived copy](https://web.archive.org/web/20241107235200/https://www.eea.europa.eu/data-and-maps/data/industrial-reporting-under-the-industrial-3/user-friendly-tables-in-excel-1/industrial-reporting-db-excel-extracts/download). *European Environment Agency, CC BY 4.0.*
+It lists substances such as nitrogen, organic carbon and chlorides, above a reporting threshold. An empty list means nothing was reported above the threshold. It is not a zero. The archive sets no tier, flag or option. We used an [archived copy](https://web.archive.org/web/20241107235200/https://www.eea.europa.eu/data-and-maps/data/industrial-reporting-under-the-industrial-3/user-friendly-tables-in-excel-1/industrial-reporting-db-excel-extracts/download). *European Environment Agency, CC BY 4.0.*
+
+**Newer years exist but could not be read.** The EEA's catalogue lists version 16, covering 2007–2024. On 26 December 2026 at 18:12 UTC we rechecked `discodata.eea.europa.eu`, `industry.eea.europa.eu` and `sdi.eea.europa.eu`, which serve that data. All three returned HTTP 503 with the notice "Temporary disruption to European Environment Agency online services". So the archive is unchanged and holds nothing for 2020–2024. That is a gap in what we could read, not a sign that nothing was reported.
 
 ### Where wastewater goes
 
@@ -706,7 +712,7 @@ Checked on 25 December 2026. Four entries are easy to overstate. **India's draft
 
 ## 9. Known limits and licensing
 
-- **Partial market.** The search index holds 5,235 products: 4,471 active prescription antibiotics in FDA's directory and a set of common generics. ProPublica's data excludes brand-name and over-the-counter drugs, so many of the 636 unlinked antibiotics have only their FDA listing and label.
+- **Partial market.** The search index holds 5,235 products: 4,471 active prescription antibiotics in FDA's directory and a set of common generics. ProPublica's data excludes brand-name and over-the-counter drugs, so many of the 642 unlinked antibiotics have only their FDA listing and label.
 - **Labels change.** Declarations are as of each label's effective date. DailyMed carries what companies submit, and FDA may not have verified it.
 - **Dated links.** ProPublica's file was last updated in November 2025. Sites change owners and move production.
 - **US-centred compliance data.** EPA records cover US facilities. No match means unknown, not compliant.
@@ -739,7 +745,7 @@ Checked on 25 December 2026. Four entries are easy to overstate. **India's draft
 
 **The combined datasets are not cleared for commercial use.** Ask each rights holder first.
 
-**The ProPublica limit covers more than its own columns.** Its file supplies 47,703 of the 48,731 factory links, and decides which common generics are in the index. Adding FDA listings and DailyMed evidence does not make the dataset independent of it. A commercial user, which may include a purchasing group, needs to settle rights with ProPublica, WHO and AMRIA first. Hospital or nonprofit status does not by itself answer the question. This is a description, not legal advice.
+**The ProPublica limit covers more than its own columns.** Its file supplies 47,703 of the 48,725 factory links, and decides which common generics are in the index. Adding FDA listings and DailyMed evidence does not make the dataset independent of it. A commercial user, which may include a purchasing group, needs to settle rights with ProPublica, WHO and AMRIA first. Hospital or nonprofit status does not by itself answer the question. This is a description, not legal advice.
 
 ### A build without ProPublica, WHO, AMRIA or BSI data
 
@@ -748,11 +754,11 @@ Checked on 25 December 2026. Four entries are easy to overstate. **India's draft
 | | Main dataset | `--fda-only` |
 |---|---:|---:|
 | Searchable products | 5,235 | 3,707, all antibiotics |
-| Antibiotics linked to a site | 3,835 | 2,994 |
-| Of those, by unconfirmed label text only | 194 | 138 |
-| Product–factory links | 48,731 | 4,426 |
+| Antibiotics linked to a site | 3,829 | 2,989 |
+| Of those, by unconfirmed label text only | 188 | 133 |
+| Product–factory links | 48,725 | 4,421 |
 | Links from ProPublica | 47,703 | 0 |
-| Sites | 995 | 269 |
+| Sites | 995 | 268 |
 | Products with a certified link | 79 | 0 |
 | Antibiotics with Medicaid volume | 1,531 | 1,291 |
 | Indian orders | 5 sites | None |
@@ -761,8 +767,8 @@ Checked on 25 December 2026. Four entries are easy to overstate. **India's draft
 
 This removes the noncommercial sources. **It is not legal clearance.** Text inside public label records may carry separate rights, so take your own advice before selling anything built on it. Two more limits:
 
-- **The count depends on the label cache.** The run above, on 26 December 2026 with version 8.0.0, read cached labels only and had 3,039 of the 3,040 label sets it asks for. The main build had fetched them earlier, using ProPublica links to decide what to fetch first. No ProPublica row is in the output. For a fully independent run, start with an empty `pipeline/.cache/spl/`. The count may differ.
-- **713 of its products have no linked site.** A link needs a label declaration that resolves to one FDA establishment. The rest are listed as `unlinked_fda_listed`.
+- **The count depends on the label cache.** The run above, on 26 December 2026 with version 8.0.1, read cached labels only and had 3,039 of the 3,040 label sets it asks for. The main build had fetched them earlier, using ProPublica links to decide what to fetch first. No ProPublica row is in the output. For a fully independent run, start with an empty `pipeline/.cache/spl/`. The count may differ.
+- **718 of its products have no linked site.** A link needs a label declaration that resolves to one FDA establishment. The rest are listed as `unlinked_fda_listed`.
 
 **The web app never reports a missing source as an empty search.** It reads `build_mode` from `meta.json`. In this mode a banner names the missing sources on every page. Certification, company reporting, discharge targets, study regions and options read "not checked" in the lookup, audit, CSV, P&T brief and letters. If `meta.json` cannot be read, the audit offers no report, brief or letter.
 
@@ -1018,4 +1024,4 @@ Set these before the first sample. Each has a consequence.
 
 These thresholds are our proposal. An independent statistician and an environmental chemist should challenge them before registration. A null or adverse result is published on the same terms as a positive one.
 
-**Smaller tests that need no site access** come first. Measure how often labelers answer the letters with a checkable document, using the register's statuses. Have a second reader repeat the 100-label review. Run the [practitioner test](practitioner-validation-protocol.md). Failing any of these would also change the product.
+**Smaller tests that need no site access** come first. Measure how often labelers answer the letters with a checkable document, using the register's statuses. Have a second person repeat the 100-label review. The AI pass on version 8.0.0 does not count as one. Run the [practitioner test](practitioner-validation-protocol.md). Failing any of these would also change the product.

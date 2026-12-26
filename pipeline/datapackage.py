@@ -7,7 +7,7 @@ import re
 
 PROFILE = "https://datapackage.org/profiles/2.0/datapackage.json"
 TABLE_SCHEMA = "https://datapackage.org/profiles/2.0/tableschema.json"
-VERSION = "8.0.0"
+VERSION = "8.0.1"
 KNEIS_SOURCE = "Kneis et al. (2025), ISME Journal"
 KNEIS_URL = "https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/"
 FILENAME = "datapackage.json"

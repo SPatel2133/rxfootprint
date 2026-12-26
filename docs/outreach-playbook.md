@@ -2,7 +2,7 @@
 
 **Goal:** get specific corrections from people who can act on this evidence. Publicity comes later, if at all.
 
-**Status:** these are drafts for version 8.0.0. Nothing here has been sent, no organization named below has endorsed RxFootprint, and no external practitioner has completed the [validation protocol](practitioner-validation-protocol.md).
+**Status:** these are drafts for version 8.0.1. Nothing here has been sent, no organization named below has endorsed RxFootprint, and no external practitioner has completed the [validation protocol](practitioner-validation-protocol.md).
 
 **First gate: licensing.** ProPublica releases its data under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): noncommercial use, with attribution and a link back to Rx Inspector. RxFootprint's product list and factory links come from it, so adding FDA label data does not remove the limit. WHO's 2024 guidance, the source of the WHO PNECs, is also noncommercial (CC BY-NC-SA 3.0 IGO). **Ask ProPublica first. Do not contact Vizient, Premier or any other purchasing group until ProPublica has answered in writing**, and do not offer a commercial pilot before the rights are settled.
 
@@ -22,7 +22,7 @@
 | Health Canada Drug Product Database | Open Government Licence – Canada | Attribute it |
 | Health Canada Critical and Vulnerable Drug List | Canada.ca terms, noncommercial | Not covered by the Open Government Licence. Commercial use needs permission |
 
-**The `--fda-only` build does not lift this gate yet.** It leaves out ProPublica, WHO, AMRIA and BSI data and holds 3,707 antibiotic NDCs, 2,994 of them linked to a site (138 only by unconfirmed label text). It includes CMS Medicaid volume, which is US government data. It has no certificates or PNECs, and the app says so wherever it would otherwise show them. But it is not legal clearance. Mention it to ProPublica as a possible answer, not to a purchasing group as a product. Details are in the [methodology](methodology-and-citations.md#licensing).
+**The `--fda-only` build does not lift this gate yet.** It leaves out ProPublica, WHO, AMRIA and BSI data and holds 3,707 antibiotic NDCs, 2,989 of them linked to a site (133 only by unconfirmed label text). It includes CMS Medicaid volume, which is US government data. It has no certificates or PNECs, and the app says so wherever it would otherwise show them. But it is not legal clearance. Mention it to ProPublica as a possible answer, not to a purchasing group as a product. Details are in the [methodology](methodology-and-citations.md#licensing).
 
 ## What version 8 does
 
@@ -30,9 +30,9 @@ Use these descriptions. Do not go beyond them.
 
 | Feature | Say | Do not say |
 |---|---|---|
-| Main finding | "No public record names the maker of the active ingredient for 96.9% of US-linked antibiotics (3,716 of 3,835). By FDA application instead of product code, across the whole index, it is 93.8% of 1,034" | "96.9% of all antibiotics," that the gap grew, or that the makers are hiding something |
-| Products with no factory | "636 of 4,471 antibiotics have no factory on record. For 88 of them, another label under the same FDA application names a site, which we show as a lead" | "We found the factory for those 88." In our test, 9 of 589 single-site leads were wrong |
-| Label-text matches | "For 194 products, the only tie to a factory is a maker and place printed on the label. We mark those as unconfirmed and attach none of the site's records" | "Linked to," without "unconfirmed," or any EPA, certificate or company fact about such a site beside the product |
+| Main finding | "No public record names the maker of the active ingredient for 96.9% of US-linked antibiotics (3,710 of 3,829). By FDA application instead of product code, across the whole index, it is 93.8% of 1,034" | "96.9% of all antibiotics," that the gap grew, or that the makers are hiding something |
+| Products with no factory | "642 of 4,471 antibiotics have no factory on record. For 88 of them, another label under the same FDA application names a site, which we show as a lead" | "We found the factory for those 88." In our test, 9 of 589 single-site leads were wrong |
+| Label-text matches | "For 188 products, the only tie to a factory is a maker and place printed on the label. We mark those as unconfirmed and attach none of the site's records" | "Linked to," without "unconfirmed," or any EPA, certificate or company fact about such a site beside the product |
 | Medicaid volume | "In 2025, US Medicaid paid for 57.3 million outpatient prescriptions of 1,531 indexed antibiotics, $1.705 billion before rebates. 68.0% of those prescriptions had no certified site and no publicly reporting company behind a linked site. Counting the labeler's own reporting, 54.0%. 2.1% had a documented API site" | One share without the other, "hospital spending," "US antibiotic spending," or "$1.416 billion went to polluters" |
 | Indian orders | "Matches five factories to a pollution board order for partial breach of permit conditions. The inspectors saw no effluent leaving the units, and nobody measured an antibiotic" | "Convicted," "polluting," that O.A. 24/2023 is decided or still open (it was listed for final hearing on 19 August 2026, and we found nothing later through 24 December 2026), or any unit's payment status without the source's own contradiction on Aurobindo Unit VII |
 | More-documented options | "876 products have an AB- or AP-rated equivalent, under another FDA application, with more public paperwork. For 605 of them, every option links to one factory" | "Safer," "cleaner" or "switch to" |

@@ -3,6 +3,7 @@
 import csv
 import json
 import re
+import time
 import unittest
 import xml.etree.ElementTree as ET
 from collections import defaultdict
@@ -18,6 +19,7 @@ from pipeline import (
     indian_orders,
     label_prose,
     medicaid,
+    prose_sites,
     quality,
     spl,
 )
@@ -192,6 +194,13 @@ def label(*paragraphs, code="INFORMATION FOR PATIENTS SECTION"):
     )
 
 
+def document(*sections, ndcs=()):
+    """A label from (LOINC code, body) pairs, covering the given product codes."""
+    products = "".join(f'<code code="{n}" codeSystem="2.16.840.1.113883.6.69"/>' for n in ndcs)
+    body = "".join(f'<section><code code="{code}"/><text>{text}</text></section>' for code, text in sections)
+    return ET.fromstring(f'<document xmlns="urn:hl7-org:v3">{products}{body}</document>')
+
+
 class LabelProseTests(unittest.TestCase):
     def test_statements(self):
         for paragraphs, role, text, country in [
@@ -214,6 +223,149 @@ class LabelProseTests(unittest.TestCase):
             found = label_prose.maker(label(*paragraphs))
             self.assertEqual((found["role"], found["text"], found["country_mentioned"]), (role, text, country))
             self.assertEqual(found["section"], "Information for patients")
+
+    def check(self, found, role, text, country):
+        self.assertEqual((found["role"], found["text"], found["country_mentioned"]), (role, text, country))
+
+    def test_distributor_heading(self):
+        yiling = ["Yiling Pharmaceutical Ltd", "No. 36 Zhujiang Road, Shijiazhuang, 050035, China."]
+        las_vegas = ["Distributor:", "Yiling Pharmaceutical, Inc.", "5348 Vegas Dr., Las Vegas, NV 89108, USA"]
+        # The distributor's address must not become the maker's country.
+        self.check(
+            label_prose.maker(label("Manufacturer:", *yiling, *las_vegas)),
+            "manufactured_by", "Manufacturer: Yiling Pharmaceutical Ltd, No. 36 Zhujiang Road, Shijiazhuang, 050035, China.", "China",
+        )
+        self.check(
+            label_prose.maker(label("Distributor:", "Dr. Reddy’s Laboratories Inc.,", "Princeton, NJ 08540", "Made in India")),
+            "distributed_by", "Distributor: Dr. Reddy’s Laboratories Inc., Princeton, NJ 08540 (made in India)", "India",
+        )
+        self.assertIsNone(label_prose.maker(label("Ask your distributor for a replacement.", "The distributor is Acme Inc.")))
+        self.check(
+            label_prose.maker(label("Manufactured by, Packed by, Distributed by:", "Baxter Healthcare Corporation<br/>Deerfield, IL 60015 USA")),
+            "manufactured_by", "Manufactured by, Packed by, Distributed by: Baxter Healthcare Corporation, Deerfield, IL 60015 USA", "United States",
+        )
+
+    def test_country_after_the_next_company(self):
+        both = ["Manufactured by:<br/>QILU Antibiotics Pharmaceutical Co., Ltd.", "Manufactured for:<br/>Hikma Pharmaceuticals USA Inc.<br/>Berkeley Heights, NJ 07922"]
+        text = "Manufactured by: QILU Antibiotics Pharmaceutical Co., Ltd."
+        self.check(label_prose.maker(label(*both, "Made in China")), "manufactured_by", text + " (made in China)", "China")
+        self.check(label_prose.maker(label(*both)), "manufactured_by", text, None)
+        usa = ["Manufactured by: Chartwell Pharmaceuticals, LLC.", "Congers, NY 10920", "Manufactured for: Chartwell RX, LLC.", "Congers, NY 10920", "Made in USA"]
+        self.assertEqual(label_prose.maker(label(*usa))["country_mentioned"], "United States")
+        # A printed address wins, and a repackager's line or a distant one says nothing about the maker.
+        self.assertEqual(label_prose.maker(label("Manufactured by:", "Lupin Limited, Goa, India", "Distributed by:", "Acme Inc.", "Made in USA"))["country_mentioned"], "India")
+        for between in (["Repackaged by:", "Acme Inc."], ["Store in a dry place."] * 10):
+            found = label_prose.maker(label("Manufactured by: Lupin Limited", *between, "Distributed by: Acme Inc.", "Made in USA"))
+            self.check(found, "manufactured_by", "Manufactured by: Lupin Limited", None)
+
+    def test_side_by_side_columns(self):
+        def table(*rows):
+            cells = "".join("<tr>" + "".join(f"<td>{c}</td>" if c != "2" else '<td colspan="2"/>' for c in row) + "</tr>" for row in rows)
+            return document(("34076-0", f"<table><tbody>{cells}</tbody></table>"))
+
+        heads = ["Manufactured by", "Manufactured for", "Relabeled by"]
+        body = [["Apotex Inc.", "Apotex Corp.", "Proficient Rx LP"], ["Toronto, Ontario", "Weston, Florida", "San Antonio, TX"], ["Canada M9L 1T9", "", ""]]
+        apotex = ("manufactured_by", "Manufactured by: Apotex Inc., Toronto, Ontario, Canada M9L 1T9", "Canada")
+        self.check(label_prose.maker(table(heads, *body)), *apotex)
+        self.check(label_prose.maker(table(["Rx Only", "", ""], heads, *body)), *apotex)
+        order = [1, 0, 2]
+        self.check(label_prose.maker(table(*([row[i] for i in order] for row in [heads, *body]))), *apotex)
+        # A wide cell above keeps later columns in place.
+        self.check(label_prose.maker(table(["Manufactured for:", "", "Manufactured by:"], ["Apotex Corp.", "", "Gland Pharma Limited, India"], ["2", "Hyderabad"])),
+                   "manufactured_by", "Manufactured by: Gland Pharma Limited, India, Hyderabad", "India")
+        # One heading per row, or a heading beside its own text, still reads across.
+        self.check(label_prose.maker(table(["Manufactured by:", "Lupin Limited, India"], ["Distributed by:", "Acme Inc."])),
+                   "manufactured_by", "Manufactured by: Lupin Limited, India", "India")
+        # Columns flattened into lines: the names still follow the order of the headings.
+        for text in (["Manufactured by: Manufactured for:<br/>Apotex Inc. Apotex Corp.<br/>Toronto, Ontario Weston, FL<br/>Canada 33326"],
+                     ["Manufactured by:<br/>Manufactured for: Apotex Inc. Apotex Corp. Toronto, Ontario Weston, FL Canada 33326 M9L 1T9"]):
+            self.check(label_prose.maker(label(*text)), "manufactured_by", "Manufactured by: Apotex Inc.", None)
+        lupin = label("Manufactured for: Manufactured by", "Lupin Pharmaceuticals, Inc. Lupin Limited", "Naples, FL 34108, Mandideep 462046", "United States INDIA")
+        self.check(label_prose.maker(lupin), "manufactured_by", "Manufactured by: Lupin Limited", "India")
+        # An unread heading, such as a logo, followed by one company is not a pair.
+        self.check(label_prose.maker(label("Manufactured by:", "Distributed by:", "Rising Health, LLC, Saddle Brook, NJ 07663")),
+                   "distributed_by", "Distributed by: Rising Health, LLC, Saddle Brook, NJ 07663", None)
+
+    def test_second_plant_in_a_column_blocks_the_match(self):
+        """60505-4946 names two Qilu plants. The first used to be lost beside "Manufactured for:"."""
+        site = "<tr><td>Manufactured by:</td></tr><tr><td>QILU Antibiotics Pharmaceutical Co., Ltd.</td></tr><tr><td>Jinan, 250105, China</td></tr>"
+        columns = (
+            "<tr><td>Manufactured by:</td><td>Manufactured for:</td></tr><tr><td>Qilu Pharmaceutical Co., Ltd.</td><td>Apotex Corp.</td></tr>"
+            "<tr><td>High Tech Zone</td><td>Weston, Florida</td></tr><tr><td>Jinan, 250101, China</td><td>USA, 33326</td></tr>"
+        )
+
+        def match(*tables):
+            found = label_prose.sections(document(("34076-0", "".join(f"<table>{t}</table>" for t in tables))))
+            makers = sorted({s["text"] for s in found if s["role"] == "manufactured_by"})
+            return makers, prose_sites.match(label_prose.best(found), makers)
+
+        self.assertEqual(match(site)[1]["fei"], "3009831352")
+        makers, found = match(columns, site)
+        self.assertEqual(len(makers), 2)
+        self.assertIsNone(found)
+
+    def test_device_maker_is_not_the_drug_maker(self):
+        pari = "<paragraph>Manufactured by:</paragraph><paragraph>PARI Respiratory Equipment, Inc.<br/>Midlothian, Virginia 23112 USA</paragraph>"
+        insmed = "<paragraph>Manufactured for:</paragraph><paragraph>Insmed Incorporated<br/>Bridgewater, NJ 08807</paragraph>"
+        self.check(label_prose.maker(document(("42229-5", insmed), ("59845-8", pari))),
+                   "manufactured_for", "Manufactured for: Insmed Incorporated, Bridgewater, NJ 08807", None)
+        # Instructions that name the drug's own company, or stand alone, are about the drug.
+        hovione = "<paragraph>Distributed by: Viatris Specialty LLC</paragraph><paragraph>Manufactured by: Hovione FarmaCiencia, S.A., Loures, Portugal</paragraph>"
+        for sections in ([("51945-4", "<paragraph>Distributed by: Viatris Specialty LLC</paragraph>"), ("59845-8", hovione)], [("59845-8", hovione)]):
+            self.assertEqual(label_prose.maker(document(*sections))["country_mentioned"], "Portugal")
+
+    def test_panels_belong_to_their_product(self):
+        def panel(ndc, role, country):
+            return "51945-4", f"<paragraph>NDC {ndc}-01</paragraph><paragraph>{role}:</paragraph><paragraph>Bayer HealthCare Inc.</paragraph><paragraph>Manufactured in {country}</paragraph>"
+
+        shared = document(
+            panel("50419-754", "Manufactured by", "Germany"), panel("50419-773", "Manufactured for", "Italy"), ndcs=("50419-754", "50419-773", "50419-999")
+        )
+        found = label_prose.sections(shared)
+        for ndc, role, country in (("50419-754", "manufactured_by", "Germany"), ("50419-773", "manufactured_for", "Italy"), ("50419-999", "manufactured_by", "Germany")):
+            best = label_prose.best(label_prose.about(found, ndc))
+            self.assertEqual((best["role"], best["country_mentioned"]), (role, country), ndc)
+        # A code the label does not cover, such as a telephone number or a source product, ties nothing.
+        (other,) = label_prose.sections(document(panel("11111-222", "Manufactured by", "Germany"), ndcs=("50419-773",)))
+        self.assertEqual(other["products"], set())
+
+    def test_published_statements_after_the_second_audit(self):
+        labels = read("spl_evidence")
+        for ndc, role, company, country in (
+            ("51655-490", "manufactured_by", "Yiling Pharmaceutical Ltd", "China"),
+            ("0143-9430", "manufactured_by", "QILU Antibiotics", "China"),
+            ("62135-615", "manufactured_by", "Chartwell Pharmaceuticals", "United States"),
+            ("43598-326", "distributed_by", "Reddy", "India"),
+            ("71558-590", "manufactured_for", "Insmed", None),
+            ("71205-420", "manufactured_by", "Apotex Inc.", "Canada"),
+            ("60505-6098", "manufactured_by", "Gland Pharma", "India"),
+            ("50419-773", "manufactured_for", "Bayer", "Italy"),
+        ):
+            found = labels[ndc]["label_prose_maker"]
+            self.assertEqual((found["role"], found["country_mentioned"]), (role, country), ndc)
+            self.assertIn(company, found["text"])
+        yiling = [d["label_prose_maker"] for d in labels.values() if "Yiling" in ((d["label_prose_maker"] or {}).get("text") or "")]
+        self.assertGreater(len(yiling), 10)
+        self.assertEqual({y["country_mentioned"] for y in yiling if y["role"] == "manufactured_by"}, {"China"})
+
+    def test_parser_time_grows_with_length(self):
+        def seconds(text):
+            root = label(text)
+            start = time.perf_counter()
+            label_prose.maker(root)
+            return time.perf_counter() - start
+
+        for piece in ("Manufactured by: Manufactured for: ", "Manufactured by: A Inc. B ", "Distributor: ", "made in A B ", "Aa Bb, ", "<br/>Manufactured by:<br/>Manufactured for: Aa Bb"):
+            # Quadratic time would need many minutes here.
+            self.assertLess(seconds(piece * 20000), 10, piece)
+        heads = "<tr><td>Manufactured by:</td><td>Manufactured for:</td></tr><tr><td>Acme Inc."
+        depth = 40  # Reading nested rows twice would take 2^40 steps.
+        nested = label_prose.lines(ET.fromstring(f"<text xmlns='urn:hl7-org:v3'>{('<table>' + heads) * depth}{'</td><td/></tr></table>' * depth}</text>"))
+        self.assertEqual(nested.count("Acme Inc."), depth)
+        cells = "<td>Manufactured by:</td>" * 3000
+        start = time.perf_counter()
+        label_prose.maker(document(("34076-0", f"<table><tr>{cells}</tr>{f'<tr>{cells}</tr>' * 3}</table>")))
+        self.assertLess(time.perf_counter() - start, 10)
 
     def test_boilerplate_is_rejected(self):
         for paragraphs in [
@@ -391,6 +543,14 @@ class HardeningTests(unittest.TestCase):
     @staticmethod
     def application(d):
         return d["anda"] or d.get("nda")
+
+    def test_tier_order_matches_the_web_app(self):
+        text = (Path(__file__).parents[1] / "web/src/lib/tiers.ts").read_text(encoding="utf-8")
+        (body,) = re.findall(r"^export const TIERS\b[^=]*=\s*\[(.*?)\]", text, re.MULTILINE | re.DOTALL)
+        self.assertEqual(equivalence.TIERS, tuple(re.findall(r'"(\w+)"', body)))
+        self.assertIs(etl.TIERS, equivalence.TIERS)
+        # Regional context alone never ranks below a site's own EPA record.
+        self.assertEqual(min(("epa_flagged", "hotspot_undisclosed"), key=equivalence.TIERS.index), "hotspot_undisclosed")
 
     def test_injectables_join_the_orange_book(self):
         grouped = defaultdict(list)
