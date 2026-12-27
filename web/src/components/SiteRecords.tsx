@@ -169,7 +169,7 @@ export function AndaLead({ leads, factories, reliability }: {
       {leads.multi_site && <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2.5 font-medium text-amber-950">{MULTI_SITE_WARNING}</p>}
       <p className="mt-2 text-ink-2">Use it to ask the labeler a better question. We attach no certificate, tier, EPA record or order from it, and it counts in no total.</p>
       <details className="group mt-1">
-        <summary className="inline-flex min-h-9 items-center gap-1.5 font-medium underline decoration-zinc-400 underline-offset-[3px] hover:decoration-ink">
+        <summary className="inline-flex min-h-9 items-center gap-1.5 font-medium underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
           Where the lead comes from
           <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
         </summary>

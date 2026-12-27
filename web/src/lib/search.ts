@@ -1,5 +1,6 @@
 import { isFdaOnly, type Mode } from "./buildMode";
-import { BRANDS, DOUBLE_STRENGTH_MG, isDoubleStrength, joinBrandSpellings, NAME_SYNONYMS } from "./brands";
+import { brandOrder, BRANDS, DOUBLE_STRENGTH_MG, isDoubleStrength, joinBrandSpellings, matchedBrandQuery, NAME_SYNONYMS, type BrandMatch } from "./brands";
+import { editDistance, isInjected } from "./brandTerms";
 import { comparableDoses, doseMatches, readDoses, recordDoses, type Dose } from "./doses";
 import { FORMS, SALTS } from "./drugNames";
 import { wordTable } from "./lookup";
@@ -183,21 +184,26 @@ const startsDose = (e: SearchEntry, want: Dose) => want.dimension === null && e.
 
 const ingredientCount = (generic: string) => generic.split(/\s*(?:,|\/|\band\b)\s*/).filter(Boolean).length;
 
-function rank(entries: SearchEntry[], q: Query): Drug[] {
+function rank(entries: SearchEntry[], q: Query, match: BrandMatch | null): Drug[] {
   const naming = q.terms.filter((t) => !t.form);
   const wanted = new Set(naming.flatMap((t) => t.means));
   const phrase = [...wanted].join(" ");
-  const score = (e: SearchEntry) => {
+  // Someone who names no form most often holds a tablet or a capsule, so a vial never comes before one of the same drug.
+  const vialsLast = naming.length > 0 && !q.terms.some((t) => t.form);
+  const score = (e: SearchEntry): number[] => {
     const named = naming.filter((t) => t.inName(e)).length;
     const branded = naming.some((t) => t.brand && e.names.includes(t.brand));
-    return (
-      (naming.length > 0 && named === naming.length ? 4 : 0) + (branded ? 2 : 0) + (e.generic === phrase ? 2 : e.generic.startsWith(phrase) ? 1 : 0) +
-      1 / (1 + Math.abs(ingredientCount(e.generic) - wanted.size))
-    );
+    return [
+      match ? -brandOrder(e.drug, match) : 0,
+      (naming.length > 0 && named === naming.length ? 2 : 0) + (branded ? 1 : 0),
+      1 / (1 + Math.abs(ingredientCount(e.generic) - wanted.size)),
+      vialsLast && isInjected(e.drug.route, e.drug.dosage_form) ? 0 : 1,
+      e.generic === phrase ? 2 : e.generic.startsWith(phrase) ? 1 : 0,
+    ];
   };
   return entries
     .map((e, i) => ({ e, i, s: score(e) }))
-    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .sort((a, b) => b.s.map((x, k) => x - a.s[k]!).find((x) => x !== 0) ?? a.i - b.i)
     .map(({ e }) => e.drug);
 }
 
@@ -234,7 +240,18 @@ export function searchDrugs(entries: SearchEntry[], query: string): Drug[] {
   let found = find(q.terms, hasDose);
   if (found.length === 0) found = find(q.terms, typing);
   if (found.length === 0 && saltless.length > 0 && saltless.length < q.terms.length) found = find(saltless, typing);
-  return rank(found, q);
+  return rank(found, q, matchedBrandQuery(query));
+}
+
+/** With more labelers than this, a name and a strength do not say which bottle the reader holds. */
+export const MANY_LABELERS = 5;
+const LABELER_CHIPS = 8;
+
+/** Companies behind a list of products, those with the most products first. */
+export function topLabelers(drugs: Drug[], max = LABELER_CHIPS): { labeler: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const d of drugs) counts.set(d.labeler, (counts.get(d.labeler) ?? 0) + 1);
+  return [...counts].map(([labeler, count]) => ({ labeler, count })).sort((a, b) => b.count - a.count || a.labeler.localeCompare(b.labeler)).slice(0, max);
 }
 
 // ---------- suggestions ----------
@@ -245,23 +262,11 @@ export interface Suggestion {
   reason: "spelling" | "strength" | "form";
 }
 
-/** Edits between two words, counting two swapped letters as one. */
-export function editDistance(a: string, b: string): number {
-  let [older, old]: [number[], number[]] = [[], Array.from({ length: b.length + 1 }, (_, j) => j)];
-  for (let i = 1; i <= a.length; i++) {
-    const row = [i];
-    for (let j = 1; j <= b.length; j++) {
-      const swap = i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1] ? older[j - 2]! + 1 : Infinity;
-      row[j] = Math.min(old[j]! + 1, row[j - 1]! + 1, old[j - 1]! + Number(a[i - 1] !== b[j - 1]), swap);
-    }
-    [older, old] = [old, row];
-  }
-  return old[b.length]!;
-}
+export { editDistance };
 
 const vocabularies = new WeakMap<SearchEntry[], Map<string, number>>();
 
-/** Drug and brand names with how many products use them. Labelers count for less. */
+/** Drug and brand names with how many products use them. No company names: "Allegra" must never lead to Allergan. */
 function vocabulary(entries: SearchEntry[]): Map<string, number> {
   let words = vocabularies.get(entries);
   if (words) return words;
@@ -272,7 +277,6 @@ function vocabulary(entries: SearchEntry[]): Map<string, number> {
     const reviewed = (drug.ingredient_pnecs ?? []).map((p) => p.ingredient);
     for (const w of wordsOf(...(reviewed.length > 0 ? reviewed : [drug.generic_name]))) add(w, 1);
     for (const w of wordsOf(drug.generic_name)) if (SALTS.has(w)) add(w, 0.1);
-    for (const w of wordsOf(drug.labeler)) add(w, 0.01);
   }
   for (const [brand, ingredients] of Object.entries(BRANDS)) for (const w of [brand, ...ingredients]) add(w, 1);
   vocabularies.set(entries, words);
@@ -281,20 +285,37 @@ function vocabulary(entries: SearchEntry[]): Map<string, number> {
 
 const tolerance = (length: number) => (length < 5 ? 1 : length < 9 ? 2 : 3);
 
+/** A longer word may be three letters off, if it starts the same and is about as long ("tynalol"). */
+const LOOSE_MIN = 6;
+
+/** Letters two words share at the start, which people rarely get wrong, and at the end. */
+function sameEnds(a: string, b: string): number {
+  let [start, end] = [0, 0];
+  while (start < a.length && a[start] === b[start]) start++;
+  while (end < a.length && a.at(-1 - end) === b.at(-1 - end)) end++;
+  return 2 * start + end;
+}
+
 function nearest(word: string, words: Map<string, number>, max: number): string[] {
-  return [...words]
-    .filter(([w]) => Math.abs(w.length - word.length) <= tolerance(word.length))
-    .map(([w, n]) => ({ w, n, d: editDistance(word, w) + (w[0] === word[0] ? 0 : 0.5) }))
-    .filter(({ d }) => d <= tolerance(word.length))
-    .sort((a, b) => a.d - b.d || b.n - a.n)
-    .slice(0, max)
-    .map(({ w }) => w);
+  const within = (fits: (w: string) => boolean, limit: number, ends: (w: string) => number = () => 0) =>
+    [...words]
+      .filter(([w]) => fits(w))
+      .map(([w, n]) => ({ w, n, d: editDistance(word, w) + (w[0] === word[0] ? 0 : 0.5) }))
+      .filter(({ d }) => d <= limit)
+      .sort((a, b) => a.d - b.d || ends(b.w) - ends(a.w) || b.n - a.n)
+      .slice(0, max)
+      .map(({ w }) => w);
+  const near = within((w) => Math.abs(w.length - word.length) <= tolerance(word.length), tolerance(word.length));
+  if (near.length > 0 || word.length < LOOSE_MIN) return near;
+  return within((w) => w[0] === word[0] && Math.abs(w.length - word.length) <= 1, 3, (w) => sameEnds(word, w));
 }
 
 /** What to offer when a search finds nothing. Every suggestion is one that does find something. */
 export function suggestQueries(entries: SearchEntry[], query: string, max = 3): Suggestion[] {
   const text = query.trim().toLowerCase().replace(/\s+/g, " ");
   if (!text || isPartialNdc(text) || searchDrugs(entries, text).length > 0) return [];
+  // A brand we know is spelled right. Its drug is not in the index, and another name would mislead.
+  if (splitWords(joinBrandSpellings(text)).some((w) => w in BRANDS && !entries.some((e) => termFor(w).inName(e)))) return [];
   const works = (q: string) => q !== "" && q !== text && searchDrugs(entries, q).length > 0;
   const withoutDoses = (q: string) => splitWords(readDoses(q).rest).join(" ");
   const withoutForms = (q: string) => splitWords(q).filter((w) => !(w in SHORTHAND)).join(" ");

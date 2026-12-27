@@ -138,7 +138,7 @@ export function PolicyTimeline() {
       <ol className="mt-6 border-l border-line-strong">
         {MILESTONES.map((m) => (
           <li key={`${m.dateTime}-${m.where}`} className="relative grid gap-x-8 gap-y-1 pb-6 pl-6 last:pb-0 md:grid-cols-[190px_minmax(0,1fr)]">
-            <span className={`absolute top-1.5 -left-[5px] size-[9px] rounded-full border border-ink ${m.status === "In effect" ? "bg-ink" : "bg-canvas"}`} aria-hidden="true" />
+            <span className={`absolute top-1.5 -left-[5px] size-[9px] rounded-full border border-ink ${m.status === "In effect" ? "bg-ink" : "bg-surface"}`} aria-hidden="true" />
             <div>
               <p className="font-semibold">
                 <time dateTime={m.dateTime}>{m.when}</time>

@@ -2,8 +2,9 @@
 
 import { ArrowLeft, ChevronLeft, ChevronRight, LocateFixed } from "lucide-react";
 import { useMemo } from "react";
+import { NO_SWITCH_NOTE } from "@/lib/brands";
 import { number, date, place, plural, siteName, titleCase } from "@/lib/format";
-import { DISC_NOTE, drugsAt, isExact, mapHref, mapTier, placedAt, precisionText, UNCONFIRMED_LABEL, uncertaintyKm, zoomCaps } from "@/lib/map";
+import { DISC_NOTE, drugsAt, isExact, mapHref, mapTier, nearText, placedAt, precisionText, UNCONFIRMED_LABEL, uncertaintyKm, zoomCaps } from "@/lib/map";
 import { certificatesOf } from "@/lib/evidence";
 import { siteTierMeaning } from "@/lib/tiers";
 import type { Drug, Factory, FactoryLink, GeoSummary } from "@/lib/types";
@@ -121,16 +122,17 @@ export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, as
 
       <Block>
         <h3 className="flex items-center gap-2 text-sm font-semibold">
-          <span style={{ color: "#52525b" }} className="contents"><SiteMark factory={f} plain /></span>
+          <span style={{ color: "#57534e" }} className="contents"><SiteMark factory={f} plain /></span>
           {where.badge}
         </h3>
+        {nearText(f) && <p className="mt-1 text-sm font-medium">{nearText(f)}.</p>}
         <p className="mt-1 text-sm">{where.caveat.replace(/\.$/, "")}.</p>
         {where.source && (
           <p className="mt-1 text-[13px] text-ink-2">
             Point from {where.source}.{" "}
             {km !== null && sample && (
               <>
-                In a check of {sample.n} points from this source, 9 in 10 lay within {km.toFixed(1)} km. The disc on the map shows that distance. {DISC_NOTE}.
+                Rough guide from a small check: of {sample.n} points from this source, 9 in 10 lay within {km.toFixed(1)} km. The disc on the map shows that distance. {DISC_NOTE}.
               </>
             )}
           </p>
@@ -187,6 +189,7 @@ export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, as
                   <a href={`/?q=${encodeURIComponent(`${d.name} ${f.fei}`)}`} className="flex min-h-9 min-w-0 flex-1 items-baseline justify-between gap-2 rounded px-1 py-1 hover:bg-canvas">
                     <span className="min-w-0">
                       <span className="link block truncate first-letter:uppercase">{d.name}</span>
+                      {d.brands.length > 0 && <span data-brand-hint className="block text-[12px] text-ink-2">Related brand name{d.brands.length > 1 ? "s" : ""}: {d.brands.join(", ")}</span>}
                       {d.unconfirmed && <span className="mt-0.5 block text-[12px] font-medium text-amber-900">{UNCONFIRMED_LABEL[d.unconfirmed]}</span>}
                     </span>
                     <span className="shrink-0 text-[12.5px] text-ink-2">{plural(d.count, "NDC")}</span>
@@ -204,6 +207,7 @@ export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, as
                 </li>
               ))}
             </ul>
+            {linked.slice(0, DRUGS_SHOWN).some((d) => d.brands.length > 0) && <p className="mt-1 text-[12.5px] text-ink-2">A related name does not mean that the brand is made here. {NO_SWITCH_NOTE}</p>}
             <a href={`/?q=${f.fei}`} className="link mt-1 inline-flex min-h-9 items-center text-sm font-medium">
               {linked.length > DRUGS_SHOWN ? `See all ${number(linked.length)} drugs in the lookup` : "Open in the drug lookup"}
             </a>

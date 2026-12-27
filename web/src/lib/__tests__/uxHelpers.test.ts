@@ -5,21 +5,22 @@ import { describe, expect, it } from "vitest";
 import { CanadaDrugDetails } from "@/components/CanadaDrugDrawer";
 import { DinRow } from "@/components/DinLookup";
 import { SitePanel } from "@/components/DrugDrawer";
-import { ResultRow, topLabelers } from "@/components/DrugLookup";
+import { ResultRow } from "@/components/DrugLookup";
 import { EvidenceMatrix, PnecSection } from "@/components/Evidence";
 import { HeroFinding } from "@/components/Findings";
 import { Term } from "@/components/Term";
 import { canadianDinIn, normalizeDin, usNdcIn } from "../canada/din";
 import { canadaIndex, searchCanada } from "../canada/search";
 import { validateDataset, type DatasetName } from "../datasets";
+import { decodeEveryday, validateEverydayPayload } from "../everyday";
 import {
   EVIDENCE_LABEL, evidenceMatrix, evidenceVerdict, governingTarget, isFlagged, linkCaveat, logPosition, plainAnswer, PNEC_SCALE, pnecScale, SAFETY_LINE, targetMeaning,
 } from "../evidence";
 import { accountabilityFindings } from "../findings";
-import { buildSearch, searchDrugs } from "../search";
+import { buildSearch, searchDrugs, topLabelers } from "../search";
 import { fdfDeclarations, splFor } from "../spl";
-import { isLabelTextLink } from "../tiers";
-import type { Factory, IngredientPnec, RegulatoryOrder, SplMap } from "../types";
+import { isLabelTextLink, siteFlags } from "../tiers";
+import type { Drug, Factory, IngredientPnec, RegulatoryOrder, SplMap } from "../types";
 import { DRUGS } from "./canadaFixtures";
 import { drug, site } from "./fixtures";
 
@@ -109,7 +110,7 @@ describe("the plain answer at the top of the drawer", () => {
   });
 
   it("carries the safety line", () => {
-    expect(SAFETY_LINE).toBe("A gap in the record is not evidence of pollution. Don’t stop or switch a medicine because of this page.");
+    expect(SAFETY_LINE).toBe("A gap in the record is not evidence of pollution, and not evidence of clean operations. Don’t stop or switch a medicine because of this page.");
   });
 });
 
@@ -142,6 +143,47 @@ describe("a closed site panel", () => {
       for (const f of d.factories.filter(isFlagged)) {
         const html = render(SitePanel, { drug: d, link: f, factory: factories[f.fei] ?? null, loading: false, source: undefined, outsideScope: false, role: "", asOf: "2026-12-25", company: null, buildMode: "full" });
         expect(words(html.split("</h4>")[0]!), `${d.ndc} ${f.fei}`).toMatch(/EPA compliance flag/i);
+      }
+    }
+  });
+});
+
+describe("a lookup row", () => {
+  const row = (d: Drug) => words(render(ResultRow, { drug: d, factories, onOpen: () => {} }));
+  const count = (text: string, s: string) => text.split(s).length - 1;
+
+  it("warns when an address is all that ties the product to its site", () => {
+    const amlodipine = drugs.find((d) => d.ndc === "29300-397")!;
+    expect(row(amlodipine)).toContain("Unconfirmed address matches");
+    const [first] = amlodipine.factories;
+    const confirmed = site({ fei: "x", tier: "undisclosed" });
+    expect(row({ ...amlodipine, factories: [first!] })).toMatch(/Unconfirmed address match(?!es)/);
+    expect(row({ ...amlodipine, factories: [first!, confirmed] })).toMatch(/Unconfirmed address match(?!es)/);
+    expect(row({ ...amlodipine, factories: [confirmed] })).not.toContain("Unconfirmed");
+    // Text on a label is the weaker tie, and keeps its own words.
+    const text = row({ ...amlodipine, factories: [{ ...first!, prose_match_unconfirmed: true }] });
+    expect(text).toContain("Unconfirmed label-text match");
+    expect(text).not.toContain("Unconfirmed address");
+    expect(render(ResultRow, { drug: amlodipine, factories, onOpen: () => {} })).toMatch(/data-unconfirmed-address="true" class="[^"]*text-amber-900/);
+  });
+
+  it("names an Indian order once in neutral ink, and an EPA flag once", () => {
+    const everyday = decodeEveryday(validateEverydayPayload(JSON.parse(readFileSync("public/data/everyday.json", "utf8"))), factories);
+    const all = [...drugs, ...everyday];
+    const order = "Indian pollution-board order at a linked site";
+    const ibuprofen = all.find((d) => d.ndc === "59651-362")!;
+    expect(count(row(ibuprofen), order)).toBe(1);
+    const html = render(ResultRow, { drug: ibuprofen, factories, onOpen: () => {} });
+    expect(html).toMatch(/data-site-flag="indian_order" class="mt-1 block text-\[13px\]"/);
+    expect(html).not.toMatch(/rose/);
+    const flagged = all.find((d) => !d.is_antibiotic && siteFlags(d, factories).includes("epa_screening"))!;
+    expect(count(row(flagged), "EPA compliance flag")).toBe(1);
+    // In the drawer the note stands on the card of the site that has the order, and not on its sister's.
+    const mixed = all.find((d) => d.ndc === "0615-8015")!;
+    for (const d of [ibuprofen, mixed]) {
+      for (const f of d.factories) {
+        const card = words(render(SitePanel, { drug: d, link: f, factory: factories[f.fei]!, loading: false, source: undefined, outsideScope: false, role: "", asOf: "2026-12-25", company: null, buildMode: "full" }).split("</h4>")[0]!);
+        expect(count(card, order), `${d.ndc} ${f.fei}`).toBe(factories[f.fei]!.regulatory_orders?.length ? 1 : 0);
       }
     }
   });

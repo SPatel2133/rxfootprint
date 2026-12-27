@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ShieldAlert, TriangleAlert, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useCanadaDataset } from "@/lib/canada/data";
 import { ownerOf, REQUEST_REFERENCES } from "@/lib/canada/letter";
 import { isSoleOwner, NOT_LISTED_LABEL, SOLE_OWNER_LABEL, SOLE_OWNER_NOTE } from "@/lib/canada/owners";
@@ -12,6 +12,7 @@ import {
 import type { CanadaDrugRecord, CanadaMeta, CorporateContext, Lang, LiteraturePnec } from "@/lib/canada/types";
 import { dataOf, useDataset } from "@/lib/data";
 import { date, isoDay, number, titleCase } from "@/lib/format";
+import { useDrawerFocus } from "@/lib/useDrawerFocus";
 import { CHANNEL_INFO } from "@/lib/leaderboard";
 import { CanadaLetter } from "./CanadaLetter";
 import { PnecSection } from "./Evidence";
@@ -230,13 +231,8 @@ export function CanadaDrugDrawer({ drug, onClose }: { drug: CanadaDrugRecord | n
   const ref = useRef<HTMLDialogElement>(null);
   const meta = dataOf(useCanadaDataset("meta").state);
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (drug && !el.open) el.showModal();
-    if (!drug && el.open) el.close();
-    if (drug) el.scrollTop = 0;
-  }, [drug]);
+  const title = useRef<HTMLHeadingElement>(null);
+  useDrawerFocus(ref, title, drug, drug && `[data-din="${CSS.escape(drug.din)}"]`, "#din-q");
 
   return (
     <dialog
@@ -251,7 +247,7 @@ export function CanadaDrugDrawer({ drug, onClose }: { drug: CanadaDrugRecord | n
         <div className="min-h-full">
           <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-line bg-surface px-4 py-4 sm:px-6">
             <div className="min-w-0">
-              <h2 className="text-xl font-semibold break-words">{brandName(drug)}</h2>
+              <h2 ref={title} id="din-drawer-title" tabIndex={-1} className="text-xl font-semibold break-words outline-none">{brandName(drug)}</h2>
               <p className="mt-0.5 text-sm text-ink-2">
                 <span className="inline-block first-letter:uppercase">{ingredientList(drug)}</span> {strengthList(drug)}, {formText(drug)}, {routeText(drug)}
               </p>

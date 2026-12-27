@@ -39,10 +39,15 @@ const { findAlternatives } = await lib("alternatives");
 const { evidenceMatrix, evidenceVerdict } = await lib("evidence");
 const { circleRing, discRing, drawnSites, geoFrom, groupByPoint, kmBetween, mapHref, parseMapLink, pickFrom,
   placedAt, pointOf, precisionText, regionLabel, searchSites, searchView, sharedWith, uncertaintyKm, uniqueFeis,
-  viewFor, zoomCaps } = await lib("map");
+  viewFor, zoomCaps, greatCircleArc, feisHref, parseFeisLink, parseFeisParam } = await lib("map");
+const { cabinetPath, cabinetTweetText, drugTweetText, MAX_CABINET_ITEMS, parseCabinetParam, readCabinetLink, serializeCabinetParam, summarizeCabinet, xIntentUrl } = await lib("cabinet");
 const { buildSearch, searchDrugs, suggestQueries } = await lib("search");
 const { canadaIndex, searchCanada } = await lib("canada/search");
 const { DRUGS: canadianDrugs } = await lib("__tests__/canadaFixtures");
+const { BRAND_DISPLAY, brandBreakdown, brandHint, brandMatchRelation, brandMatchTag, BRANDS, brandSummary, commonBrandNames, matchedBrandQuery } = await lib("brands");
+const { formAgrees, formKind, routeSet, sameStrength, strengthPart } = await lib("brandTerms");
+const { BRAND_FORMULATIONS } = await lib("brandFormulations");
+const { conditionCategory, pharmacyIn } = await lib("searchHelp");
 const { unitName } = await lib("contract");
 const { SiteInspector } = await loader.import("../src/components/map/SiteInspector.tsx");
 const today = "2026-12-25";
@@ -672,6 +677,185 @@ for (let i = 0; i < 60; i++) {
     const rows = evidenceMatrix(d, { 1: factory("1") });
     const v = evidenceVerdict(d, rows, null);
     assert.match(v.headline, /of 3 evidence questions/);
+  });
+}
+
+// ---------- brand names: whatever goes in, a hint rests on one FDA formulation or does not appear ----------
+const fdaRoutes = ["ORAL", "INTRAVENOUS", "INTRAMUSCULAR", "SUBCUTANEOUS", "TOPICAL", "NASAL", "RESPIRATORY (INHALATION)", "RECTAL", "PARENTERAL", null, undefined, "", ...prototypeKeys];
+const fdaForms = ["TABLET", "TABLET, FILM COATED", "TABLET, EXTENDED RELEASE", "CAPSULE", "INJECTION, SOLUTION", "SPRAY, METERED", "SUSPENSION", "CREAM", "KIT", null, undefined, "", ...prototypeKeys];
+const brandInputs = ["acetaminophen", "ibuprofen", "atorvastatin calcium", "atorvastatin", "metoprolol tartrate", "metoprolol succinate", "metoprolol", "fluticasone propionate", "fluticasone furoate", "semaglutide",
+  "hydrocodone bitartrate and acetaminophen", "oxycodone and acetaminophen", "acetaminophen and codeine", "diclofenac potassium", "hydroxyzine pamoate", "", null, "💊", "a/b, c", ...prototypeKeys];
+const amounts = ["10 mg", ".5 mg", "10 mg/mL", "325 mg + 10 mg", "10 mg + 325 mg", "50 ug", "1 g/100mL", "0.1 mg/24h", "10 mg/", "x", "", null, undefined, "9".repeat(400) + " mg"];
+const obEntries = ["ACETAMINOPHEN; HYDROCODONE BITARTRATE|TABLET;ORAL|325MG;10MG|AA", "METOPROLOL SUCCINATE|TABLET, EXTENDED RELEASE;ORAL|EQ 50MG TARTRATE|AB", "|||", "||", "A", "", null, undefined];
+const claims = /\b(alternatives?|equivalents?|generic for|same as|safe|clean)\b/i;
+for (let i = 0; i < 400; i++) {
+  const input = { name: pick(brandInputs), route: pick(fdaRoutes), dosageForm: pick(fdaForms), strength: pick(amounts), obGroupId: pick(obEntries) };
+  run("commonBrandNames", input, ({ name, ...options }) => {
+    const found = commonBrandNames(name, options);
+    assert.ok(found.length <= 2 && new Set(found).size === found.length);
+    if (found.length > 0) {
+      assert.ok(options.route && options.dosageForm && options.route !== "PARENTERAL" && options.dosageForm !== "KIT");
+      assert.ok(options.strength !== null && options.strength !== "" && options.strength !== "x");
+      // A qualifier in the name, or the product's own Orange Book entry, or a substance that FDA lists only plain.
+      if (/^metoprolol$|^atorvastatin$/.test(name)) assert.ok(options.obGroupId?.startsWith(name.toUpperCase()));
+    }
+    for (const n of found) {
+      const key = Object.keys(BRANDS).find((k) => n.startsWith(BRAND_DISPLAY[k]));
+      assert.ok(key && BRAND_FORMULATIONS[key].some((f) => !f[5].includes("d")), n);
+    }
+    if (/INTRA|SUBCUT/.test(options.route ?? "")) assert.ok(!found.some((n) => /Tylenol|Advil|Motrin|Lipitor|Ofirmev/.test(n)));
+    if (/ and |[,/]/.test(name ?? "")) assert.ok(!found.some((n) => /^(Tylenol|OxyContin|Roxicodone)$/.test(n)));
+    const hint = brandHint(name, options);
+    assert.equal(hint === null, found.length === 0);
+    if (hint) assert.match(hint, /^Related brand names?: /);
+    assert.deepEqual(commonBrandNames(name, { ...options, skip: found.join(" ") }).filter((n) => found.includes(n)), []);
+  });
+}
+for (const q of [...Object.keys(BRANDS), ...prototypeKeys, ...brandInputs, ...hostile, "advil tylenol", "z-pak", "LIPITOR 20 MG"]) {
+  run("matchedBrandQuery", q, (value) => {
+    const m = matchedBrandQuery(value ?? "");
+    if (!m) return assert.ok(!Object.hasOwn(BRANDS, value ?? ""));
+    assert.equal(typeof m.brand, "string");
+    assert.ok(m.ingredients.length > 0 && m.ingredients.every((x) => typeof x === "string"));
+    assert.ok(Array.isArray(m.expectedRoutes) && typeof m.otcCommon === "boolean");
+  });
+}
+for (let i = 0; i < 300; i++) {
+  const d = drug({ ndc: "3000-0001", best_tier: "undisclosed", is_antibiotic: false, generic_name: pick(brandInputs) ?? "", route: pick(fdaRoutes), dosage_form: pick(fdaForms) ?? null, strength: pick(amounts) ?? null,
+    brand_name: pick([null, "Tylenol", "WEGOVY", "Ibuprofen", "Atorvastatin Calcium", ...prototypeKeys]), ob_group_id: pick(obEntries) });
+  run("brandMatchRelation", { d, brand: pick(Object.keys(BRANDS)) }, ({ d: x, brand }) => {
+    const m = matchedBrandQuery(brand);
+    const relation = brandMatchRelation(x, m);
+    assert.ok([null, "exact_brand", "different_brand", "ingredient_only", "ingredient_route_differs", "combination"].includes(relation));
+    const own = String(x.brand_name ?? "").toLowerCase();
+    if (relation === "exact_brand") assert.ok(own.includes(brand) || (brand === "zpak" && own.includes("zithromax")));
+    const b = brandBreakdown([x], m);
+    assert.equal(Object.values(b.counts).reduce((p, n) => p + n), 1);
+    const s = brandSummary(b, m);
+    for (const t of [brandMatchTag(x, m), s.lead, s.rest]) if (!prototypeKeys.some((k) => t.toLowerCase().includes(k.toLowerCase()))) assert.doesNotMatch(t, claims);
+  });
+}
+for (let i = 0; i < 200; i++) {
+  const n = int(900) + 1, per = int(30) + 2;
+  run("strength denominators", { n, per }, ({ n: a, per: p }) => {
+    const text = (s) => { const x = strengthPart(s); return x.amount + x.per; };
+    for (const kind of ["tablet", "liquid", "injection"]) {
+      assert.equal(sameStrength(text(`${a} mg`), text(`${a} mg/mL`), kind), false);
+      assert.equal(sameStrength(text(`${a} mg/mL`), text(`${a} mg/${p}mL`), kind), false);
+      assert.equal(sameStrength(text(`${a} mg`), text(`${a} mg/24h`), kind), false);
+      assert.equal(sameStrength(text(`${a} mg`), text(`${a * 1000} ug`), kind), true);
+    }
+    assert.equal(sameStrength(text(`${a * p} mg/${p}mL`), text(`${a} mg/mL`), "liquid"), true);
+    assert.equal(sameStrength(text(`${a * p} mg/${p}mL`), text(`${a} mg/mL`), "injection"), false);
+  });
+}
+for (let i = 0; i < 300; i++) {
+  const input = { word: pick(["", " extended release", " SR", " xl", " orally disintegrating", " odt", " chewable", " delayed release", " er"]), dosageForm: pick(["TABLET", "TABLET, FILM COATED", "TABLET, EXTENDED RELEASE", "TABLET, ORALLY DISINTEGRATING", "CAPSULE"]),
+    ob: pick(["TABLET;ORAL", "TABLET, EXTENDED RELEASE;ORAL", "SOLUTION;INTRAVENOUS", "CAPSULE;ORAL"]), strength: pick([null, "10 mg", "20 mg", "10 mg/mL"]) };
+  run("release and strength", input, ({ word, dosageForm, ob, strength }) => {
+    const found = commonBrandNames("atorvastatin calcium" + word, { route: "ORAL", dosageForm, strength, obGroupId: `ATORVASTATIN CALCIUM|${ob}|EQ 10MG BASE|AB` });
+    const fits = word === "" && /^TABLET(, FILM COATED)?$/.test(dosageForm) && ob === "TABLET;ORAL" && strength === "10 mg";
+    assert.deepEqual(found, fits ? ["Lipitor"] : []);
+    if (!formAgrees("x" + word, formKind(dosageForm, routeSet("ORAL")))) assert.deepEqual(found, []);
+  });
+}
+const routed = ["ORAL", "INTRAVENOUS", "NASAL", "TOPICAL", "RESPIRATORY (INHALATION)"].flatMap((route, i) => ["ibuprofen", "fluticasone"].map((g, j) => drug({ ndc: `4000-00${i}${j}`, best_tier: "undisclosed", generic_name: g, route, dosage_form: "SOLUTION", strength: "10 mg" })));
+const routedNames = buildNameIndex(routed);
+for (const [brand, route] of [["Caldolor", "INTRAVENOUS"], ["Cutivate", "TOPICAL"], ["Flonase", "NASAL"], ["Flovent", "RESPIRATORY (INHALATION)"], ["Advil", "ORAL"]]) {
+  for (const tail of ["", " 10 mg", " solution", " 10 mg solution", " usp"]) run("order by brand and route", brand + tail, (q) => assert.deepEqual(matchName(q, routedNames).drugs.map((d) => d.route), [route]));
+}
+run("tynalol", "tynalol", (q) => assert.equal(suggestQueries(brandSearch, q)[0]?.query, "tylenol"));
+run("allegra", "allegra", (q) => assert.deepEqual(suggestQueries(buildSearch([...brandCatalog, drug({ ndc: "3000-0002", best_tier: "undisclosed", labeler: "Allergan" })]), q), []));
+for (const q of [...prototypeKeys, ...hostile]) run("search help", q, (value) => {
+  assert.equal(pharmacyIn(value), null);
+  assert.equal(conditionCategory(value), null);
+});
+
+// ---------- cabinet links, posts and the map ----------
+/** X counts a link as 23 and, at most, every character outside ASCII as 2. */
+const tweetWeight = (text, url) => 23 + [...text.slice(0, -url.length)].reduce((n, c) => n + (c.codePointAt(0) < 128 ? 1 : 2), 0);
+const productCode = () => pick([`${digits(4)}-${digits(4)}`, `${digits(5)}-${digits(3)}`, `${digits(5)}-${digits(4)}`]);
+const tokens = [...prototypeKeys, ...hostile, "", " ", ",", "%2C", "1234-123", "12345-1234-01", "٠١٢٣-٤٥٦٧", "9".repeat(5000), "💊"];
+for (let i = 0; i < 400; i++) {
+  const list = Array.from({ length: int(30) }, () => (int(3) ? pick(["", "", "~"]) + productCode() : pick(tokens)));
+  run("cabinet links", pick([list.join(","), list.join(" , "), null, undefined]), (raw) => {
+    const items = parseCabinetParam(raw);
+    assert.ok(items.length <= MAX_CABINET_ITEMS && new Set(items.map((e) => e.ndc)).size === items.length);
+    for (const { ndc, example } of items) {
+      assert.match(ndc, /^(\d{4}-\d{4}|\d{5}-\d{3,4})$/);
+      assert.equal(raw.split(",").map((s) => s.trim()).find((s) => s.replace("~", "") === ndc).startsWith("~"), example);
+    }
+    const link = readCabinetLink(raw);
+    const written = (raw ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    assert.ok(link.entries.length + link.unrecognized + link.overflow <= written.length);
+    assert.equal(link.unrecognized, written.filter((s) => !/^~?([0-9]{4}-[0-9]{4}|[0-9]{5}-[0-9]{3,4})$/.test(s)).length);
+    const text = serializeCabinetParam(items);
+    assert.match(text, /^[\d,~-]*$/);
+    assert.deepEqual(parseCabinetParam(text), items);
+    const url = new URL(cabinetPath(items), "https://local.invalid");
+    assert.equal(url.pathname + url.search, "/cabinet");
+    assert.deepEqual(parseCabinetParam(new URLSearchParams(url.hash.slice(1)).get("items")), items);
+  });
+}
+for (let i = 0; i < 400; i++) {
+  const items = Array.from({ length: int(16) }, () => drug({
+    ndc: productCode(), best_tier: "undisclosed", is_antibiotic: Boolean(int(2)), generic_name: pick([...brandInputs, "界".repeat(int(300)), "x".repeat(int(900))]) ?? "",
+    brand_name: pick([null, "Tylenol", "WEGOVY", ...prototypeKeys]), strength: pick(amounts) ?? null, dosage_form: pick(fdaForms) ?? null, route: pick(fdaRoutes) ?? null,
+    spl_status: pick(["not_fetched", "no_operations", undefined]), api_site_declared: Boolean(int(2)), site_link_status: pick([undefined, "unlinked_fda_listed"]),
+    factories: Array.from({ length: int(5) }, () => ({ fei: digits(int(7) + 4), name: pick(["Plant", ...prototypeKeys]), country: pick(["IN", "US", "", ...prototypeKeys]), city: null, region: null, linkage_method: "FEI", tier: "undisclosed", unconfirmed_address_match: !int(3) })),
+  }));
+  run("cabinet summary and posts", items, (list) => {
+    const s = summarizeCabinet(list, pick([null, {}]), {
+      queries: { [list[0]?.ndc ?? "x"]: pick([...prototypeKeys, "Lipitor"]) }, examples: new Set(list.filter(() => !int(3)).map((d) => d.ndc)),
+    });
+    assert.equal(s.perItem.length, s.totalItems);
+    assert.ok(s.totalItems <= MAX_CABINET_ITEMS);
+    assert.equal(s.linkedItems + s.unlinkedItems, s.totalItems);
+    assert.equal(s.api.named + s.api.checkedNotNamed + s.api.notCheckedYet, s.linkedItems);
+    assert.equal(s.countries.reduce((n, c) => n + c.siteCount, 0), s.uniqueFeis.length);
+    assert.ok(s.unconfirmedItems <= s.linkedItems && s.exampleCount <= s.totalItems);
+    assert.ok(s.unconfirmedFeis.every((fei) => s.uniqueFeis.includes(fei)));
+    const url = `https://rxfootprint.vercel.app${cabinetPath(s.perItem)}`;
+    if (s.exampleCount) assert.match(cabinetTweetText(s, url), /Includes \d+ example listings?, not matched to a bottle\./);
+    for (const text of [cabinetTweetText(s, url), ...list.slice(0, 3).map((d) => drugTweetText(d, null, url))]) {
+      assert.ok(tweetWeight(text, url) <= 280, `${tweetWeight(text, url)} characters`);
+      const intent = xIntentUrl(text);
+      assert.ok(/^https:\/\/(x|twitter)\.com\/intent\/tweet\?/.test(intent));
+      assert.equal(new URL(intent).searchParams.get("text"), text.toWellFormed());
+      assert.ok(text.endsWith(`Don't stop or switch a medicine over this. ${url}`));
+      assert.deepEqual([...new URL(intent).searchParams.keys()], ["text"]);
+    }
+  });
+}
+for (let i = 0; i < 300; i++) {
+  const known = Object.fromEntries(Array.from({ length: int(80) }, () => digits(pick([3, 7, 10]))).map((fei) => [fei, factory(fei)]));
+  const raw = [...Object.keys(known), ...tokens.slice(0, int(tokens.length)), digits(8)].join(",");
+  run("parseFeisParam", { raw, known: Object.keys(known).length }, () => {
+    for (const feis of [parseFeisParam(raw), parseFeisParam(raw, known), parseFeisParam(null), parseFeisParam(undefined, known)]) {
+      assert.ok(feis.length <= 60 && new Set(feis).size === feis.length && feis.every((f) => /^\d{3,15}$/.test(f)));
+    }
+    const held = parseFeisParam(raw, known);
+    assert.ok(held.every((f) => Object.hasOwn(known, f)));
+    if (held.length) {
+      const weak = held.filter((_, i) => i % 3 === 0);
+      const url = new URL(feisHref(held, weak), "https://local.invalid");
+      assert.equal(url.search, "");
+      assert.deepEqual(parseFeisLink(url.search, url.hash), { feis: held.join(","), unconfirmed: weak.join(",") });
+    }
+  });
+}
+const place = () => [pick([-180, 180, 0, int(3600) / 10 - 180]), pick([-90, 90, 0, int(1800) / 10 - 90])];
+for (let i = 0; i < 500; i++) {
+  run("greatCircleArc", { from: pick([place(), [NaN, 0], [181, 0], [0, -91], [Infinity, 1]]), to: place(), steps: pick([1, 2, 40, 0, -1, 1.5, NaN]) }, ({ from, to, steps }) => {
+    const lines = greatCircleArc(from, to, steps);
+    if (!Number.isSafeInteger(steps) || steps < 1 || !Number.isFinite(from[0]) || Math.abs(from[0]) > 180 || Math.abs(from[1]) > 90) assert.deepEqual(lines, []);
+    for (const line of lines) {
+      assert.ok(line.length > 1);
+      line.forEach(([lng, lat], j) => {
+        assert.ok(Math.abs(lng) <= 180 && Math.abs(lat) <= 90);
+        if (j) assert.ok(Math.abs(lng - line[j - 1][0]) <= 180, `Jumps from ${line[j - 1][0]} to ${lng}`);
+      });
+    }
   });
 }
 console.log(JSON.stringify({ seed, trials: Object.values(counts).reduce((a, b) => a + b), counts, failures }));

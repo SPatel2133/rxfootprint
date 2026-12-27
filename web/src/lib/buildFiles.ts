@@ -4,7 +4,7 @@ import { validateCanada } from "./canada/datasets";
 import type { CanadaMeta } from "./canada/types";
 import type { CitedMeta } from "./dataset";
 import { accountabilityFindings, headline } from "./findings";
-import type { Drug } from "./types";
+import type { Drug, Factory } from "./types";
 
 /** Server code only. Every page that uses these is prerendered, so the files are read once, at build. */
 const DATA = path.join(process.cwd(), "public", "data");
@@ -26,6 +26,14 @@ export function readHeadline(): string | null {
     return headline(accountabilityFindings(JSON.parse(readFileSync(path.join(DATA, "search_index.json"), "utf8")) as Drug[]));
   } catch {
     return null;
+  }
+}
+
+export function readFactories(): Factory[] {
+  try {
+    return Object.values(JSON.parse(readFileSync(path.join(DATA, "factories.json"), "utf8")) as Record<string, Factory>);
+  } catch {
+    return [];
   }
 }
 

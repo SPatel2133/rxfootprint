@@ -38,7 +38,7 @@ _KEYWORDS = (
         (
             "atorvastatin", "rosuvastatin", "simvastatin", "pravastatin", "lovastatin",
             "fluvastatin", "pitavastatin", "ezetimibe", "fenofibrate", "gemfibrozil",
-            "icosapent", "niacin", "cholestyramine", "colestipol", "colesevelam",
+            "cholestyramine", "colestipol", "colesevelam",
             "evolocumab", "alirocumab", "bempedoic",
         ),
     ),
@@ -156,8 +156,17 @@ _PATTERNS = tuple(
     for cat, words in _KEYWORDS
 )
 
+# Niacin and icosapent (EPA) are also ingredients of vitamin and prenatal products. They
+# identify a cholesterol medicine only when nothing else is listed. Other cholesterol
+# ingredients (e.g. lovastatin) still identify combination products through _KEYWORDS.
+_CHOLESTEROL_ALONE = re.compile(
+    r"(?:niacin|nicotinic acid|icosapent(?: ethyl)?)"
+    r"(?:[\s,-]+(?:er|xr|sr|extended[- ]release|tablets?|capsules?|\d+(?:\.\d+)?\s*m?g))*",
+    re.IGNORECASE,
+)
+
 _EPC_FALLBACKS = (
-    ("cholesterol", re.compile(r"hmg-coa|lipid|fibrate|statin|cholesterol", re.IGNORECASE)),
+    ("cholesterol", re.compile(r"\b(?:hmg-coa|lipid[- ]lowering|fibrates?|statins?|cholesterol)\b", re.IGNORECASE)),
     ("diabetes", re.compile(r"antidiabetic|insulin|glp-1|sglt2|dpp-4|sulfonylurea|biguanide|thiazolidinedione", re.IGNORECASE)),
     ("pain", re.compile(r"nonsteroidal anti-inflammatory|nsaid|opioid agonist|analgesic|salicylate|local anesthetic", re.IGNORECASE)),
     ("heart", re.compile(r"antihypertensive|anticoagulant|antiarrhythmic|diuretic|beta-adrenergic blocker|angiotensin|calcium channel blocker|antiplatelet|nitrate", re.IGNORECASE)),
@@ -169,16 +178,25 @@ _EPC_FALLBACKS = (
 )
 
 
+# Vitamin and prenatal products hold minerals that are antacids or laxatives on their own
+# (calcium carbonate, magnesium). Those do not say what the vitamin is for.
+_B_VITAMIN = re.compile(r"\bfolic acid|folate\b|cobalamin\b", re.IGNORECASE)
+
+
 def classify(generic_name, ingredients=(), pharm_classes=(), is_antibiotic=False):
     """Classify a drug product into one everyday therapeutic category ID."""
     if is_antibiotic:
         return "antibiotics"
-    text = " ".join([generic_name or "", *(ingredients or ())])
+    names = [name.strip() for name in (generic_name, *(ingredients or ())) if name]
+    if names and all(_CHOLESTEROL_ALONE.fullmatch(name) for name in names):
+        return "cholesterol"
+    text = " ".join(names)
+    vitamin = _B_VITAMIN.search(text)
     for category, pattern in _PATTERNS:
-        if pattern.search(text):
+        if pattern.search(text) and not (vitamin and category == "stomach"):
             return category
     classes = " ".join(pharm_classes or ())
-    if classes:
+    if classes and not vitamin:
         for category, pattern in _EPC_FALLBACKS:
             if pattern.search(classes):
                 return category

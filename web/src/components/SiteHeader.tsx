@@ -5,6 +5,7 @@ import { SiteLink } from "./SiteLink";
 
 const ROUTES = [
   { href: "/", label: "Drug lookup", short: "Lookup" },
+  { href: "/cabinet", label: "Medicine cabinet", short: "Cabinet" },
   { href: "/map", label: "Factory map", short: "Map" },
   { href: "/audit", label: "Formulary audit", short: "Audit" },
   { href: "/leaderboard", label: "Company openness", short: "Openness" },
@@ -26,16 +27,16 @@ export function SiteHeader() {
           </svg>
           RxFootprint
         </SiteLink>
-        <nav aria-label="Main" className="-mx-1 flex justify-between sm:mx-0 sm:h-full sm:justify-start sm:gap-5 lg:gap-6">
+        <nav aria-label="Main" className="-mx-2 flex sm:mx-0 sm:h-full sm:gap-2 md:gap-5 xl:gap-6">
           {ROUTES.map((r) => (
             <SiteLink
               key={r.href}
               href={r.href}
               aria-current={path === r.href ? "page" : undefined}
-              className="flex h-10 items-center border-b-2 text-center leading-tight border-transparent px-1 text-sm max-[359px]:px-0.5 max-[359px]:text-xs text-ink-2 hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-medium aria-[current=page]:text-ink sm:h-full"
+              className="flex h-10 min-w-8 grow items-center justify-center border-b-2 text-center leading-tight border-transparent text-[13px] max-[374px]:text-xs max-[359px]:text-[11px] max-[359px]:tracking-tight text-ink-2 hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-medium aria-[current=page]:text-ink sm:h-full sm:grow-0 sm:px-1 sm:text-sm"
             >
-              <span className="lg:hidden">{r.short}</span>
-              <span className="hidden lg:inline">{r.label}</span>
+              <span className="xl:hidden">{r.short}</span>
+              <span className="hidden xl:inline">{r.label}</span>
             </SiteLink>
           ))}
         </nav>

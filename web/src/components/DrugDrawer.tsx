@@ -1,9 +1,13 @@
 "use client";
 
-import { ArrowRight, ChevronDown, Flag, Link2, Scale, X } from "lucide-react";
+import { ArrowRight, ChevronDown, Flag, Scale, X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useMemo, useRef, useState } from "react";
 import { applicationText, DOCUMENTATION_NOTE, findAlternatives, OPTIONS_NOT_COMPARED, supplyStatus, type Alternative } from "@/lib/alternatives";
+import { drugBrandHint, ownBrandName, RELATED_NAME_NOTE, relatedBrands, routeText } from "@/lib/brands";
+import { displayStrength } from "@/lib/brandTerms";
+import { cabinetPath, drugTweetText, MAX_CABINET_ITEMS, parseCabinetParam, storeCabinet, storedCabinet, withProduct } from "@/lib/cabinet";
 import { isFdaOnly, type Mode } from "@/lib/buildMode";
 import { dataOf, useDataset } from "@/lib/data";
 import {
@@ -13,11 +17,13 @@ import { date, number, place, plural, siteName, titleCase, usd } from "@/lib/for
 import { indexesFor } from "@/lib/indexes";
 import { companyCertificates } from "@/lib/leaderboard";
 import { orderedSites } from "@/lib/orders";
+import { renderDrugCard } from "@/lib/shareCard";
 import { apiDeclarations, declaredOnLabel, splFor } from "@/lib/spl";
 import {
-  CERTIFIED_ELSEWHERE, holdsBsiCertificate, isLabelTextLink, LABEL_TEXT_MEANING, LABEL_TEXT_TAG, outsideBsiScope, PARENT_ONLY_TAG, parentOnlyText, siteTierMeaning,
+  CERTIFIED_ELSEWHERE, GAP_MEANING, holdsBsiCertificate, isLabelTextLink, LABEL_TEXT_MEANING, LABEL_TEXT_TAG, outsideBsiScope, PARENT_ONLY_TAG, parentOnlyText, siteTierMeaning,
 } from "@/lib/tiers";
-import type { Company, Drug, Factory, FactoryLink, FactoryMap, Source as DataSource } from "@/lib/types";
+import { useDrawerFocus } from "@/lib/useDrawerFocus";
+import type { Company, Drug, Factory, FactoryLink, FactoryMap, Source as DataSource, SplMap } from "@/lib/types";
 import { DrugMiniMap } from "./DrugMiniMap";
 import { EverydayContextPanel } from "./EverydayContextPanel";
 import { CertificateScope, ChangeChecks, EvidenceMatrix, ExpiryBadge, ExpiryNotice, MixedNotice, OverlapNote, PnecTargets, SharedApplicationBadge, SupplySafeguard } from "./Evidence";
@@ -25,6 +31,7 @@ import { EpaRecord } from "./EpaRecord";
 import { EVERYDAY_OVERSIGHT_NOTE } from "@/lib/everydayContext";
 import { LabelDeclarations, LabelProse, LotNote } from "./LabelDeclarations";
 import { RegulatoryOrders, WastewaterDestination } from "./Orders";
+import { CopyLink, PostToX, SaveCard, ShareCard } from "./ShareControls";
 import { MapLink } from "./SiteLink";
 import { AndaLead, EprtrArchive, TriRecord } from "./SiteRecords";
 import { Term } from "./Term";
@@ -192,7 +199,7 @@ export function SitePanel({
                 <span className="block font-semibold">{siteName(link)}</span>
                 <span className="block text-sm text-ink-2">{place(link)}</span>
               </span>
-              {isAntibiotic ? <TierBadge tier={link.tier} /> : drug && <RecordStatusBadge drug={{ ...drug, factories: [link] }} />}
+              {isAntibiotic ? <TierBadge tier={link.tier} /> : drug && <RecordStatusBadge drug={{ ...drug, factories: [link] }} factories={factory ? { [link.fei]: factory } : {}} />}
             </span>
             <ChevronDown className={`mt-0.5 size-4 shrink-0 text-ink-2 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
           </span>
@@ -308,7 +315,7 @@ export function SitePanel({
                   : holdsBsiCertificate(factory)
                     ? `${CERTIFIED_ELSEWHERE} We found no public disclosure by the company.`
                     : `This site is not in our reviewed BSI set, and we found no public disclosure${echo || orders > 0 ? "" : " or enforcement record"} for it.`}{" "}
-              {isAntibiotic && "That is a gap in the record, not proof of pollution."}
+              {isAntibiotic && GAP_MEANING}
             </p>
           )}
           {echo && (
@@ -344,30 +351,52 @@ export function SitePanel({
   );
 }
 
-/** On /audit the address never names a product from the reader's list, so there the link is built from the product instead. */
-const linkTo = (ndc: string) =>
-  window.location.pathname === "/" ? window.location.href : `${window.location.origin}/?ndc=${encodeURIComponent(ndc)}`;
+/** The cabinet on the page that opened the drawer. */
+interface OpenCabinet { holds: (ndc: string) => boolean; full: boolean; add: (drug: Drug) => void }
 
-function CopyLink({ ndc }: { ndc: string }) {
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  useEffect(() => {
-    if (state === "idle") return;
-    const t = setTimeout(() => setState("idle"), 2000);
-    return () => clearTimeout(t);
-  }, [state]);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(linkTo(ndc));
-      setState("copied");
-    } catch {
-      setState("failed");
-    }
-  };
+/** Adds to the cabinet this tab holds. On /audit it opens a new tab, as MapLink does, so the reader keeps their list. */
+function AddToCabinet({ drug, cabinet }: { drug: Drug; cabinet?: OpenCabinet }) {
+  const audit = usePathname() === "/audit";
+  if (audit) {
+    return (
+      <a href={cabinetPath([{ ndc: drug.ndc, example: false }])} target="_blank" rel="noreferrer" className="btn px-3">
+        Add to cabinet<span className="sr-only"> (opens in a new tab)</span>
+      </a>
+    );
+  }
+  if (cabinet?.holds(drug.ndc)) return null;
+  const held = parseCabinetParam(storedCabinet());
+  const next = withProduct(held, drug.ndc);
+  if (cabinet ? cabinet.full : next.length > MAX_CABINET_ITEMS) {
+    const full = `Your cabinet is full (${MAX_CABINET_ITEMS} products)`;
+    return cabinet ? <span className="text-[13px] text-ink-2">{full}</span> : <Link href={cabinetPath(held)} prefetch={false} className="btn px-3">{full}</Link>;
+  }
+  return cabinet
+    ? <button type="button" className="btn px-3" onClick={() => cabinet.add(drug)}>Add to cabinet</button>
+    : <Link href={cabinetPath(next)} prefetch={false} className="btn px-3" onClick={() => storeCabinet(next)}>Add to cabinet</Link>;
+}
+
+/** The card, the link and the post name one product, and only a press sends anything. */
+function ShareRecord({ drug, factories, spl, ready, cabinet }: { drug: Drug; factories: FactoryMap | null; spl: SplMap | null; ready: boolean; cabinet?: OpenCabinet }) {
+  const path = usePathname();
+  const url = `${window.location.origin}/?ndc=${encodeURIComponent(drug.ndc)}`;
+  const card = { disabled: !ready, filename: `rxfootprint-${drug.ndc}.png`, draw: (canvas: HTMLCanvasElement) => renderDrugCard(canvas, { drug, factories, spl }), className: "btn px-3" };
+  const text = drugTweetText(drug, factories, url);
   return (
-    <button type="button" className="btn px-3" onClick={() => void copy()}>
-      <Link2 className="size-4" aria-hidden="true" />
-      <span aria-live="polite" className={state === "idle" ? "max-sm:sr-only" : ""}>{state === "copied" ? "Copied" : state === "failed" ? "Copy failed" : "Copy link"}</span>
-    </button>
+    <section aria-labelledby="share-record" data-share-record className="flex flex-wrap items-center gap-2">
+      <h3 id="share-record" className="basis-full text-sm font-semibold">Share this record</h3>
+      <SaveCard {...card}>Download card (PNG)</SaveCard>
+      <ShareCard {...card} text={text} />
+      <CopyLink url={url} className="btn px-3" />
+      <PostToX text={text} className="btn px-3" />
+      <AddToCabinet drug={drug} cabinet={cabinet} />
+      {(path === "/audit" || path === "/cabinet") && (
+        <p data-share-privacy className="basis-full text-[13px] text-ink-2">
+          “Copy link” and “Post to X” share this product code as <span className="font-mono">?ndc=</span>, which our server receives when someone opens the link.
+          {path === "/audit" && <> “Add to cabinet” uses <span className="font-mono">#items=</span>, which stays in the browser, so nothing is sent to the server.</>}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -414,9 +443,11 @@ export function AlternativeList({ items, factories, onSelect }: {
   );
 }
 
-export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
+export function DrugDrawer({ drug, drugs, cabinet, onSelect, onClose }: {
   drug: Drug | null;
   drugs: Drug[];
+  /** Given on /cabinet, where a product joins the list on the page. */
+  cabinet?: OpenCabinet;
   onSelect: (d: Drug) => void;
   onClose: () => void;
 }) {
@@ -451,13 +482,8 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
   const roles = drug?.factories.map((f) => siteRole(drug, f, splMap)) ?? [];
   const apiKnown = roles.some((x) => x.makesApi) || drug?.evidence_summary?.api_identity === "documented" || Boolean(label && (apiDeclarations(label).length > 0 || apiDeclarations(label, "source").length > 0));
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (drug && !el.open) el.showModal();
-    if (!drug && el.open) el.close();
-    if (drug) el.scrollTop = 0;
-  }, [drug]);
+  const title = useRef<HTMLHeadingElement>(null);
+  useDrawerFocus(ref, title, drug, drug && `[data-ndc="${CSS.escape(drug.ndc)}"]`, "#q, #list");
 
   return (
     <dialog
@@ -472,19 +498,19 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
         <div className="min-h-full">
           <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-line bg-surface px-4 py-4 sm:px-6">
             <div className="min-w-0">
-              <h2 id="drawer-title" className="text-xl font-semibold first-letter:uppercase">
+              <h2 ref={title} id="drawer-title" tabIndex={-1} className="text-xl font-semibold outline-none first-letter:uppercase">
                 {drug.generic_name}
               </h2>
-              <p className="mt-0.5 text-sm text-ink-2">
-                {[drug.strength, drug.dosage_form?.toLowerCase()].filter(Boolean).join(" ")}
+              {ownBrandName(drug) && <p data-own-brand className="text-sm font-medium">Sold as {ownBrandName(drug)}</p>}
+              <p data-form className="mt-0.5 text-sm text-ink-2">
+                {[displayStrength(drug.strength), drug.dosage_form?.toLowerCase()].filter(Boolean).join(" ")}
+                <span className="font-medium text-ink"> · {routeText(drug.route)}</span>
               </p>
+              {drugBrandHint(drug) && <p data-brand-hint className="text-[13px] text-ink-2">{drugBrandHint(drug)} (this listing is not sold under it)</p>}
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <CopyLink key={drug.ndc} ndc={drug.ndc} />
-              <button type="button" aria-label="Close" className="btn size-10 shrink-0 px-0" onClick={() => ref.current?.close()}>
-                <X className="size-4" aria-hidden="true" />
-              </button>
-            </div>
+            <button type="button" aria-label="Close" className="btn size-10 shrink-0 px-0" onClick={() => ref.current?.close()}>
+              <X className="size-4" aria-hidden="true" />
+            </button>
           </div>
 
           <div className="space-y-8 px-4 py-6 sm:px-6">
@@ -496,6 +522,8 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                 {ready && `${verdict!.headline}. ${verdict!.points.join("; ").replace(/^./, (c) => c.toUpperCase())}.`}
               </p>
             </section>
+
+            <ShareRecord key={drug.ndc} drug={drug} factories={factoryMap} spl={splMap} ready={ready} cabinet={cabinet} />
 
             <section aria-label="Label and maker">
               <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
@@ -518,6 +546,14 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
               </div>
               <dl className="mt-4 border-t border-line pt-2 empty:hidden">
                 {(drug.brand_name || drug.brand_or_product_name) && <Fact term="Product name">{drug.brand_name || drug.brand_or_product_name}</Fact>}
+                {relatedBrands(drug).length > 0 && (
+                  <Fact term="Related brand names">
+                    {relatedBrands(drug).join(", ")}
+                    <span className="block text-[13px] text-ink-2">
+                      FDA lists {relatedBrands(drug).length > 1 ? "these brands" : "this brand"} with the same ingredient, route, form and strength. {RELATED_NAME_NOTE}
+                    </span>
+                  </Fact>
+                )}
                 {drug.medicaid_rx_2025 != null && (
                   <Fact term="US Medicaid use">
                     {plural(drug.medicaid_rx_2025, "prescription")}
@@ -527,7 +563,7 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                 )}
               </dl>
               <details className="group mt-1">
-                <summary className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium underline decoration-zinc-400 underline-offset-[3px] hover:decoration-ink">
+                <summary className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
                   Product codes
                   <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
                 </summary>
@@ -535,7 +571,7 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                   <Fact term="NDC">
                     <span className="font-mono text-[13px]">{drug.ndc}</span>
                   </Fact>
-                  {drug.route && <Fact term="Route">{titleCase(drug.route)}</Fact>}
+                  <Fact term="Route">{drug.route ? titleCase(drug.route) : "Not listed"}</Fact>
                   {drug.dosage_form && <Fact term="Dosage form">{titleCase(drug.dosage_form)}</Fact>}
                   {applicationText(drug) && <Fact term={<Term id="anda">FDA application</Term>}>{applicationText(drug)}</Fact>}
                   <Fact term={<Term id="te-codes">Orange Book code</Term>}>{drug.te_code ?? (drug.orange_book_discontinued ? "None. Listed as discontinued" : "None found")}</Fact>
@@ -675,7 +711,7 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                 <div className="card mt-2 border-l-4 border-l-ink p-4 text-sm">
                   <p className="font-medium">{EVERYDAY_OVERSIGHT_NOTE}</p>
                   <p className="mt-1.5 text-ink-2">
-                    We do not offer “more-documented” alternatives for non-antibiotic drugs because no independent manufacturing effluent certification exists for them, and antibiotic company disclosures do not cover other medicines.
+                    We do not offer “more-documented” alternatives for non-antibiotic drugs because we found no independent manufacturing effluent certification for them, and antibiotic company disclosures do not cover other medicines.
                   </p>
                 </div>
                 <p className="mt-4 rounded-md border border-line bg-canvas p-3 text-sm">{CLINICAL_NOTE}</p>

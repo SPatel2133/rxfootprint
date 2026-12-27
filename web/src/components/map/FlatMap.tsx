@@ -30,7 +30,7 @@ export default function FlatMap({ factories, sites, shown, selected, onPick }: {
           return p && (
             <circle
               key={f.fei} data-fei={f.fei} cx={p[0].toFixed(1)} cy={p[1].toFixed(1)} r={f.fei === selected ? 6 : 3.2} opacity={shown.has(f.fei) || f.fei === selected ? 1 : 0.15}
-              fill={isExact(f) ? color : "#fff"} stroke={f.fei === selected ? "#111827" : isExact(f) ? "#fff" : color} strokeWidth={f.fei === selected ? 2 : isExact(f) ? 0.8 : 1.4}
+              fill={isExact(f) ? color : "#fff"} stroke={f.fei === selected ? "#141413" : isExact(f) ? "#fff" : color} strokeWidth={f.fei === selected ? 2 : isExact(f) ? 0.8 : 1.4}
               className="cursor-pointer" onClick={() => onPick(pickFrom([f.fei], factories, groups))}
             />
           );

@@ -52,7 +52,7 @@ export function NdcHelpToggle({ onExample }: { onExample: (query: string) => voi
   const ref = useRef<HTMLDetailsElement>(null);
   return (
     <details ref={ref} className="mt-1">
-      <summary className="inline-flex min-h-9 items-center text-sm font-medium underline decoration-zinc-400 underline-offset-[3px] hover:decoration-ink">Where do I find this on my bottle?</summary>
+      <summary className="inline-flex min-h-9 items-center text-sm font-medium underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">Where do I find this on my bottle?</summary>
       <div className="mt-2 rounded-card border border-line bg-canvas p-4">
         <NdcHelp
           onExample={(q) => {

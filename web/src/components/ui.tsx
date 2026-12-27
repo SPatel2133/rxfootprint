@@ -1,7 +1,7 @@
 import { ArrowUpRight, RotateCw } from "lucide-react";
 import { useBuildMode } from "@/lib/data";
 import { number, percent, safeUrl } from "@/lib/format";
-import { LEVEL_INFO, recordStatus, TIER_INFO, tierInfo } from "@/lib/tiers";
+import { flagsBesideBadge, LEVEL_INFO, recordStatus, SITE_FLAG, TIER_INFO, tierInfo } from "@/lib/tiers";
 import { ROW_TIERS, rowTierLabel, type RowTier } from "@/lib/formulary";
 import type { AttributionLevel, Drug, FactoryMap, Tier } from "@/lib/types";
 
@@ -21,13 +21,21 @@ export function TierBadge({ tier }: { tier: RowTier }) {
   );
 }
 
-/** Honest record status pill for everyday (non-antibiotic) prescription drugs. */
+/** Site records that the badge above does not name. Neutral, because red is for EPA flags alone. */
+export function SiteFlagNotes({ drug, factories }: { drug: Drug; factories: FactoryMap | null }) {
+  return flagsBesideBadge(drug, factories).map((flag) => <span key={flag} data-site-flag={flag} className="mt-1 block text-[13px]">{SITE_FLAG[flag].label}</span>);
+}
+
+/** Honest record status pill for everyday (non-antibiotic) prescription drugs, with any site record it leaves unsaid. */
 export function RecordStatusBadge({ drug, factories = null }: { drug: Drug; factories?: FactoryMap | null }) {
   const s = recordStatus(drug, factories);
   return (
-    <span className={`${BADGE} ${s.badge}`}>
-      <span className={`size-1.5 shrink-0 rounded-full ${s.dot}`} aria-hidden="true" />
-      {s.short}
+    <span className="block">
+      <span className={`${BADGE} ${s.badge}`}>
+        <span className={`size-1.5 shrink-0 rounded-full ${s.dot}`} aria-hidden="true" />
+        {s.short}
+      </span>
+      <SiteFlagNotes drug={drug} factories={factories} />
     </span>
   );
 }
@@ -45,8 +53,8 @@ const LEVEL_STYLE: Record<AttributionLevel, string> = {
 
 export function LevelTag({ level }: { level: AttributionLevel }) {
   return (
-    <span title={LEVEL_INFO[level].meaning} className={`inline-block rounded border px-1.5 text-xs leading-5 ${LEVEL_STYLE[level]}`}>
-      {LEVEL_INFO[level].label}
+    <span className={`inline-block rounded border px-1.5 text-xs leading-5 ${LEVEL_STYLE[level]}`}>
+      {LEVEL_INFO[level].label}: {LEVEL_INFO[level].short.toLowerCase()}
     </span>
   );
 }
@@ -73,7 +81,7 @@ export function Fact({ term, children }: { term: React.ReactNode; children: Reac
 
 const fillOf = (t: RowTier) =>
   t === "varies"
-    ? "bg-[repeating-linear-gradient(45deg,#d4d4d8_0_3px,#fafafa_3px_6px)]"
+    ? "bg-[repeating-linear-gradient(45deg,#a8a29e_0_3px,#f4f2f0_3px_6px)]"
     : TIER_INFO[t as Tier].fill;
 
 /** Share of each tier as one stacked bar, with a legend that carries the numbers. */
@@ -118,7 +126,7 @@ export function LoadError({ what, message, onRetry }: { what: string; message: s
 }
 
 export function Skeleton({ className = "" }: { className?: string }) {
-  return <span className={`block rounded bg-zinc-200/70 motion-safe:animate-pulse ${className}`} />;
+  return <span className={`block rounded bg-line/70 motion-safe:animate-pulse ${className}`} />;
 }
 
 export function SkeletonRows({ rows = 8, label }: { rows?: number; label: string }) {
@@ -139,7 +147,7 @@ export function SkeletonRows({ rows = 8, label }: { rows?: number; label: string
 export function PageIntro({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="shell pt-8 pb-6 sm:pt-12 sm:pb-8">
-      <h1 className="text-[28px] font-semibold sm:text-4xl">{title}</h1>
+      <h1 className="text-[28px] leading-[1.12] font-medium tracking-[-0.022em] sm:text-[36px] sm:leading-[40px]">{title}</h1>
       <p className="mt-3 max-w-[68ch] text-ink-2 sm:text-base">{children}</p>
     </div>
   );

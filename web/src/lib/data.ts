@@ -151,13 +151,28 @@ export function useFullCatalog(enabled = true) {
     return combineCatalog(base, compact, factories);
   }, [base, compact, factories]);
 
+  /** Asks again for every catalog file that failed, so that one press is enough. */
+  const retryAll = () => {
+    [baseState, factoriesState, everydayState].forEach((s) => s.state.status === "error" && s.retry());
+  };
+
+  /** Set when the everyday products cannot be shown. A search or an audit is then incomplete, and must not say "not found". */
+  const failed = !base ? null : everydayState.state.status === "error" ? everydayState : factoriesState.state.status === "error" && compact?.n !== 0 ? factoriesState : null;
+  const everydayError = failed?.state.status === "error" ? {
+    message: failed.state.message,
+    retry: retryAll,
+  } : null;
+
   return {
     baseState,
     factoriesState,
     everydayState,
+    retryAll,
     drugs,
     factories,
     everydayReady: Boolean(base && compact && factories && compact.n > 0),
-    everydayLoading: Boolean(base && everydayState.state.status === "loading"),
+    everydayError,
+    // The rows need the factory file too, so the catalog is still on its way until both are here.
+    everydayLoading: Boolean(base && !failed && (everydayState.state.status === "loading" || (compact && compact.n > 0 && factoriesState.state.status === "loading"))),
   };
 }

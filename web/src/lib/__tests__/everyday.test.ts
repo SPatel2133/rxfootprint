@@ -2,10 +2,12 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { findAlternatives, supplyStatus } from "../alternatives";
 import { categoryOf } from "../categories";
+import { parseCsv } from "../csv";
 import { validateDataset } from "../datasets";
 import { decodeEveryday, validateEverydayPayload, type CompactEverydayPayload } from "../everyday";
 import { everydayContextFor } from "../everydayContext";
-import { evidenceMatrix, evidenceVerdict, openGaps, plainAnswer, rowStatusLabel } from "../evidence";
+import { evidenceMatrix, evidenceVerdict, openGaps, pageStatusLabel, plainAnswer, rowStatusLabel } from "../evidence";
+import { auditFormulary, auditReportCsv, markIncomplete, NOT_CHECKED_NOTE, parseFormulary, PARTIAL_NOTE } from "../formulary";
 import { indexesFor } from "../indexes";
 import { matchesRecordsHeld } from "../map";
 import { buildSearch, searchDrugs } from "../search";
@@ -85,20 +87,55 @@ describe("everyday compact payload & decoder", () => {
   });
 });
 
+describe("an audit against half the catalog", () => {
+  const list = ["metformin 850 mg tablet", "Lipitor 80 mg", "Synthroid 25 mcg", "lisinopril 2.5 mg tablet", "omeprazole 40 mg capsule", "metoprolol tartrate 5 mg/5mL injection", "gabapentin 300 mg", "Lipitor 10 mg", "0781-1852", "9999-9999", "12"].join("\n");
+  const half = auditFormulary(parseFormulary(list), indexesFor(baseDrugs, factories));
+  const marked = markIncomplete(half);
+  const noteOf = (rows: typeof half, name: string) => {
+    const [head, ...lines] = parseCsv(auditReportCsv(rows, factories, "2026-12-27"), ",");
+    return lines.find((l) => l[head!.indexOf("input_name")] === name || l[head!.indexOf("input_ndc")] === name)![head!.indexOf("note")];
+  };
+
+  it("never says why a name found nothing, on the page or in the file", () => {
+    // This is what leaked: the half that loaded has the drug, but not that strength, form or route.
+    expect(half.some((r) => /^Drug found, but not/.test(r.reason ?? ""))).toBe(true);
+    for (const r of marked.filter((x) => x.match === "none" && !x.ndc)) {
+      expect(r.reason, r.name!).toBe("Not checked — everyday drug catalog failed to load.");
+      expect(noteOf(marked, r.name!)).toBe("Not checked — everyday drug catalog failed to load.");
+    }
+    expect(marked[0]).toMatchObject({ match: "none", reason: NOT_CHECKED_NOTE });
+    expect(marked.find((r) => r.ndc === "9999-9999")!.reason).toBe(NOT_CHECKED_NOTE);
+    expect(auditReportCsv(marked, factories, "")).not.toMatch(/Drug found, but not|not (found )?in this index/);
+  });
+
+  it("marks a name that found something as partial, and leaves an NDC match alone", () => {
+    const lipitor = marked.find((r) => r.name === "Lipitor 10 mg")!;
+    const whole = auditFormulary(parseFormulary("Lipitor 10 mg"), indexesFor([...baseDrugs, ...decodeEveryday(everydayPayload, factories)], factories))[0]!;
+    expect(lipitor.candidates.length).toBeLessThan(whole.candidates.length);
+    expect(lipitor.partialNote).toBe(PARTIAL_NOTE);
+    expect(noteOf(marked, "Lipitor 10 mg")).toContain("Partial match — everyday drug catalog failed to load; additional products may be missing.");
+    expect(marked.find((r) => r.match === "ndc")!.partialNote).toBeUndefined();
+    expect(auditReportCsv(half, factories, "")).not.toMatch(/everyday drug catalog/);
+  });
+});
+
 describe("non-antibiotic honesty invariants", () => {
   const everydayDrugs = decodeEveryday(everydayPayload, factories);
   const full = [...baseDrugs, ...everydayDrugs];
 
-  it("reports 3 applicable questions and Label not read when spl_status is not_fetched", () => {
+  it("reports 3 applicable questions and Not checked yet when spl_status is not_fetched", () => {
     const unread = everydayDrugs.find((d) => d.spl_status === "not_fetched" && d.factories.length > 0 && !d.api_site_declared)!;
     const rows = evidenceMatrix(unread, factories);
     const verdict = evidenceVerdict(unread, rows, null);
     expect(verdict.checked).toBe(3);
     expect(verdict.headline).toMatch(/of 3 evidence questions/);
     expect(verdict.text).toContain("FDA label not yet read");
-    expect(rowStatusLabel(rows.find((r) => r.key === "api_identity")!)).toBe("Label not read");
-    expect(rowStatusLabel(rows.find((r) => r.key === "certificate_scope")!)).toBe("Not applicable");
-    expect(rowStatusLabel(rows.find((r) => r.key === "company_reporting")!)).toBe("Not applicable");
+    const [api, certificate, reporting] = (["api_identity", "certificate_scope", "company_reporting"] as const).map((k) => rows.find((r) => r.key === k)!);
+    expect([api, certificate, reporting].map((r) => pageStatusLabel(r!))).toEqual(["Not checked yet", "Does not apply", "Does not apply"]);
+    // Letters and CSV exports keep the terms they had.
+    expect([api, certificate, reporting].map((r) => rowStatusLabel(r!))).toEqual(["Label not read", "Not applicable", "Not applicable"]);
+    const read = baseDrugs.find((d) => d.is_antibiotic && d.spl_status === "no_operations" && d.factories.length > 0 && !d.api_site_declared && !d.factories.some((f) => f.api_mfr))!;
+    expect(pageStatusLabel(evidenceMatrix(read, factories).find((r) => r.key === "api_identity")!)).toBe("Checked, not named");
     expect(openGaps(rows).some((r) => r.notApplicable)).toBe(false);
     expect(plainAnswer(unread, rows, null)).toContain("has not yet been read");
   });

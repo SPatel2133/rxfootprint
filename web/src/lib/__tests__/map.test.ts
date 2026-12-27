@@ -12,9 +12,10 @@ import { SiteRow } from "@/components/map/SiteRow";
 import { MapLink } from "@/components/SiteLink";
 import { WORLD } from "../geo/shapes";
 import { validateDataset } from "../datasets";
+import { decodeEveryday, validateEverydayPayload } from "../everyday";
 import {
-  circleRing, countTiers, discRing, drawnSites, drugsAt, filterSites, focusedProduct, geoFrom, globalView, globeZoom, groupByPoint, HUBS, isExact, isNear, kmBetween, mapHref, mapTier, matchingProducts, NO_FILTER, parseMapLink, pickFrom, placedAt,
-  placedSummary, pointOf, precisionGroup, precisionText, regionLabel, searchSites, searchView, sharedWith, siteDrugsIndex, siteDrugsLine, siteRoleBadge, TIER_COLOR, TRACE_EXAMPLES, uncertaintyKm, uniqueFeis, unmappedReason, viewFor, zoomCaps,
+  circleRing, countTiers, discRing, drawnSites, drugsAt, feisHref, filterSites, focusedProduct, geoFrom, globalView, globeZoom, greatCircleArc, groupByPoint, HUBS, isExact, isForeignMarketSite, isNear, kmBetween, mapHref, mapTier, matchingProducts, NO_FILTER, parseFeisLink, parseFeisParam, parseMapLink, pickFrom, placedAt,
+  placedSummary, pointOf, precisionGroup, precisionText, regionLabel, searchSites, searchView, sharedWith, siteDrugsIndex, siteDrugsLine, siteRoleBadge, TIER_COLOR, TRACE_EXAMPLES, uncertaintyKm, uniqueFeis, unmappedReason, US_MARKET_POINT, viewFor, zoomCaps, nearText, precisionSkew,
 } from "../map";
 import { TIERS } from "../tiers";
 import type { Factory, GeoPrecision, GeoSource } from "../types";
@@ -24,6 +25,7 @@ const read = (n: string): unknown => JSON.parse(readFileSync(`public/data/${n}.j
 const factories = validateDataset("factories", read("factories"));
 const meta = validateDataset("meta", read("meta"));
 const drugs = validateDataset("search_index", read("search_index"));
+const catalog = [...drugs, ...decodeEveryday(validateEverydayPayload(read("everyday")), factories)];
 const sites = Object.values(factories);
 const geo = meta.geo_summary!;
 const from = (source: GeoSource) => sites.filter((f) => f.geo_source === source);
@@ -108,6 +110,62 @@ describe("the ends of the map", () => {
     expect(regionLabel(300, 420, 200, 126, 390, 844)).toEqual({ side: "below", left: -63, width: 126 });
     expect(regionLabel(380, 830, 200, 126, 390, 844)).toEqual({ side: "above", left: -120, width: 126 });
     expect(regionLabel(395, 420, 200, 126, 390, 844)).toBeNull();
+  });
+});
+
+describe("foreign sites linked to the US market", () => {
+  it("excludes domestic and unknown countries", () => {
+    expect(isForeignMarketSite(undefined)).toBe(false);
+    for (const country of ["US", "USA", "United States", "U.S.", "Puerto Rico", "PR", "unknown", "Country not listed", "ZZ", "XX", "", " "]) {
+      expect(isForeignMarketSite({ country }), country).toBe(false);
+    }
+    for (const country of ["IN", "India", " it ", "Italy"]) expect(isForeignMarketSite({ country })).toBe(true);
+  });
+  it("follows a great circle from India, with exact endpoints and equal distances", () => {
+    const start = [78.4, 17.4] as const;
+    const segments = greatCircleArc(start, US_MARKET_POINT);
+    expect(segments).toHaveLength(1);
+    const line = segments[0]!;
+    expect(line).toHaveLength(41);
+    expect(line[0]).toEqual(start);
+    expect(line.at(-1)).toEqual(US_MARKET_POINT);
+    const step = kmBetween([...start], [...US_MARKET_POINT]) / 40;
+    line.slice(1).forEach(([x, y], i) => {
+      const [prevX, prevY] = line[i]!;
+      expect(kmBetween([prevX!, prevY!], [x!, y!])).toBeCloseTo(step, 6);
+    });
+  });
+  it("splits China to US and back at matching points on the antimeridian", () => {
+    const china = [117, 36.7] as const;
+    for (const [from, to] of [[china, US_MARKET_POINT], [US_MARKET_POINT, china]] as const) {
+      const parts = greatCircleArc(from, to);
+      expect(parts).toHaveLength(2);
+      expect(parts[0]![0]).toEqual(from);
+      expect(parts[1]!.at(-1)).toEqual(to);
+      const [edge, lat] = parts[0]!.at(-1)!;
+      expect(Math.abs(edge!)).toBe(180);
+      expect(parts[1]![0]).toEqual([-edge!, lat]);
+      for (const line of parts) {
+        expect(line.length).toBeGreaterThanOrEqual(2);
+        line.slice(1).forEach(([x], i) => expect(Math.abs(x! - line[i]![0]!)).toBeLessThanOrEqual(180));
+      }
+    }
+  });
+  it("omits invalid and zero-length arcs", () => {
+    for (const point of [US_MARKET_POINT, [NaN, 0], [0, Infinity], [-181, 45], [5, 91]] as const) {
+      expect(greatCircleArc(point, US_MARKET_POINT)).toEqual([]);
+      expect(greatCircleArc(US_MARKET_POINT, point)).toEqual([]);
+    }
+    expect(greatCircleArc([180, 20], [-180, 20])).toEqual([]);
+    expect(greatCircleArc([0, 0], US_MARKET_POINT, 0)).toEqual([]);
+  });
+  it("explains dashed lines only when arcs are drawn", () => {
+    const note = "Dashed arcs join linked sites outside the US to a point in the US. A site may make the dose, the ingredient, or have no stated role. They are not shipping routes.";
+    for (const stacked of [true, false]) {
+      const legend = (showArcs: boolean) => text(renderToStaticMarkup(createElement(Legend, { buildMode: "full", stacked, showArcs })));
+      expect(legend(true)).toContain(note);
+      expect(legend(false)).not.toContain(note);
+    }
   });
 });
 
@@ -206,6 +264,19 @@ describe("counts and shortcuts", () => {
 });
 
 describe("links to the map", () => {
+  it("reads distinct, valid cabinet FEIs in order and filters by the available index", () => {
+    for (const raw of [null, undefined, "", " , ", "abc,000x,123,12 34,+1234,1e04,1234567890123456"]) {
+      expect(parseFeisParam(raw)).toEqual([]);
+    }
+    const raw = "4321, 1234,4321,0001,2345.5,1234";
+    expect(parseFeisParam(raw)).toEqual(["4321", "1234", "0001"]);
+    expect(parseFeisParam(raw, { "1234": factory({ fei: "1234" }) })).toEqual(["1234"]);
+    for (const { fei } of sites) expect(parseFeisParam(fei, factories)).toEqual([fei]);
+  });
+  it("caps a cabinet at 60 distinct valid IDs", () => {
+    const ids = Array.from({ length: 65 }, (_, i) => String(1000 + i));
+    expect(parseFeisParam(["bad", "1000", ...ids].join(","))).toEqual(ids.slice(0, 60));
+  });
   it("reads a site, a product and a drug", () => {
     expect(parseMapLink("?fei=3002808087")).toEqual({ fei: "3002808087", query: "", ndc: false });
     expect(parseMapLink("?ndc=0781-2613")).toEqual({ fei: null, query: "0781-2613", ndc: true });
@@ -213,6 +284,17 @@ describe("links to the map", () => {
     expect(parseMapLink("", "#ndc=0781-2613&fei=3002808087")).toEqual({ fei: "3002808087", query: "0781-2613", ndc: true });
     expect(parseMapLink("?fei=<script>&drug=")).toEqual({ fei: null, query: "", ndc: false });
     expect(parseMapLink("?fei=12345678901").fei).toBeNull();
+  });
+  it("keeps a cabinet's sites behind the hash, with those that are unconfirmed", () => {
+    const href = feisHref(["3002808087", "3011255967"], ["3011255967", "1"]);
+    expect(href).toBe("/map#feis=3002808087,3011255967&unconfirmed=3011255967");
+    expect(parseFeisLink("", href.slice(4))).toEqual({ feis: "3002808087,3011255967", unconfirmed: "3011255967" });
+    expect(parseFeisLink("", feisHref(["3002808087"], []).slice(4))).toEqual({ feis: "3002808087", unconfirmed: "" });
+    // An older link does not say which are unconfirmed, and that is not the same as none.
+    expect(parseFeisLink("?feis=3002808087", "#fei=3002808087")).toEqual({ feis: "3002808087", unconfirmed: null });
+    expect(feisHref(["3002808087"], null)).toBe("/map#feis=3002808087");
+    expect(parseFeisLink("?feis=", "")).toBeNull();
+    expect(parseMapLink("", `${href.slice(4)}&fei=3002808087`)).toEqual({ fei: "3002808087", query: "", ndc: false });
   });
   it("can name every site, also the few with a short facility ID", () => {
     for (const f of sites) expect(parseMapLink(new URL(mapHref({ fei: f.fei }), "https://x.test").search).fei).toBe(f.fei);
@@ -299,6 +381,14 @@ describe("what a reader sees", () => {
     for (const t of TIERS) expect(TIER_COLOR[t] === "#e11d48").toBe(t === "epa_flagged");
     for (const f of sites) expect(mapTier(f) === "epa_flagged").toBe(f.tier === "epa_flagged" || f.epa_violation_flag === true);
   });
+  it("keeps white numbers readable on every badge (WCAG 2.2 AA, 4.5:1)", () => {
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    expect(Object.keys(TIER_COLOR).sort()).toEqual([...TIERS].sort());
+    for (const t of TIERS) expect((luminance("#ffffff") + 0.05) / (luminance(TIER_COLOR[t]) + 0.05), `${t} ${TIER_COLOR[t]}`).toBeGreaterThanOrEqual(4.5);
+  });
   it("says what each point stands for", () => {
     expect(precisionText(from("us_census")[0]!).caveat).toBe("Street address range, not a rooftop");
     for (const f of sites.filter((x) => !placedAt(x))) expect(precisionText(f)).toMatchObject({ badge: "Unmapped", source: null });
@@ -306,7 +396,7 @@ describe("what a reader sees", () => {
   it("carries the counts, the gap note and the tile note in the prerendered page", () => {
     const html = text(renderToStaticMarkup(createElement(FactoryMap, { initialGeo: geo })));
     for (const part of [...placedSummary(geo), GAP_NOTE, TILE_NOTE]) expect(html).toContain(part);
-    expect(text(renderToStaticMarkup(createElement(Legend, { buildMode: "full", stacked: true })))).toContain("Undisclosed is a gap in the record, not proof of pollution.");
+    expect(text(renderToStaticMarkup(createElement(Legend, { buildMode: "full", stacked: true })))).toMatch(/not proof of pollution, and not proof of clean operations/);
     expect(STREET_DOWN).toBe("Street map unavailable — globe and site positions still work.");
   });
   it("draws dots, rings and faded marks on the flat map, and never an unlocated site", () => {
@@ -339,7 +429,10 @@ describe("drug-to-factory linkage helpers and mini-map", () => {
     expect(van).toBeDefined();
     expect(cef).toBeDefined();
     for (const ex of TRACE_EXAMPLES) {
-      expect(searchSites(ex.query, sites, drugs)!.products.length, ex.query).toBeGreaterThan(0);
+      const found = searchSites(ex.query, sites, catalog)!;
+      expect(found.products.length, ex.query).toBeGreaterThan(0);
+      expect([...found.matches.keys()].some((fei) => placedAt(factories[fei]!)), ex.query).toBe(true);
+      expect(ex.label.startsWith(ex.short), ex.label).toBe(true);
     }
     const sampleFei = cef.factories[0]!.fei;
     const entry = idx.get(sampleFei)!;
@@ -413,6 +506,32 @@ describe("drug-to-factory linkage helpers and mini-map", () => {
     expect(text(html)).toContain("Role for this NDC: Finished-dose maker");
     expect(html).toContain('data-trace-stepper="true"');
     expect(html).toContain("Trace vancomycin hydrochloride on map");
+  });
+});
+
+describe("what a point does and does not say", () => {
+  it("says where the close points are, from the data", () => {
+    const close = sites.filter((f) => placedAt(f) && isExact(f));
+    const us = close.filter((f) => f.country === "US").length;
+    expect([us, close.length, close.filter((f) => f.country === "IN").length]).toEqual([279, 306, 0]);
+    expect(precisionSkew(sites)!.short).toBe("279 in the US");
+    expect(precisionSkew(sites)!.text).toBe("279 of the 306 close points are in the US, and none is in India. Most sites elsewhere stand at the middle of an area, not at a building.");
+    expect(precisionSkew([])).toBeNull();
+  });
+
+  it("never gives an area point as an address", () => {
+    const area = factory({ fei: "1", city: "HYDERABAD" });
+    expect(nearText(area)).toBe("Somewhere near Hyderabad, India — exact building not known");
+    expect(nearText(factory({ fei: "2", geo_precision: "street", geo_source: "us_census" }))).toBeNull();
+    expect(nearText(factory({ fei: "3", lat: null, lng: null, geo_precision: "unlocated", geo_source: null }))).toBeNull();
+    expect(text(renderToStaticMarkup(createElement(SiteRow, { factory: area, buildMode: "full", onSelect: () => {}, onHover: () => {} })))).toContain("Somewhere near Hyderabad, India — exact building not known");
+  });
+
+  it("gives a site's drug a related brand name only where it holds for all of its products there", () => {
+    const tablet = { generic_name: "atorvastatin calcium", is_antibiotic: false, dosage_form: "TABLET, FILM COATED", route: "ORAL", strength: "10 mg", ob_group_id: "ATORVASTATIN CALCIUM|TABLET;ORAL|EQ 10MG BASE|AB", factories: [site({ fei: "1", tier: "undisclosed" })] };
+    const one = drug({ ndc: "1-1", best_tier: "undisclosed", ...tablet });
+    expect(drugsAt("1", [one])[0]!.brands).toEqual(["Lipitor"]);
+    expect(drugsAt("1", [one, drug({ ndc: "1-2", best_tier: "undisclosed", ...tablet, route: null })])[0]!.brands).toEqual([]);
   });
 });
 

@@ -11,7 +11,7 @@ import { download } from "@/lib/download";
 import { expiryAsOf, isFlagged } from "@/lib/evidence";
 import { date, isoDay, number, percent, place, plural, siteName } from "@/lib/format";
 import {
-  auditFormulary, auditReportCsv, certifiedElsewhere, columnsInDoubt, formularyVolume, hasRegulatoryFlag, metricVolume, mixedUnits, readFormulary, ROW_TIERS, rowTierLabel, summarise, supplyLabel, VOLUME_LABEL,
+  auditFormulary, auditReportCsv, certifiedElsewhere, columnsInDoubt, formularyVolume, hasRegulatoryFlag, markIncomplete, metricVolume, mixedUnits, readFormulary, ROW_TIERS, rowTierLabel, summarise, supplyLabel, VOLUME_LABEL,
   type AuditRow, type AuditSummary, type FormularyVolume, type Metric, type RowTier,
 } from "@/lib/formulary";
 import type { ColumnMap } from "@/lib/formularyColumns";
@@ -212,7 +212,7 @@ function SectionSwitcher() {
     );
   };
   return (
-    <nav aria-label="Audit sections" className="sticky top-[89px] z-20 -mx-4 mt-6 border-y border-line bg-canvas/95 px-4 py-1.5 backdrop-blur sm:top-14 sm:-mx-6 sm:px-6">
+    <nav aria-label="Audit sections" className="sticky top-[89px] z-20 -mx-4 mt-6 border-y border-line bg-surface/95 px-4 py-1.5 backdrop-blur sm:top-14 sm:-mx-6 sm:px-6">
       <div className="grid grid-cols-3 gap-1 sm:max-w-md">
         {PARTS.map(({ id, label }) => (
           <button
@@ -269,6 +269,7 @@ const AuditLine = memo(function AuditLine({ row, factories, spl, meta, equivalen
             {row.badUnits !== undefined && `, quantity “${row.badUnits}” ignored (not a positive whole number)`}
           </span>
           {row.ndc && (d || row.name) && <span className="block font-mono text-[13px] text-ink-2">{row.ndc}</span>}
+          {row.partialNote && <span data-partial className="block text-[13px] font-medium text-amber-900">{row.partialNote}</span>}
           {row.ndcNormalizedNote && d && (
             <span className="block text-[13px] text-ink-2">
               {row.ndcNormalizedNote}. Read as <span className="font-mono">{d.ndc}</span>
@@ -438,7 +439,10 @@ export function Auditor() {
   const factories = catalog.factoriesState;
   const metaData = useDataset("meta");
   const meta = dataOf(metaData.state);
-  const drugs = catalog.drugs;
+  const { everydayError, everydayLoading } = catalog;
+  const incomplete = everydayError !== null;
+  // Half a catalog would report every everyday drug as unknown, so the audit waits for all of it.
+  const drugs = everydayLoading ? null : catalog.drugs;
   const factoryMap = catalog.factories;
   const asOf = expiryAsOf(meta?.generated_at);
 
@@ -456,7 +460,11 @@ export function Auditor() {
   const linesRef = useRef<HTMLHeadingElement>(null);
 
   const read = useMemo(() => (input && drugs ? readFormulary(input.text, indexesFor(drugs), input.columns) : null), [input, drugs]);
-  const rows = useMemo(() => (read && drugs ? auditFormulary(read.lines, indexesFor(drugs, factoryMap)) : null), [read, drugs, factoryMap]);
+  const rows = useMemo(() => {
+    if (!read || !drugs) return null;
+    const found = auditFormulary(read.lines, indexesFor(drugs, factoryMap));
+    return incomplete ? markIncomplete(found) : found;
+  }, [read, drugs, factoryMap, incomplete]);
   const summary = useMemo(() => (rows ? summarise(rows) : null), [rows]);
   const scopeSplit = useMemo(() => {
     if (!rows) return null;
@@ -573,7 +581,7 @@ export function Auditor() {
         </p>
 
         <div
-          className={`mt-4 rounded-md border border-dashed p-1 ${dragging ? "border-ink bg-canvas" : "border-line-strong"}`}
+          className={`mt-4 rounded-md border border-dashed p-1 ${dragging ? "border-ink bg-canvas" : "border-field"}`}
           onDragOver={(e) => {
             e.preventDefault();
             setDragging(true);
@@ -637,10 +645,15 @@ export function Auditor() {
 
       {index.state.status === "error" && (
         <div className="mt-6">
-          <LoadError what="the drug index" message={index.state.message} onRetry={index.retry} />
+          <LoadError what="the drug index" message={index.state.message} onRetry={catalog.retryAll} />
         </div>
       )}
-      {input && index.state.status === "loading" && (
+      {everydayError && (
+        <div data-everyday-error className="mt-6">
+          <LoadError what="the everyday drug catalog, so this audit covers only part of it. Names that found nothing are marked as not checked, and names that found something as partial. The P&T brief waits until it loads" message={everydayError.message} onRetry={everydayError.retry} />
+        </div>
+      )}
+      {input && (index.state.status === "loading" || everydayLoading) && (
         <p role="status" className="mt-6 text-ink-2">
           Loading the drug index to check {plural(input.count, "line")}…
         </p>
@@ -675,7 +688,7 @@ export function Auditor() {
                 >
                   <Download className="size-4" aria-hidden="true" /> Download audit report (CSV)
                 </button>
-                {summary.matched > 0 && <BriefActions brief={brief} disabled={meta === null || factories.state.status === "loading" || companyData.state.status === "loading"} />}
+                {summary.matched > 0 && <BriefActions brief={brief} disabled={incomplete || meta === null || factories.state.status === "loading" || companyData.state.status === "loading"} />}
               </div>
             </div>
 
@@ -695,14 +708,14 @@ export function Auditor() {
                 <LoadError
                   what="the factory records, so BSI certificate scope is not checked and no supplier letters can be written"
                   message={factories.state.message}
-                  onRetry={factories.retry}
+                  onRetry={catalog.retryAll}
                 />
               </div>
             )}
 
             {summary.matched === 0 ? (
               <div className="card mt-5 p-5">
-                <p className="font-medium">None of these lines matched the index.</p>
+                <p className="font-medium">{everydayError ? "None of these lines matched the part of the catalog that loaded. The rest was not checked." : "None of these lines matched the index."}</p>
                 <p className="mt-1 max-w-[65ch] text-sm text-ink-2">
                   Check the column mapping above, if your file has more than one column. The index covers US prescription antibiotics and everyday prescription generics (not OTC products), so a valid NDC can still be missing.
                 </p>

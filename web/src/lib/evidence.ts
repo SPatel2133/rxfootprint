@@ -3,8 +3,10 @@ import { date, isoDay, place, plural, siteName } from "./format";
 import { orderedSites, orderDate } from "./orders";
 import { strictest } from "./pnec";
 import { apiDeclarations, declarationName, declaredNames, declaredOnLabel, directDeclarations, fdfDeclarations, isRepackLabel, labelCited, operationNames, sourceChain, sourceDeclarations, splFor } from "./spl";
-import { bsiScope, CERTIFIED_ELSEWHERE, holdsBsiCertificate, isDocumented, isLabelTextLink, namesDrug, recordOf } from "./tiers";
+import { bsiScope, CERTIFIED_ELSEWHERE, declaresApi, holdsBsiCertificate, isDocumented, isFlagged, isLabelTextLink, namesDrug, recordOf } from "./tiers";
 import type { BsiCertificate, CertifiedStage, Drug, EvidenceKey, EvidenceStatus, Factory, FactoryLink, FactoryMap, IngredientPnec, LifecycleStatus, Pnec, SplDeclaration, SplMap } from "./types";
+
+export { declaresApi, isFlagged };
 
 export const STATUS_LABEL: Record<EvidenceStatus, string> = {
   documented: "Documented",
@@ -37,12 +39,17 @@ export interface EvidenceRow {
   notFetched?: true;
 }
 
+/** For letters and exports, which keep their exact terms. The page uses pageStatusLabel. */
 export const rowStatusLabel = (r: EvidenceRow): string =>
   r.notApplicable ? "Not applicable" : r.unchecked ? "Not checked" : r.notFetched && r.status === "unresolved" ? "Label not read" : STATUS_LABEL[r.status];
 
-/** The product record names this site as an API maker. DECRS registrations never count. */
-export const declaresApi = (f: FactoryLink): boolean =>
-  f.product_role_declaration ? f.product_role_declaration === "api_only_declared" : f.api_mfr === true;
+const NO_API_MAKER = "No record names the site that made the active ingredient for this NDC.";
+/** The same status in the page's own words: a label nobody has read is not a label that names no one. */
+export const pageStatusLabel = (r: EvidenceRow): string =>
+  r.notApplicable ? "Does not apply"
+    : r.notFetched && r.status === "unresolved" ? "Not checked yet"
+      : r.status === "unresolved" && !r.unchecked && r.detail === NO_API_MAKER ? "Checked, not named"
+        : rowStatusLabel(r);
 
 const sameFei = (a: string | null | undefined, b: string) => Boolean(a) && a!.replace(/^0+/, "") === b.replace(/^0+/, "");
 
@@ -215,7 +222,6 @@ export const certificateStandard = (c: BsiCertificate): string =>
 /** An EPA flag replaces the tier, so a flagged site needs its evidence list read too. A site certificate is not company reporting. */
 const reportsPublicly = (f: FactoryLink, factories: FactoryMap | null) =>
   f.tier === "company_disclosed" || Boolean(recordOf(f, factories)?.evidence.some((e) => e.level === "company_disclosed"));
-export const isFlagged = (f: FactoryLink): boolean => f.epa_violation_flag === true || f.tier === "epa_flagged";
 
 const of = (n: number, total: number) => (total === 1 ? "The linked site" : `${n} of ${total} linked sites`);
 const names = (sites: FactoryLink[]) => [...new Set(sites.map(siteName))].join("; ");
@@ -358,7 +364,7 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
       if (unreadLabel) {
         return "FDA label on DailyMed has not yet been read for this product. Historical ProPublica records name no active-ingredient maker.";
       }
-      return "No record names the site that made the active ingredient for this NDC.";
+      return NO_API_MAKER;
     }),
     // A link without a stated role is not evidence of finished-dose manufacture. Only the label's own declaration is.
     identity("fdf_identity", labelFdf.length > 0, sourceFdf.length > 0, (status) => {
@@ -437,7 +443,7 @@ export function evidenceVerdict(drug: Drug, rows: EvidenceRow[], spl: SplMap | n
   const sourceMatched = label && fdfDeclarations(label, "source").some((d) => d.fei);
   const unmatched = (list: SplDeclaration[]) => list.some((d) => !d.fei);
   const points = [
-    drug.factories.length === 0 && "No source links this product to a factory",
+    drug.factories.length === 0 && (!drug.is_antibiotic && drug.spl_status === "not_fetched" && !label ? "Not linked in ProPublica’s generic factory file; FDA label not yet read" : "No source links this product to a factory"),
     textOnly(drug.factories) && "Linked only by unconfirmed label text",
     fdf === "documented"
       ? own ? "Label declares finished-dose site" : label ? (sourceMatched || !unmatched(fdfDeclarations(label, "source")) ? "Source product’s label declares finished-dose site" : "Source product’s label declares finished-dose site, with no matched facility") : "Finished-dose site documented"
@@ -484,6 +490,11 @@ export function plainAnswer(drug: Drug, rows: EvidenceRow[], spl: SplMap | null 
   const steps = label ? sourceChain(label).length : 0;
   const history = drug.factories.filter(declaresApi);
   const sentences: string[] = [];
+
+  // Nobody has looked yet, so the answer must not read like the result of a search.
+  if (drug.factories.length === 0 && drug.spl_status === "not_fetched" && !label && !drug.is_antibiotic) {
+    return "Not checked yet: this product is not linked to a factory in ProPublica’s generic-drug file, and we have not read its DailyMed FDA label. We do not know who made it, or who made the active ingredient.";
+  }
 
   let makerKnown = true;
   if (own.fdf.matched.length > 0) {
@@ -559,7 +570,7 @@ export function linkCaveat(drug: Drug): string | null {
   return `${which} on an address match that nobody has confirmed.${weak.some((f) => f.address_match_contradicted) ? " The label’s own text names another place." : ""}`;
 }
 
-export const SAFETY_LINE = "A gap in the record is not evidence of pollution. Don’t stop or switch a medicine because of this page.";
+export const SAFETY_LINE = "A gap in the record is not evidence of pollution, and not evidence of clean operations. Don’t stop or switch a medicine because of this page.";
 
 // ---------- discharge targets in plain words ----------
 

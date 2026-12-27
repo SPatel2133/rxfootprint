@@ -392,7 +392,7 @@ export function CanadaAuditor() {
           </span>
         </p>
         <div
-          className={`mt-4 rounded-md border border-dashed p-1 ${dragging ? "border-ink bg-canvas" : "border-line-strong"}`}
+          className={`mt-4 rounded-md border border-dashed p-1 ${dragging ? "border-ink bg-canvas" : "border-field"}`}
           onDragOver={(e) => {
             e.preventDefault();
             setDragging(true);

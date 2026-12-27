@@ -20,7 +20,7 @@ function WorldMap({ hotspots, selected }: { hotspots: Hotspot[]; selected: strin
   const br = projectWorld(96, 7);
   return (
     <svg viewBox={`0 0 ${WORLD.width} ${WORLD.height}`} className="h-auto w-full" role="img" aria-label={`World map marking ${plural(hotspots.length, "hotspot")}`}>
-      <path d={WORLD_LAND} className="fill-zinc-200" />
+      <path d={WORLD_LAND} className="fill-line" />
       <path d={WORLD_BORDERS} className="fill-none stroke-white" strokeWidth={0.6} />
       {tl && br && <rect x={tl[0]} y={tl[1]} width={br[0] - tl[0]} height={br[1] - tl[1]} className="fill-none stroke-ink" strokeWidth={1} />}
       {hotspots.map((h) => {
@@ -51,7 +51,7 @@ function LocatorMap({ hotspot: h }: { hotspot: Hotspot }) {
   const y = Math.min(Math.max(p[1] - size / 2, 0), WORLD.height - size);
   return (
     <svg viewBox={`${x} ${y} ${size} ${size}`} className="h-auto w-full" role="img" aria-label={`Map showing ${h.name}, ${countryName(h.country)}`}>
-      <path d={WORLD_LAND} className="fill-zinc-200" />
+      <path d={WORLD_LAND} className="fill-line" />
       <path d={WORLD_BORDERS} className="fill-none stroke-white" strokeWidth={0.5} />
       <circle cx={p[0]} cy={p[1]} r={3} strokeWidth={0.7} className="fill-ink stroke-white" />
       <text
@@ -72,8 +72,8 @@ function LocatorMap({ hotspot: h }: { hotspot: Hotspot }) {
 function RegionMap({ hotspots, selected, onSelect }: { hotspots: Hotspot[]; selected: string; onSelect: (id: string) => void }) {
   return (
     <svg viewBox={`0 0 ${INDIA.width} ${INDIA.height}`} className="h-auto w-full" role="group" aria-label="Map of India with selectable hotspots">
-      <path d={INDIA_REGION_LAND} className="fill-zinc-100" />
-      <path d={INDIA_OUTLINE} className="fill-zinc-200 stroke-white" strokeWidth={1} />
+      <path d={INDIA_REGION_LAND} className="fill-canvas" />
+      <path d={INDIA_OUTLINE} className="fill-line stroke-white" strokeWidth={1} />
       {hotspots.map((h) => {
         const p = projectIndia(h.lng, h.lat);
         if (!p) return null;
@@ -103,7 +103,7 @@ function RegionMap({ hotspots, selected, onSelect }: { hotspots: Hotspot[]; sele
               y={y + 5}
               textAnchor={west ? "end" : "start"}
               className={`fill-ink text-[14px] [paint-order:stroke] ${on ? "font-semibold" : ""}`}
-              stroke="#f4f4f5"
+              stroke="#f4f2f0"
               strokeWidth={4}
               strokeLinejoin="round"
             >
@@ -209,7 +209,7 @@ function HotspotDetail({ h }: { h: Hotspot }) {
       )}
       {sites.length > 0 && (
         <details className="group mt-6 border-t border-line pt-4">
-          <summary className="inline-flex min-h-8 items-center text-sm font-medium underline decoration-zinc-400 underline-offset-[3px]">
+          <summary className="inline-flex min-h-8 items-center text-sm font-medium underline decoration-line-strong underline-offset-[3px]">
             Factories we place in this region ({sites.length})
           </summary>
           <p className="mt-2 text-sm text-ink-2">

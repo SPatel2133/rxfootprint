@@ -9,8 +9,8 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef } from "react";
 import { place, plural, siteName } from "@/lib/format";
 import {
-  BASIN_KM, discRing, drawnSites, globalView, GLOBE_MAX_ZOOM, groupByPoint, isExact, MAP_COLORS, mapTier, pickFrom, placedAt, pointOf, precisionText, regionLabel, siteDrugsLine, STREET_MAX_ZOOM, STREET_STYLE, TIER_COLOR, TILE_HOST, uncertaintyKm,
-  uniqueFeis, type SiteDrugsEntry, type View,
+  BASIN_KM, discRing, drawnSites, globalView, GLOBE_MAX_ZOOM, greatCircleArc, groupByPoint, isExact, isForeignMarketSite, MAP_COLORS, mapTier, pickFrom, placedAt, pointOf, precisionText, regionLabel, siteDrugsLine, STREET_MAX_ZOOM, STREET_STYLE, TIER_COLOR, TILE_HOST, uncertaintyKm,
+  uniqueFeis, US_MARKET_POINT, type SiteDrugsEntry, type View,
 } from "@/lib/map";
 import { tierRank } from "@/lib/tiers";
 import type { Factory, FactoryMap, GeoSummary, Hotspot } from "@/lib/types";
@@ -46,6 +46,8 @@ export interface GlobeMapProps {
   drugsIndex?: Map<string, SiteDrugsEntry> | null;
   /** Mapped factories when tracing one specific drug product. */
   tracedSites?: TracedPin[];
+  /** A cabinet can highlight sites without numbered drug pins. */
+  arcFeis?: ReadonlySet<string>;
   /** When true, hides antibiotic-only BSI/company/hotspot colors during an everyday drug trace. */
   nonAntibioticTrace?: boolean;
   onResetGlobe?: () => void;
@@ -61,6 +63,20 @@ const collection = (features: GeoJSON.Feature[]): Json => ({ type: "FeatureColle
 const disc = (lng: number, lat: number, km: number, properties: object): GeoJSON.Feature => ({
   type: "Feature", properties, geometry: { type: "Polygon", coordinates: [discRing(lng, lat, km)] },
 });
+
+function supplyArcs(feis: ReadonlySet<string>, factories: FactoryMap): Json {
+  const features: GeoJSON.Feature[] = [];
+  for (const fei of feis) {
+    const f = factories[fei];
+    const at = f && placedAt(f);
+    if (!at || !isForeignMarketSite(f)) continue;
+    const coordinates = greatCircleArc([at.lng, at.lat], US_MARKET_POINT);
+    if (coordinates.length) features.push({ type: "Feature", properties: { fei }, geometry: { type: "MultiLineString", coordinates } });
+  }
+  if (!features.length) return EMPTY;
+  features.push({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [...US_MARKET_POINT] } });
+  return collection(features);
+}
 
 /** Street tiles start here, a little before the globe's own limit is reached. */
 const STREET_FROM = GLOBE_MAX_ZOOM - 0.25;
@@ -98,6 +114,7 @@ const localStyle = (): StyleSpecification => ({
     world: { type: "geojson", data: "/geo/world-50m.json", maxzoom: 6 },
     basins: { type: "geojson", data: EMPTY },
     discs: { type: "geojson", data: EMPTY },
+    arcs: { type: "geojson", data: EMPTY },
     sites: { type: "geojson", data: EMPTY, maxzoom: 12 },
   },
   layers: [
@@ -111,6 +128,12 @@ const localStyle = (): StyleSpecification => ({
     { id: "basins", type: "line", source: "basins", minzoom: 5, paint: { "line-color": MAP_COLORS.hotspot, "line-width": 1.25, "line-dasharray": [4, 3], "line-opacity": 0.8 } },
     { id: "discs", type: "fill", source: "discs", minzoom: 8, paint: { "fill-color": ["get", "color"], "fill-opacity": 0.05 } },
     { id: "disc-edges", type: "line", source: "discs", minzoom: 8, paint: { "line-color": ["get", "color"], "line-width": 1, "line-opacity": 0.3 } },
+    { id: "supply-arcs", type: "line", source: "arcs", filter: ["==", "$type", "LineString"], paint: {
+      "line-color": "#494b88", "line-width": 1.7, "line-dasharray": [2, 2], "line-opacity": 0.7,
+    } },
+    { id: "us-market-dot", type: "circle", source: "arcs", filter: ["==", "$type", "Point"], paint: {
+      "circle-radius": 4, "circle-color": "#ffffff", "circle-stroke-color": "#494b88", "circle-stroke-width": 2, "circle-stroke-opacity": 0.85,
+    } },
     { id: "traced-halo", type: "circle", source: "sites", filter: TRACED, paint: { "circle-radius": radius(6), "circle-color": ["get", "color"], "circle-opacity": 0.16, "circle-stroke-width": 1.5, "circle-stroke-color": ["get", "color"], "circle-stroke-opacity": 0.45 } },
     { id: "tri-ring", type: "circle", source: "sites", filter: ["all", ["==", ["get", "tri"], true], ["==", ["get", "on"], true]], paint: { "circle-radius": radius(3.5), "circle-opacity": 0, "circle-stroke-width": 1.5, "circle-stroke-color": "#0f766e", "circle-stroke-opacity": 0.9 } },
     { id: "halos", type: "circle", source: "sites", filter: AREA, layout: { "circle-sort-key": ["get", "order"] }, paint: { "circle-radius": radius(1.5), "circle-color": "#ffffff", "circle-opacity": FADED } },
@@ -289,10 +312,13 @@ export default function GlobeMap(props: GlobeMapProps) {
     };
     const source = (id: string) => map.getSource(id) as GeoJSONSource;
     const sync = () => {
-      const { sites, shown, geo, hotspots, tracedSites = [], nonAntibioticTrace = false } = latest.current;
+      const { sites, factories, shown, geo, hotspots, tracedSites = [], arcFeis, nonAntibioticTrace = false } = latest.current;
       const groups = groupByPoint(sites);
       const discs = new Map<string, GeoJSON.Feature>();
       const tracedSet = new Set(tracedSites.map((t) => t.fei));
+      const arcs = supplyArcs(arcFeis ?? tracedSet, factories);
+      source("arcs").setData(arcs);
+      state.arcs = String(arcs.features.filter((f) => f.geometry.type === "MultiLineString").length);
       const dimming = tracedSet.size > 0 ? 0.12 : 0.15;
       if (map.getLayer("dots")) map.setPaintProperty("dots", "circle-opacity", ["case", ["get", "on"], 1, dimming]);
       if (map.getLayer("rings")) {
@@ -487,6 +513,7 @@ export default function GlobeMap(props: GlobeMapProps) {
         badge.style.background = first.color;
         badge.textContent = items.length > 1 ? `${items[0]!.index}–${items.at(-1)!.index}` : String(first.index);
         const textSpan = document.createElement("span");
+        textSpan.className = "map-trace-label";
         textSpan.textContent = first.shortLabel;
         button.append(badge, textSpan);
         if (items.length === 1 && first.tag) {
@@ -545,8 +572,8 @@ export default function GlobeMap(props: GlobeMapProps) {
     };
   }, []);
 
-  const { sites, shown, geo, hotspots, selected, hovered, flight, retry, cooperative, tracedSites, nonAntibioticTrace } = props;
-  useEffect(() => api.current?.sync(), [sites, shown, geo, hotspots, tracedSites, nonAntibioticTrace]);
+  const { sites, shown, geo, hotspots, selected, hovered, flight, retry, cooperative, tracedSites, arcFeis, nonAntibioticTrace } = props;
+  useEffect(() => api.current?.sync(), [sites, shown, geo, hotspots, tracedSites, arcFeis, nonAntibioticTrace]);
   useEffect(() => api.current?.trace(), [tracedSites]);
   useEffect(() => api.current?.marks(), [selected, hovered]);
   const flown = useRef(flight);
@@ -569,14 +596,13 @@ export default function GlobeMap(props: GlobeMapProps) {
         <p className="text-ink-2" />
         <p hidden className="mt-0.5 text-[12px] text-ink-2" />
       </div>
-      {/* Out of the tab order: the map itself is one stop and answers to plus and minus. */}
       <div className="absolute right-3 bottom-9 flex flex-col overflow-hidden rounded-md border border-line bg-surface shadow-sm">
         {([["Zoom in", 1, "+"], ["Zoom out", -1, "−"]] as const).map(([name, by, sign]) => (
-          <button key={name} type="button" tabIndex={-1} aria-label={name} onClick={() => api.current?.zoomBy(by)} className="grid size-9 place-items-center text-xl leading-none text-ink-2 not-first:border-t not-first:border-line hover:bg-canvas hover:text-ink">
+          <button key={name} type="button" aria-label={name} onClick={() => api.current?.zoomBy(by)} className="grid size-9 place-items-center text-xl leading-none text-ink-2 not-first:border-t not-first:border-line hover:bg-canvas hover:text-ink">
             <span aria-hidden="true">{sign}</span>
           </button>
         ))}
-        <button type="button" tabIndex={-1} aria-label="Reset globe view" title="Reset globe view" onClick={() => (latest.current.onResetGlobe ? latest.current.onResetGlobe() : api.current?.fly({ view: null }))} className="grid size-9 place-items-center border-t border-line text-ink-2 hover:bg-canvas hover:text-ink">
+        <button type="button" aria-label="Reset globe view" title="Reset globe view" onClick={() => (latest.current.onResetGlobe ? latest.current.onResetGlobe() : api.current?.fly({ view: null }))} className="grid size-9 place-items-center border-t border-line text-ink-2 hover:bg-canvas hover:text-ink">
           <Globe className="size-4" aria-hidden="true" />
         </button>
       </div>

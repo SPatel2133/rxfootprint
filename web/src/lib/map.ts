@@ -1,5 +1,7 @@
+import { geoInterpolate } from "d3-geo";
+import { brandOrder, relatedBrands, type BrandMatch } from "./brands";
 import { siteRole } from "./evidence";
-import { countryName, number, plural } from "./format";
+import { countryName, number, place, plural } from "./format";
 import { wordTable } from "./lookup";
 import { ndcKeys } from "./ndc";
 import { buildSearch, searchDrugs, type SearchEntry } from "./search";
@@ -20,7 +22,7 @@ export const MAP_COLORS = {
 
 /** Red is for EPA flags alone. */
 export const TIER_COLOR: Record<Tier, string> = {
-  bsi_certified: "#059669", company_disclosed: "#0284c7", undisclosed: "#64748b", hotspot_undisclosed: "#b45309", epa_flagged: "#e11d48",
+  bsi_certified: "#047857", company_disclosed: "#0369a1", undisclosed: "#64748b", hotspot_undisclosed: "#b45309", epa_flagged: "#e11d48",
 };
 
 /**
@@ -67,6 +69,52 @@ export function uncertaintyKm(f: Factory, geo: GeoSummary | null | undefined): n
 
 const RAD = Math.PI / 180;
 const EARTH_KM = 6371;
+
+export const US_MARKET_POINT: readonly [number, number] = [-98.5, 39.8];
+
+export function isForeignMarketSite(f: Pick<Factory, "country"> | undefined): boolean {
+  const country = f?.country?.trim().toUpperCase().replaceAll(".", "").replace(/\s+/g, " ");
+  if (!country || !/^[A-Z]{2}/.test(country)) return false;
+  if (/^(?:UNKNOWN|UNK|NOT |COUNTRY NOT |UNSPECIFIED|NULL|NONE)/.test(country)) return false;
+  if (country.length === 2 && (country === "ZZ" || countryName(country) === country)) return false;
+  return !["US", "USA", "UNITED STATES", "UNITED STATES OF AMERICA", "PR", "PRI", "PUERTO RICO"].includes(country);
+}
+
+/** Split the great circle at the same latitude on both edges of the map. */
+export function greatCircleArc(from: readonly [number, number], to: readonly [number, number], steps = 40): GeoJSON.Position[][] {
+  if (!Number.isSafeInteger(steps) || steps < 1) return [];
+  for (const [lng, lat] of [from, to]) {
+    if (!Number.isFinite(lng) || !Number.isFinite(lat) || Math.abs(lng) > 180 || Math.abs(lat) > 90) return [];
+  }
+  if (pointKey({ lng: from[0], lat: from[1] }) === pointKey({ lng: to[0], lat: to[1] })) return [];
+
+  const at = geoInterpolate([...from], [...to]);
+  const segments: GeoJSON.Position[][] = [];
+  let line: GeoJSON.Position[] = [[...from]];
+  let last = from[0];
+  for (let i = 1; i <= steps; i++) {
+    const [lng, lat] = i === steps ? to : at(i / steps);
+    if (Math.abs(lng - last) > 180) {
+      const edge = Math.sign(last) * 180;
+      // Bisect in geodesic distance, since longitude can change rapidly near a pole.
+      let lo = (i - 1) / steps;
+      let hi = i / steps;
+      for (let j = 0; j < 24; j++) {
+        const mid = (lo + hi) / 2;
+        if (at(mid)[0] * edge > 0) lo = mid;
+        else hi = mid;
+      }
+      const crossing = at((lo + hi) / 2)[1];
+      if (last !== edge) line.push([edge, crossing]);
+      if (line.length > 1) segments.push(line);
+      line = lng === -edge ? [] : [[-edge, crossing]];
+    }
+    line.push([lng, lat]);
+    last = lng;
+  }
+  if (line.length > 1) segments.push(line);
+  return segments;
+}
 
 /** A circle on the ground as a closed counterclockwise ring. Every point is on the circle, also around a pole, where the longitudes run through all of them. */
 export function circleRing(lng: number, lat: number, km: number, steps = 64): [number, number][] {
@@ -136,6 +184,24 @@ export const placedSummary = (g: GeoSummary): string[] => [
   `${number(g.by_precision.facility_reported + g.by_precision.street)} to facility or street level`,
   `${number(g.unlocated_count)} unmapped`,
 ];
+
+export interface PrecisionSkew { text: string; short: string }
+
+/** How much of the close placing is in one country, in words. Null when the sites give no such pattern. */
+export function precisionSkew(factories: Factory[]): PrecisionSkew | null {
+  const exact = factories.filter(isExactlyPlaced);
+  const us = exact.filter((f) => f.country === "US").length;
+  if (exact.length === 0 || us / exact.length < 0.75) return null;
+  const india = exact.filter((f) => f.country === "IN").length;
+  return {
+    text: `${number(us)} of the ${number(exact.length)} close points are in the US, and ${india === 0 ? "none is" : `${number(india)} ${india === 1 ? "is" : "are"}`} in India. Most sites elsewhere stand at the middle of an area, not at a building.`,
+    short: `${number(us)} in the US`,
+  };
+}
+const isExactlyPlaced = (f: Factory) => placedAt(f) !== null && isExact(f);
+
+/** For a site we can place only by its area. */
+export const nearText = (f: Factory): string | null => (precisionGroup(f) === "area" ? `Somewhere near ${place(f)} — exact building not known` : null);
 
 /** The same reason in one line, for a list. */
 export const unmappedReason = (f: Factory): string =>
@@ -309,16 +375,26 @@ export const countTiers = (factories: Factory[]): { tier: Tier; count: number }[
   TIERS.map((tier) => ({ tier, count: factories.filter((f) => mapTier(f) === tier).length }));
 
 /** Products behind one site, by drug, those with the most products first. */
-export function drugsAt(fei: string, drugs: Drug[]): { name: string; count: number; antibiotic: boolean; unconfirmed: SiteMatch["unconfirmed"] }[] {
-  const found = new Map<string, { name: string; count: number; antibiotic: boolean; unconfirmed: SiteMatch["unconfirmed"] }>();
+export interface SiteDrug {
+  name: string;
+  count: number;
+  antibiotic: boolean;
+  unconfirmed: SiteMatch["unconfirmed"];
+  /** Related brand names that hold for every one of these products. One vial among the tablets leaves none. */
+  brands: string[];
+}
+
+export function drugsAt(fei: string, drugs: Drug[]): SiteDrug[] {
+  const found = new Map<string, SiteDrug>();
   for (const d of drugs) {
     const link = d.factories.find((f) => f.fei === fei);
     if (!link) continue;
     const name = d.generic_name.toLowerCase();
     const unconfirmed = isLabelTextLink(link) ? "label_text" : link.unconfirmed_address_match ? "address" : null;
     const seen = found.get(name);
-    if (seen) Object.assign(seen, { count: seen.count + 1, unconfirmed: unconfirmed && seen.unconfirmed });
-    else found.set(name, { name, count: 1, antibiotic: d.is_antibiotic, unconfirmed });
+    const brands = seen?.brands.length === 0 ? [] : relatedBrands(d);
+    if (seen) Object.assign(seen, { count: seen.count + 1, unconfirmed: unconfirmed && seen.unconfirmed, brands: seen.brands.filter((b) => brands.includes(b)) });
+    else found.set(name, { name, count: 1, antibiotic: d.is_antibiotic, unconfirmed, brands });
   }
   return [...found.values()].sort((a, b) => Number(b.antibiotic) - Number(a.antibiotic) || b.count - a.count || a.name.localeCompare(b.name));
 }
@@ -388,9 +464,10 @@ export const focusedProduct = (search: SiteSearch | null): Drug | null =>
 
 export interface MatchedProduct { drug: Drug; siteCount: number; mappedCount: number }
 
-/** Deduplicated matching products sorted for picking one exact bottle to trace on the globe. */
-export function matchingProducts(search: SiteSearch | null, factories: FactoryMap | null): MatchedProduct[] {
+/** Deduplicated matching products sorted for picking one exact bottle to trace on the globe. A search by brand puts that brand first. */
+export function matchingProducts(search: SiteSearch | null, factories: FactoryMap | null, brand: BrandMatch | null = null): MatchedProduct[] {
   if (!search || search.products.length <= 1) return [];
+  const order = new Map(brand ? search.products.map((d) => [d, brandOrder(d, brand)]) : []);
   return search.products
     .map((drug) => {
       const feis = [...new Set(drug.factories.map((l) => l.fei))];
@@ -398,6 +475,7 @@ export function matchingProducts(search: SiteSearch | null, factories: FactoryMa
       return { drug, siteCount: feis.length, mappedCount };
     })
     .sort((a, b) =>
+      (brand ? order.get(a.drug)! - order.get(b.drug)! : 0) ||
       Number(b.mappedCount > 0) - Number(a.mappedCount > 0) ||
       (b.drug.medicaid_rx_2025 ?? 0) - (a.drug.medicaid_rx_2025 ?? 0) ||
       b.siteCount - a.siteCount ||
@@ -424,20 +502,49 @@ export function siteRoleBadge(drug: Drug, fei: string, splMap: SplMap | null): S
 }
 
 /** Real indexed examples for one-click drug-to-factory tracing on /map. */
-export const TRACE_EXAMPLES: readonly { label: string; query: string }[] = [
-  { label: "Ibuprofen", query: "ibuprofen" },
-  { label: "Metformin", query: "metformin" },
-  { label: "Vancomycin 1 g", query: "63323-284" },
-  { label: "Ceftriaxone 1 g", query: "67184-1007" },
+export const TRACE_EXAMPLES: readonly { label: string; short: string; query: string }[] = [
+  { label: "Advil (ibuprofen)", short: "Advil", query: "advil" },
+  { label: "Lipitor (atorvastatin)", short: "Lipitor", query: "lipitor" },
+  { label: "Zoloft (sertraline)", short: "Zoloft", query: "zoloft" },
+  { label: "Vancomycin 1 g", short: "Vancomycin", query: "63323-284" },
 ];
 
 // ---------- links ----------
+
+/** A link to several sites holds no more than this. */
+export const MAX_MAP_FEIS = 60;
+
+export function parseFeisParam(raw: string | null | undefined, factories?: FactoryMap | null): string[] {
+  const feis = new Set<string>();
+  for (const token of raw?.split(",") ?? []) {
+    const fei = token.trim();
+    // The index includes a legacy three-digit FEI. Only trust those with a matching record.
+    if (!/^\d{4,15}$/.test(fei) && !(factories && /^\d{3}$/.test(fei))) continue;
+    if (factories && !Object.hasOwn(factories, fei)) continue;
+    feis.add(fei);
+    if (feis.size === MAX_MAP_FEIS) break;
+  }
+  return [...feis];
+}
+
+/** A cabinet's sites, after a hash, because the list hints at the medicines. The second list names those that no confirmed link ties to the cabinet. */
+export function feisHref(feis: readonly string[], unconfirmed: readonly string[] | null): string {
+  const held = feis.slice(0, MAX_MAP_FEIS);
+  return `/map#feis=${held.join(",")}${unconfirmed ? `&unconfirmed=${unconfirmed.filter((f) => held.includes(f)).join(",")}` : ""}`;
+}
+
+/** Reads ?feis= too, from links made before the list moved behind the hash. `unconfirmed` is null where the link does not say. */
+export function parseFeisLink(search: string, hash: string): { feis: string; unconfirmed: string | null } | null {
+  const p = new URLSearchParams(/^#feis=/.test(hash) ? hash.slice(1) : search);
+  const feis = p.get("feis")?.trim();
+  return feis ? { feis, unconfirmed: p.get("unconfirmed") } : null;
+}
 
 export interface MapLink { fei: string | null; query: string; ndc: boolean }
 
 /** Reads ?fei=, ?ndc= and ?drug=. After a hash the same words work, and the browser never sends those to our server. */
 export function parseMapLink(search: string, hash = ""): MapLink {
-  const p = new URLSearchParams(/^#(fei|ndc|drug)=/.test(hash) ? hash.slice(1) : search);
+  const p = new URLSearchParams(/^#(feis?|ndc|drug)=/.test(hash) ? hash.slice(1) : search);
   const text = (name: string) => p.get(name)?.trim().slice(0, 120) || null;
   const fei = text("fei");
   const ndc = text("ndc");

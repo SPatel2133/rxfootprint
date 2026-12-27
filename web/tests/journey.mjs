@@ -22,7 +22,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const WEB = path.resolve(import.meta.dirname, "..");
-const ROUTES = ["/", "/map", "/audit", "/leaderboard", "/hotspots", "/canada"];
+const ROUTES = ["/", "/cabinet", "/map", "/audit", "/leaderboard", "/hotspots", "/canada"];
 const SIZES = [
   { name: "desktop", width: 1280, height: 900, mobile: false },
   { name: "mobile", width: 390, height: 844, mobile: true },
@@ -32,6 +32,10 @@ const STEP_TIMEOUT = 20_000;
 const EXPIRING_SOON_DAYS = 30;
 /** Largest layout shift a page may show while it loads. "Good" is 0.1. */
 const MAX_CLS = 0.05;
+/** The narrowest phone, for the pages that people open from a shared link. */
+const SMALL = { name: "small", width: 320, height: 568, mobile: true };
+/** Link previews. The other pages use the home page's image. */
+const OG_IMAGES = { "/": "/og/home.png", "/cabinet": "/og/cabinet.png", "/map": "/og/map.png", "/audit": "/og/audit.png" };
 /** Smallest side of a control on the hotspots and Canada pages, in CSS pixels. Links inside a sentence are exempt, as in WCAG 2.5.8. */
 const MIN_TARGET = 32;
 /** The first search result starts above this line on both screens, in CSS pixels. */
@@ -201,6 +205,8 @@ async function openPage(cdp, origin, size, { scale = 1 } = {}) {
   let expected = null;
   const report = (text, url) => expected && (url ?? text).includes(expected) ? undefined : problems.push(text);
   const requests = new Map();
+  /** Every address, header and body the page sent, as the server gets it. Chrome keeps what stands after "#" to itself. */
+  const sent = [];
   let quietSince = Date.now();
   let dataLoaded = 0;
   const finished = (id) => {
@@ -251,6 +257,7 @@ async function openPage(cdp, origin, size, { scale = 1 } = {}) {
     } else if (method === "Log.entryAdded" && p.entry.level === "error") {
       report(`Browser error: ${p.entry.text} ${p.entry.url ?? ""}`, p.entry.url);
     } else if (method === "Network.requestWillBeSent") {
+      sent.push(JSON.stringify([p.request.url, p.request.headers, p.request.postData ?? ""]));
       if (p.request.url.endsWith("/maplibre-gl-csp-worker.js")) return; // its end is reported to the worker
       requests.set(p.requestId, { url: p.request.url, loaderId: p.loaderId });
       quietSince = Date.now();
@@ -289,12 +296,35 @@ async function openPage(cdp, origin, size, { scale = 1 } = {}) {
       expected = name;
       await send("Network.setBlockedURLs", { urls: [`*${name}*`] });
     },
+    /** Makes data files answer with an error, as a server in trouble does, until answerAgain. */
+    async refuseFiles(names, status = 503) {
+      const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `{ const get = window.fetch; window.__refuse = true; window.fetch = (u, o) => window.__refuse && ${JSON.stringify(names)}.some((n) => String(u?.url ?? u).includes(n)) ? Promise.resolve(new Response("", { status: ${status} })) : get(u, o); }`,
+      });
+      return () => send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    },
+    answerAgain: () => evaluate(() => { window.__refuse = false; }),
+    /** Holds one data file back, so that what the page says in the meantime can be read. */
+    async delayFile(name, ms) {
+      const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `{ const get = window.fetch; window.fetch = (u, o) => String(u?.url ?? u).includes(${JSON.stringify(name)}) ? new Promise((go) => setTimeout(go, ${ms})).then(() => get(u, o)) : get(u, o); }`,
+      });
+      return () => send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    },
+    async repairFile() {
+      await send("Network.setBlockedURLs", { urls: [] });
+    },
+    /** A narrower phone, for one step. */
+    async narrow(width) {
+      await send("Emulation.setDeviceMetricsOverride", { width, height: size.height, deviceScaleFactor: scale, mobile: true });
+    },
     /** How the tile host answers from here on. Every address that the page asked of it is in tileRequests. */
     setTiles(mode) {
       tiles = mode;
       if (mode === "blocked" || mode === "broken") expected = TILE_HOST;
     },
     tileRequests,
+    sent,
     async clickAt(x, y) {
       for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: type === "mouseMoved" ? 0 : 1 });
     },
@@ -345,7 +375,7 @@ async function openPage(cdp, origin, size, { scale = 1 } = {}) {
       await send("Input.insertText", { text: value });
     },
     async press(key) {
-      const code = { Escape: 27, ArrowDown: 40, Enter: 13 }[key];
+      const code = { Escape: 27, ArrowDown: 40, Enter: 13, Tab: 9 }[key];
       for (const type of ["keyDown", "keyUp"]) {
         await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code, ...(key === "Enter" && type === "keyDown" ? { text: "\r" } : {}) });
       }
@@ -422,14 +452,14 @@ async function visitRoute(page, route) {
   await page.shot(`route-${route.slice(1) || "home"}`);
 }
 
-/** Six links on one line, whole words, inside the screen. */
+/** Seven links on one line, whole words, inside the screen. */
 async function checkNavigation(page, route) {
   const links = await page.evaluate(() => [...document.querySelectorAll("header nav a")].map((a) => {
     const text = [...a.children].find((el) => el.getClientRects().length > 0);
     const b = text.getBoundingClientRect();
     return { text: text.textContent, left: b.left, right: b.right, lines: Math.round(b.height / parseFloat(getComputedStyle(text).lineHeight)), top: a.getBoundingClientRect().top, current: a.getAttribute("aria-current"), href: a.getAttribute("href") };
   }));
-  check(links.length === 6 && links[1].href === "/map", `The menu is ${links.map((l) => l.text).join(", ")}`);
+  check(links.length === 7 && links[2].href === "/map", `The menu is ${links.map((l) => l.text).join(", ")}`);
   for (const [i, l] of links.entries()) {
     check(l.lines === 1 && l.top === links[0].top, `"${l.text}" in the menu wraps`);
     check(l.left >= 0 && l.right <= page.size.width, `"${l.text}" in the menu leaves the screen`);
@@ -508,6 +538,523 @@ async function searchLikeAPerson(page, unlinked) {
   await page.shot("worked-example");
 }
 
+/** From a misspelled brand to a bottle, without ever being told that the bottle is that brand. */
+async function searchByBrand(page) {
+  const row = "section[aria-label='Results'] li > button";
+  const live = () => page.evaluate(() => document.querySelector("section[aria-label='Results'] [aria-live=polite]").textContent);
+  const top = (s) => page.evaluate((q) => { window.scrollTo({ top: 0, behavior: "instant" }); return document.querySelector(q)?.getBoundingClientRect().top; }, s);
+  await page.goto("/");
+  const box = await top("#q");
+  check(box < 300, `The search box starts at y ${Math.round(box)}`);
+  await page.waitFor("the everyday drugs", () => !document.querySelector("main").textContent.includes("loading full everyday catalog"));
+  const first = await page.evaluate((s) => [...document.querySelectorAll(s)].slice(0, 25).map((r) => r.textContent.toLowerCase()), row);
+  check(["albuterol", "gabapentin", "amoxicillin"].some((n) => first.some((t) => t.includes(n))), "The open list does not start with drugs that many people take");
+  check(first.every((t) => /oral|inhalation|topical|nasal|ophthalmic|intra|subcutaneous|transdermal|vaginal|sublingual|not listed/.test(t)), "A row leaves out its route");
+
+  await page.type("#q", "tynalol");
+  await page.waitFor("the correction", () => Boolean(window.__find("section[aria-label='Results'] button.chip", "tylenol")));
+  check((await live()) === "No results for tynalol", "The live region misreports a misspelling");
+  await page.shot("brand-tynalol");
+  await page.click("section[aria-label='Results'] button.chip", { text: "tylenol" });
+  await page.waitFor("the brand banner", () => document.querySelector("[data-brand-bridge]")?.textContent.includes("None of these 394 products is Tylenol."));
+  const banner = await page.text("[data-brand-bridge]");
+  includesAll(banner, ["14 contain acetaminophen in another route or form (injection)", "380 combine acetaminophen with other ingredients", "sold over the counter", "A shared ingredient does not make products interchangeable", "Don’t switch"], "The brand banner");
+  check(!/\b(alternatives?|equivalents?|generic for|same as)\b/i.test(banner), "The brand banner claims a match");
+  includesAll(await live(), ["394 results", "None of these 394 products is Tylenol", "Don’t switch"], "The live region");
+  const rows = await page.evaluate((s) => [...document.querySelectorAll(s)].map((r) => r.textContent), row);
+  check(rows.slice(0, 14).every((t) => t.includes("intravenous") && t.includes("injection, not how FDA lists Tylenol")), "The vials do not say that they are injections");
+  check(rows.slice(14).every((t) => t.includes("Combination containing acetaminophen")), "A combination does not say that it is one");
+  check(rows.every((t) => !/Related brand name|Ofirmev/.test(t)), "A product of another kind is given a brand name");
+  const at = await top(row);
+  check(at > 0 && at < FOLD, `The first brand result starts at y ${Math.round(at)}, limit ${FOLD}`);
+  await page.clean("Brand search");
+  await page.shot("brand-tylenol");
+
+  // A strength that Tylenol comes in, and that we do not hold, gets no "we have it".
+  await page.click("button", { text: "Clear search" });
+  await page.type("#q", "tylenol 500 mg");
+  await page.click("[data-brand-missing] button", { text: "Search prescription acetaminophen listings" });
+  await page.waitFor("the ingredient", (s) => document.querySelector("#q").value === "acetaminophen" && document.querySelector(s) !== null, row);
+  await page.click("button", { text: "Clear search" });
+  await page.type("#q", "tylenol 500 mg");
+  await page.waitFor("the empty list", () => document.querySelector("[data-brand-missing]") !== null);
+  check(!/We have it|See tylenol/i.test(await page.text("section[aria-label='Results']")), "The page says that it holds Tylenol");
+
+  await page.click("button", { text: "Clear search" });
+  await page.type("#q", "ozempic");
+  await page.waitFor("the Ozempic counts", () => document.querySelector("[data-brand-bridge]")?.textContent.includes("3 of 10 products are sold as Ozempic. 7 are sold under other brand names (Wegovy, Rybelsus)."));
+  await page.shot("brand-ozempic");
+  await page.click("button", { text: "Clear search" });
+  await page.type("#q", "allegra");
+  await page.waitFor("a brand we hold nothing for", () => document.querySelector("[data-brand-missing]")?.textContent.includes("sold over the counter"));
+  check(!/allergan|allegis/i.test(await page.text("section[aria-label='Results']")), "A search for Allegra leads to a company");
+
+  // A related name in the drawer is a name, and says what it is not. The focus goes to the product and comes back to its row.
+  await page.click("button", { text: "Clear search" });
+  await page.type("#q", "atorvastatin calcium");
+  await page.waitFor("a related name", (s) => document.querySelector(s)?.textContent.includes("Related brand name: Lipitor"), row);
+  await page.shot("brand-atorvastatin");
+  for (const how of ["Escape", "Close", "backdrop"]) {
+    await page.click(row);
+    await page.waitFor("the related name in the drawer", () => document.querySelector("dialog[open] [data-brand-hint]")?.textContent.startsWith("Related brand name: Lipitor"));
+    check(await page.evaluate(() => document.activeElement?.id === "drawer-title"), "The drawer opens with the focus elsewhere than on its title");
+    includesAll(await page.text("dialog[open]"), ["not sold under it", "Do not switch between products because of a shared ingredient", "· oral"], "The drawer");
+    if (how === "Escape") {
+      await page.clean("Related name in the drawer");
+      await page.shot("brand-drawer");
+      await page.press("Escape");
+    } else if (how === "Close") await page.click("dialog[open] button", { text: "Close" });
+    else await page.evaluate(() => document.querySelector("dialog[open]").click());
+    await page.waitFor(`the focus back on the row after ${how}`, (s) => !document.querySelector("dialog[open]") && document.activeElement === document.querySelector(s), row);
+  }
+
+  // More rows, with the focus on the first new one.
+  await page.click("button", { text: "Show more" });
+  await page.waitFor("the focus on the first new row", (s) => document.activeElement === document.querySelectorAll(s)[25], row);
+  check(/^Showing 75 of [\d,]+ products$/.test(await live()), `The live region says "${await live()}" after more rows`);
+
+  await page.goto("/?ndc=50090-1648");
+  await page.waitFor("a linked drawer", () => document.activeElement?.id === "drawer-title");
+  await page.press("Escape");
+  await page.waitFor("the focus on the search box after a linked drawer", () => !document.querySelector("dialog[open]") && document.activeElement?.id === "q");
+  await page.clean("Focus");
+}
+
+/** When half the catalog fails to load, no page may say that a drug is not there. */
+async function loseEverydayDrugs(page, file) {
+  await page.breakFile(file);
+  await page.goto("/?q=gabapentin");
+  const failed = () => document.querySelector("[data-everyday-error] [role=alert]")?.textContent.includes("Could not load the everyday drug catalog");
+  await page.waitFor("the notice on the lookup", failed);
+  const text = await page.text("section[aria-label='Results']");
+  check(!/Nothing matches|No results|did you mean/i.test(text), `The lookup calls an incomplete search finished: ${text.slice(0, 200)}`);
+  check(text.includes("The everyday drug catalog did not load, so this search is incomplete."), "The live region does not say that the search is incomplete");
+  await page.shot(`lost-${file.split(".")[0]}`);
+  await page.goto("/audit");
+  await page.type("#list", "gabapentin 300 mg capsule\namoxicillin 500 mg capsule");
+  await page.click("button", { text: "Run audit" });
+  await page.waitFor("the notice on the audit", failed);
+  await page.click("button[aria-controls='line-1']");
+  const audit = await page.text("#audit-results");
+  check(audit.includes("Not checked — everyday drug catalog failed to load.") && !audit.includes("Drug name not found"), "The audit calls a drug unknown that it could not look up");
+  if (file.startsWith("factories")) return page.clean("Lost factory file");
+  await page.goto("/map#drug=gabapentin");
+  await page.waitFor("the notice on the map", failed);
+  const list = await page.text("[data-panel=list]");
+  check(list.includes("Incomplete: the everyday drug catalog did not load.") && !/\b0 sites|No site matches/.test(list), "The map counts sites for a search it could not finish");
+  await page.clean("Lost everyday file");
+  // Trying again brings everything back, with no reload.
+  await page.goto("/?q=gabapentin");
+  await page.waitFor("the notice again", failed);
+  await page.repairFile();
+  await page.click("[data-everyday-error] button", { text: "Try again" });
+  await page.waitFor("gabapentin after a retry", () => !document.querySelector("[data-everyday-error]") && document.querySelector("section[aria-label='Results'] li > button")?.textContent.toLowerCase().includes("gabapentin"));
+}
+
+/** Counts of half a catalog are not counts, so none is shown or spoken before the rest is here. */
+async function waitForEverydayDrugs(page) {
+  const undo = await page.delayFile("everyday.json", 3000);
+  await page.goto("/?q=augmentin");
+  await page.waitFor("the note that more is coming", () => document.querySelector("[data-brand-partial]")?.textContent.includes("Loading the rest of the everyday catalog…"));
+  const early = await page.evaluate(() => ({ bridge: document.querySelector("[data-brand-bridge]") !== null, live: document.querySelector("section[aria-label='Results'] [aria-live=polite]").textContent }));
+  check(!early.bridge && /so far\. Loading the rest of the everyday catalog…$/.test(early.live), `The page counts too early and says "${early.live}"`);
+  await page.waitFor("the final counts", () => document.querySelector("[data-brand-bridge]") !== null && document.querySelector("[data-brand-partial]") === null);
+  await page.goto("/?q=gabapentin");
+  await page.waitFor("the loading notice", () => document.querySelector("[data-still-loading]") !== null);
+  const live = await page.evaluate(() => document.querySelector("section[aria-label='Results'] [aria-live=polite]").textContent);
+  check(live === "Still loading everyday drugs…", `The live region says "${live}" while the catalog loads`);
+  await page.waitFor("gabapentin", () => document.querySelector("section[aria-label='Results'] li > button")?.textContent.toLowerCase().includes("gabapentin"));
+  await undo();
+  await page.clean("Slow catalog");
+}
+
+/** The same trouble as an HTTP 503: the audit and its file, the map, and one press to get everything back. */
+async function refuseEverydayDrugs(page) {
+  let undo = await page.refuseFiles(["/data/everyday.json"]);
+  await page.goto("/audit");
+  await page.type("#list", "metformin 850 mg tablet\nLipitor 10 mg\nLipitor 80 mg\nSynthroid 25 mcg");
+  await page.click("button", { text: "Run audit" });
+  await page.waitFor("the lines marked as not checked", () => (document.querySelector("#audit-results")?.textContent.match(/Not checked — everyday drug catalog failed to load\./g) ?? []).length === 3);
+  const audit = await page.text("#audit-results");
+  check(!/Drug found, but not|not (found )?in this index/.test(audit), "The audit gives a reason for a name that it did not look up");
+  check(await page.evaluate(() => document.querySelector("[data-partial]")?.closest("button").textContent.includes("Lipitor 10 mg")), "The half answer for Lipitor 10 mg is not marked as partial");
+  await page.evaluate(() => { const make = URL.createObjectURL; URL.createObjectURL = (b) => { b.text().then((t) => (window.__file = t)); return make.call(URL, b); }; HTMLAnchorElement.prototype.click = () => {}; });
+  await page.click("button", { text: "Download audit report (CSV)" });
+  await page.waitFor("the audit file", () => typeof window.__file === "string");
+  const file = await page.evaluate(() => window.__file);
+  check((file.match(/Not checked — everyday drug catalog failed to load\./g) ?? []).length === 3 && /Lipitor 10 mg.*Partial match — everyday drug catalog failed to load; additional products may be missing\./.test(file), "The file does not say what was not checked");
+  check(!/Drug found, but not/.test(file), "The file gives a reason for a name that was not looked up");
+  await page.shot("audit-503");
+  await page.clean("Audit with half the catalog");
+
+  await page.goto("/map#drug=lipitor");
+  await page.waitFor("the notice on the map", () => document.querySelector("[data-everyday-error]") !== null);
+  check(!/None of these|is a brand name for/.test(await page.text("[data-panel=list]")), "The map counts brands in half the catalog");
+  await page.goto("/map");
+  await page.waitFor("the notice on the map", () => document.querySelector("[data-everyday-error]") !== null);
+  await page.set("select[aria-label='Filter by medicine category']", "heart");
+  await page.waitFor("no sites for a category that nobody can tell", () => document.querySelector("[data-panel=list] [role=status]").textContent === "Incomplete: the everyday drug catalog did not load." && document.querySelectorAll("[data-panel=list] [data-row]").length === 0);
+  await undo();
+
+  // The drug index alone: a category with no search must say so, and one press must bring its sites back.
+  undo = await page.refuseFiles(["/data/search_index.json"]);
+  await page.goto("/hotspots"); // a new address after the hash alone would not load the page again
+  await page.goto("/map");
+  await page.waitFor("the sites", () => document.querySelector("[data-panel=list] [data-row]") !== null);
+  await page.set("select[aria-label='Filter by medicine category']", "heart");
+  await page.waitFor("the notice that the category cannot be checked", () => document.querySelector("[data-panel=list] [role=status]")?.textContent === "Incomplete: the drug index did not load." && document.querySelector("[data-panel=list] [role=alert][data-cause*='search_index.json']")?.textContent.includes("so this category cannot be checked"));
+  check(!/\b0 sites|No site matches/.test(await page.text("[data-panel=list]")), "The map counts sites for a category it could not check");
+  await page.answerAgain();
+  await page.click("[data-panel=list] [role=alert][data-cause*='search_index.json'] button", { text: "Try again" });
+  await page.waitFor("the sites of the category after one press", () => !document.querySelector("[role=alert][data-cause]") && /^[1-9]\d* sites?/.test(document.querySelector("[data-panel=list] [role=status]")?.textContent) && document.querySelector("[data-panel=list] [data-row]") !== null);
+  await undo();
+
+  undo = await page.refuseFiles(["/data/factories.json"]);
+  await page.goto("/map");
+  await page.waitFor("the map to say that the sites did not load", () => document.querySelector("[data-panel=list] [role=status]")?.textContent === "Could not load the sites");
+  await undo();
+
+  undo = await page.refuseFiles(["/data/everyday.json", "/data/factories.json"]);
+  await page.goto("/?q=gabapentin");
+  await page.waitFor("the notice for both files", () => document.querySelector("[data-everyday-error]") !== null);
+  await page.answerAgain();
+  await page.click("[data-everyday-error] button", { text: "Try again" });
+  await page.waitFor("everything back after one press", () => !document.querySelector("[data-everyday-error]") && document.querySelector("section[aria-label='Results'] li > button")?.textContent.toLowerCase().includes("gabapentin"));
+  await undo();
+  await page.clean("Two files back");
+}
+
+/** The drug index and the factory records down together: whichever notice the reader presses, one press asks for every file that failed. */
+async function recoverTogether(page) {
+  const undo = await page.refuseFiles(["/data/search_index.json", "/data/factories.json"]);
+  const notice = (file) => `[role=alert][data-cause*="${file}"]`;
+  const press = async (file) => {
+    await page.answerAgain();
+    await page.click(`${notice(file)} button`, { text: "Try again" });
+  };
+  const down = (...files) => page.waitFor(`a notice for ${files.join(" and ")}`, (all) => all.every((s) => document.querySelector(s)), files.map(notice));
+
+  await page.goto("/?q=gabapentin");
+  await down("search_index.json");
+  await press("search_index.json");
+  // Gabapentin is an everyday drug, so it is listed only once the index, the everyday catalog and the factories are all here.
+  await page.waitFor("the lookup after one press", () => !document.querySelector("[role=alert][data-cause]") && document.querySelector("section[aria-label='Results'] li > button")?.textContent.toLowerCase().includes("gabapentin"));
+
+  await page.goto("/audit");
+  await page.type("#list", "gabapentin 300 mg capsule");
+  await page.click("button", { text: "Run audit" });
+  await down("search_index.json");
+  await press("search_index.json");
+  await page.waitFor("the audit after one press", () => !document.querySelector("[role=alert][data-cause]") && document.querySelector("#audit-results")?.textContent.includes("Matched 1 of 1 line"));
+
+  for (const file of ["search_index.json", "factories.json"]) {
+    await page.goto("/hotspots"); // a new address after the hash alone would not load the page again
+    await page.goto("/map#drug=gabapentin");
+    await down("search_index.json", "factories.json");
+    await press(file);
+    await page.waitFor(`the map after one press on the notice for ${file}`, () => !document.querySelector("[role=alert][data-cause]") && /^[1-9]\d* sites? for “gabapentin”/.test(document.querySelector("[data-panel=list] [role=status]")?.textContent) && document.querySelector("[data-panel=list] [data-row]") !== null);
+  }
+
+  // With no search the map asks for the products only once it has the sites, so they must follow the same press.
+  await page.goto("/hotspots");
+  await page.goto("/map");
+  await down("factories.json");
+  await press("factories.json");
+  await page.waitFor("the sites after one press", () => !document.querySelector("[role=alert][data-cause]") && document.querySelector("[data-panel=list] [data-row]") !== null);
+  await page.set("select[aria-label='Filter by medicine category']", "heart");
+  await page.waitFor("the sites of a category, which need every product", () => !document.querySelector("[role=alert][data-cause]") && /^[1-9]\d* sites?/.test(document.querySelector("[data-panel=list] [role=status]")?.textContent));
+  await undo();
+  await page.clean("Index and factories back");
+}
+
+// ---------- the medicine cabinet and what a reader can share ----------
+
+/** Metformin and sertraline with a linked site, and vancomycin, whose sites are on three continents. */
+const CABINET = ["50742-634", "23155-759", "63323-284"];
+const PREVIEW = "[data-cabinet-share] img";
+
+/** No request may carry a product of the cabinet or the word that introduces them. */
+function nothingSent(page, ndcs, where) {
+  const leak = page.sent.find((r) => /items=|items%3D/.test(r) || ndcs.some((ndc) => r.includes(ndc)));
+  check(!leak, `${where} sent the cabinet to the server: ${leak}`);
+}
+
+/** Keeps what the page would save, and saves nothing to disk. */
+const catchDownloads = (page) => page.evaluate(() => {
+  const make = URL.createObjectURL;
+  window.__saved = [];
+  URL.createObjectURL = (b) => { window.__blob = b; return make.call(URL, b); };
+  HTMLAnchorElement.prototype.click = function () { window.__saved.push({ name: this.download, blob: window.__blob }); };
+});
+/** The last card saved, read back as a picture. */
+const savedCard = (page) => page.evaluate(async () => {
+  const { name, blob } = window.__saved.at(-1);
+  const { width, height } = await createImageBitmap(blob);
+  return `${name} ${blob.type} ${width}×${height}`;
+});
+async function saveCard(page, selector, text, name) {
+  await catchDownloads(page);
+  await page.click(selector, { text });
+  await page.waitFor("the card to be saved", () => [...document.querySelectorAll("[data-card-status]")].some((el) => el.textContent === "Card saved"));
+  check((await savedCard(page)) === `${name} image/png 2400×1350`, `The card was saved as ${await savedCard(page)}`);
+}
+async function copyLink(page, selector, text, path) {
+  await page.click(selector, { text });
+  await page.waitFor("the copied link", () => [...document.querySelectorAll("[data-copy-status]")].some((el) => el.textContent === "Copied"));
+  check(await page.evaluate((p) => window.__copied === location.origin + p, path), `"${text}" copied ${await page.evaluate(() => window.__copied)}`);
+}
+/** The post holds its link once, and says nothing that would send a reader to another medicine. */
+async function checkPost(page, root, path) {
+  const post = await page.evaluate((r) => { const a = window.__find("a", "Post to X", r); return { href: a.href, target: a.target, rel: a.rel, origin: location.origin }; }, root);
+  const url = new URL(post.href);
+  const tweet = url.searchParams.get("text");
+  check(/^https:\/\/(twitter|x)\.com\/intent\/tweet\?/.test(post.href) && post.target === "_blank" && post.rel === "noopener noreferrer", `Post to X is ${JSON.stringify(post)}`);
+  check(tweet.endsWith(` ${post.origin}${path}`) && tweet.split("http").length === 2 && !url.searchParams.has("url"), `The post does not hold its link once: ${tweet}`);
+  check(!/undisclosed|equivalent|alternative|safer/i.test(tweet) && tweet.includes("Don't stop or switch a medicine over this."), `The post says ${tweet}`);
+  includesAll(await page.text(root), ["Save the card, then attach it."], "The share controls");
+}
+/** The products stay after the hash, and the page never moves them into the part of the address that a server reads. An example starts with "~". */
+const cabinetAt = (page, items) => page.waitFor(`the cabinet ${items}`, (list) =>
+  location.pathname === "/cabinet" && location.search === "" && location.hash === (list && `#items=${list}`)
+  && [...document.querySelectorAll("[data-cabinet-items] [data-ndc]")].map((el) => el.dataset.ndc).join() === list.replaceAll("~", ""), items.join());
+const cabinetTitle = (page, title) => page.waitFor(`the title "${title}"`, (t) => [...document.querySelectorAll("h2")].some((h) => h.textContent.startsWith(t)), title);
+const previewDrawn = (page) => page.waitFor("the card preview", (s) => {
+  const img = document.querySelector(s);
+  return img?.src.startsWith("data:image/png;base64,") && img.complete && img.naturalWidth === 2400 && img.naturalHeight === 1350;
+}, PREVIEW);
+
+/** From an empty page to a card worth posting, and never from an example to "this is your bottle". */
+async function buildCabinet(page) {
+  await page.goto("/cabinet");
+  includesAll(await page.text("main"), ["Check your medicine cabinet", "Over-the-counter drugs and many brand-name drugs are not covered", "Nothing here yet", "A gap in public records proves neither pollution nor clean operations.", "Not medical advice. Do not change or stop a medicine based on this."], "The empty cabinet");
+  await page.shot("cabinet-empty");
+  // An example with no factory says how many of its kind have one, and never leaves a dead end.
+  for (const [preset, wanted] of [["Lipitor", /links no factory to this listing\. It does link \d+ of these \d+ products\. Pick your bottle’s company below\./], ["Ozempic", /ProPublica’s file covers generics, and links no factory to this product\./]]) {
+    await page.click("[aria-label='Quick add'] button", { text: preset });
+    await page.waitFor(`the note on ${preset}`, (source) => new RegExp(source).test(document.querySelector("[data-example-unlinked]")?.textContent), wanted.source);
+    await page.click("[aria-label='Quick add'] button", { text: preset });
+  }
+  await page.click("[aria-label='Quick add'] button", { text: "Metformin" });
+  await page.waitFor("the example", () => document.querySelector("[data-example]") !== null && document.querySelector("#q").value === "Metformin");
+  includesAll(await page.text("[data-example]"), ["Example prescription listing. Pick your bottle’s company to match yours.", "· oral"], "The example");
+  const example = await page.text("[data-example] .font-mono");
+  await page.clean("Preset picker");
+  await page.shot("cabinet-preset");
+  await page.click("[data-example] button", { text: "Add example listing" });
+  await cabinetAt(page, [`~${example}`]);
+  await cabinetTitle(page, "Your cabinet");
+  await previewDrawn(page);
+  includesAll(await page.text("[data-cabinet-limits]"), ["Includes 1 example listing, not matched to a bottle."], "The cabinet with an example");
+  check(await page.evaluate(() => document.activeElement?.tagName === "H2" && document.querySelector("[data-example-item]") !== null), "The focus is lost after adding, or the example is not marked as one");
+
+  await page.type("#q", "Tylenol");
+  await page.waitFor("the note on over-the-counter products", () => document.querySelector("[data-picker] [data-brand-bridge]")?.textContent.includes("None of these 394 products is Tylenol."));
+  includesAll(await page.text("[data-picker]"), ["sold over the counter, which this index doesn’t cover", "A shared ingredient does not make products interchangeable", "injection, not how FDA lists Tylenol"], "The search for Tylenol");
+  includesAll(await page.text("[data-picker-status]"), ["394 results", "None of these 394 products is Tylenol"], "The live region");
+  check(!(await page.evaluate(() => Boolean(document.querySelector("[data-example]")))), "Tylenol gets an example listing");
+  await page.clean("Tylenol in the picker");
+  await page.shot("cabinet-tylenol");
+  await page.click("button", { text: "Clear search" });
+  await page.type("#q", "tylenol 500 mg");
+  await page.waitFor("the brand that is not here", () => document.querySelector("[data-brand-missing]")?.textContent.includes("sold over the counter"));
+  await page.click("button", { text: "Clear search" });
+
+  await page.type("#q", "23155-759");
+  await page.waitFor("one match for the NDC", () => document.querySelectorAll("[data-picker] li").length === 1);
+  await page.click("[data-picker] li button", { text: "Add" });
+  await cabinetAt(page, [`~${example}`, "23155-759"]);
+  await previewDrawn(page);
+  includesAll(await page.text("[data-cabinet-stats]"), ["2 of 2", "None found in the sources we checked", "0 with no factory on record"], "The counts");
+  includesAll(await page.text("[data-maker-bar]"), ["Named:", "Checked, not named:", "Not checked yet:"], "The maker bar");
+  check(!/undisclosed/i.test(await page.text("main")), "The cabinet calls an unread label undisclosed");
+  const small = await smallControls(page);
+  check(small.length === 0, `Controls smaller than ${MIN_TARGET}px: ${small.join(", ")}`);
+  await page.clean("Two products");
+  await page.shot("cabinet-two");
+  await page.evaluate((s) => document.querySelector(s).scrollIntoView({ block: "center" }), PREVIEW);
+  await page.shot("cabinet-share");
+
+  const path = `/cabinet#items=~${example},23155-759`;
+  await saveCard(page, "[data-cabinet-share] button", "Download X card (PNG)", "rxfootprint-medicine-cabinet.png");
+  await copyLink(page, "[data-cabinet-share] button", "Copy share link", path);
+  await checkPost(page, "[data-cabinet-share]", path);
+  const post = await page.evaluate(() => new URL(window.__find("a", "Post to X", "[data-cabinet-share]").href).searchParams.get("text"));
+  includesAll(post, ["2 of 2 products linked", "Includes 1 example listing, not matched to a bottle."], "The post");
+  check(/^(Factories linked to this medicine cabinet|Linked factories): [A-Z]/.test(post), `The post does not lead with countries: ${post}`);
+
+  // The drawer opens over the cabinet, and one Back leaves both the page and its products as they were.
+  await page.click("[data-cabinet-items] [data-ndc='23155-759']");
+  await page.waitFor("the drawer", () => document.activeElement?.id === "drawer-title");
+  check(!(await page.evaluate(() => window.__find("dialog[open] a, dialog[open] button", "Add to cabinet"))), "The drawer offers to add a product to a new cabinet from inside this one");
+  await page.press("Escape");
+  await page.waitFor("the focus back on the product", () => !document.querySelector("dialog[open]") && document.activeElement?.dataset.ndc === "23155-759");
+  await cabinetAt(page, [`~${example}`, "23155-759"]);
+  await page.click("[data-cabinet-items] button[aria-label^='Remove ']");
+  await cabinetAt(page, ["23155-759"]);
+  // The menu and a reload lead back to the cabinet of this tab, and it is still the reader's own.
+  await page.click("header nav a", { text: "Cabinet" });
+  await cabinetAt(page, ["23155-759"]);
+  await page.click("header nav a", { text: "Lookup" });
+  await page.waitFor("the lookup", () => location.pathname === "/" && document.querySelector("#q") !== null);
+  await page.click("header nav a", { text: "Cabinet" });
+  await cabinetAt(page, ["23155-759"]);
+  await cabinetTitle(page, "Your cabinet");
+  await page.click("button", { text: "Remove all" });
+  await page.waitFor("an empty cabinet", () => location.hash === "" && document.querySelector("[data-cabinet-empty]") !== null && sessionStorage.getItem("rxfootprint:cabinet") === null);
+  nothingSent(page, [example, "23155-759"], "Building a cabinet");
+  await page.clean("Cabinet from the menu");
+}
+
+/** A shared link shows its products, says nothing too early, and leads to the map. */
+async function openSharedCabinet(page) {
+  const undo = await page.delayFile("everyday.json", 2500);
+  const items = `${[...CABINET, "99999-9999"]},junk`;
+  await page.goto(`/cabinet#items=${items}`);
+  await cabinetTitle(page, "Shared medicine cabinet");
+  check(!(await page.evaluate(() => document.querySelector("[data-cabinet-empty]"))), "A shared cabinet opens as an empty one");
+  await page.waitFor("the loading note", () => document.querySelector("[data-still-loading]")?.textContent.includes("Still loading everyday drugs…"));
+  check(await page.evaluate(() => !document.querySelector("[data-absent]") && !document.querySelector("[data-cabinet-share]") && !document.querySelector("[data-cabinet-stats]")), "The page counts, shares or gives up on a product before every product is here");
+  await page.type("#q", "gabapentin");
+  await page.waitFor("the search to wait", () => document.querySelector("[data-picker-status]").textContent === "Still loading everyday drugs…");
+  check(!/No results|Nothing matches/.test(await page.text("main")), "The search gives up before every product is here");
+  await page.click("button", { text: "Clear search" });
+  await page.waitFor("the products", () => document.querySelectorAll("[data-cabinet-items] [data-ndc]").length === 3);
+  await undo();
+  await previewDrawn(page);
+  check((await page.text("[data-absent]")).includes("99999-9999: not in this index."), "A code we do not hold is dropped without a word");
+  includesAll(await page.text("[data-unusable]"), ["Ignored unrecognized product code(s) in the link."], "The notice on an entry that is no code");
+  await page.click("[data-unusable] button", { text: "Dismiss" });
+  await page.waitFor("the notice to go", () => !document.querySelector("[data-unusable]"));
+  check(await page.evaluate((list) => location.hash === `#items=${list}` && location.search === "", items), "The page rewrote the shared address");
+  includesAll(await page.text("[data-cabinet-stats]"), ["3 of 3"], "The counts leave the unknown code out");
+  await page.clean("Shared cabinet");
+  await page.shot("cabinet-shared");
+
+  const href = await page.evaluate(() => window.__find("[data-cabinet-share] a", "Trace on 3D globe")?.getAttribute("href"));
+  check(/^\/map#feis=\d+(,\d+)+&unconfirmed=[\d,]*$/.test(href), `The globe link is ${href}`);
+  nothingSent(page, CABINET, "A shared cabinet");
+  await page.evaluate(() => (window.__sameDocument = true));
+  await page.click("[data-cabinet-share] a", { text: "Trace on 3D globe" });
+  await page.waitFor("the map in a document of its own", (h) => location.pathname + location.hash === h && window.__sameDocument === undefined, href);
+  await page.settled();
+  const feis = href.match(/\d{4,}/g);
+  check(!page.sent.some((r) => r.includes("feis=") || feis.every((f) => r.includes(f))), "The map sent the cabinet's factories to the server");
+
+  // A cabinet of the reader's own begins empty, and nothing of the shared one stays behind.
+  await page.goto(`/cabinet#items=${CABINET[0]}`);
+  await cabinetTitle(page, "Shared medicine cabinet");
+  await page.click("[data-shared-cabinet] button", { text: "Check your own medicines" });
+  await page.waitFor("an empty cabinet and the search box", () => location.hash === "" && document.querySelector("[data-cabinet-empty]") !== null && document.activeElement?.id === "q" && sessionStorage.length === 0);
+  await cabinetTitle(page, "Your cabinet");
+
+  // A change makes a shared cabinet the reader's own.
+  await page.goto("/");
+  await page.goto(`/cabinet#items=${CABINET.slice(0, 2)}`);
+  await cabinetTitle(page, "Shared medicine cabinet");
+  await page.click("[data-cabinet-items] button[aria-label^='Remove ']");
+  await cabinetAt(page, [CABINET[1]]);
+  await cabinetTitle(page, "Your cabinet");
+  await page.click("button", { text: "Remove all" });
+
+  // Older links named the products in the part that a server reads. They move behind the hash at once.
+  await page.goto("/");
+  await page.goto(`/cabinet?items=${CABINET[0]}`);
+  await cabinetAt(page, [CABINET[0]]);
+  await page.goto("/");
+  await page.goto("/cabinet#items=junk");
+  await page.waitFor("the notice on a link with nothing in it", () => document.querySelector("[data-unusable]")?.textContent.includes("Ignored unrecognized product code(s) in the link.") && document.querySelector("[data-cabinet-empty]") !== null);
+  await page.clean("Older and broken links");
+}
+
+/** An error 503 is not an empty search, and not an unknown product. One press brings everything back. */
+async function refuseCabinet(page) {
+  for (const names of [["/data/everyday.json"], ["/data/factories.json"], ["/data/everyday.json", "/data/factories.json"], ["/data/search_index.json", "/data/factories.json"]]) {
+    const undo = await page.refuseFiles(names);
+    await page.goto("/hotspots"); // a new address after the hash alone would not load the page again
+    await page.goto(`/cabinet#items=${CABINET}`);
+    await page.waitFor(`the notice for ${names}`, () => document.querySelector("[data-everyday-error] [role=alert]")?.textContent.includes("Could not load"));
+    await page.type("#q", "gabapentin");
+    await page.waitFor("the search to say that it is incomplete", () => document.querySelector("[data-picker-status]").textContent.startsWith("This search is incomplete"));
+    const text = await page.text("main");
+    check(!/No results|Nothing matches|not in this index/i.test(text), `With ${names} down, the page calls an incomplete search finished`);
+    check(await page.evaluate(() => !document.querySelector("[data-cabinet-share]") && !document.querySelector("[data-cabinet-stats]")), "The page shares counts of half a catalog");
+    await page.shot(`cabinet-503-${names.length}`);
+    await page.clean("Cabinet with a file down");
+    await page.click("button", { text: "Clear search" });
+    await page.answerAgain();
+    await page.click("[data-everyday-error] button", { text: "Try again" });
+    await page.waitFor("the cabinet after one press", () => !document.querySelector("[data-everyday-error]") && document.querySelectorAll("[data-cabinet-items] [data-ndc]").length === 3 && document.querySelector("[data-cabinet-share]") !== null);
+    await undo();
+  }
+  await page.clean("Cabinet back");
+}
+
+/** The share controls of one product, on the lookup and on the audit, which must not tell the server what is on the list. */
+async function shareRecord(page) {
+  const bar = "dialog[open] [data-share-record]";
+  await page.goto(`/?q=metformin&ndc=${CABINET[0]}`);
+  await page.waitFor("the share controls", (s) => ["Download card (PNG)", "Copy link", "Post to X", "Add to cabinet"].every((t) => window.__find(`${s} button:not(:disabled), ${s} a`, t)), bar);
+  const order = await page.evaluate((s) => Boolean(document.querySelector("dialog[open] [aria-label=Verdict]").compareDocumentPosition(document.querySelector(s)) & Node.DOCUMENT_POSITION_FOLLOWING), bar);
+  check(order, "The share controls stand above the verdict and its warning");
+  await saveCard(page, `${bar} button`, "Download card (PNG)", `rxfootprint-${CABINET[0]}.png`);
+  await copyLink(page, `${bar} button`, "Copy link", `/?ndc=${CABINET[0]}`);
+  await checkPost(page, bar, `/?ndc=${CABINET[0]}`);
+  await page.clean("Share controls");
+  await page.shot("share-record");
+  // Where the clipboard refuses, the link can be copied by hand.
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("refused")); });
+  await page.click(`${bar} button`, { text: "Copy link" });
+  await page.waitFor("the link to copy by hand", (s, p) => document.querySelector(`${s} input`)?.value === location.origin + p, bar, `/?ndc=${CABINET[0]}`);
+  const early = () => page.evaluate(() => performance.getEntriesByType("resource").map((e) => e.name).filter((u) => u.includes("items=")));
+  check((await early()).length === 0, `The page fetched ${await early()} before anyone asked`);
+  await page.click(`${bar} a`, { text: "Add to cabinet" });
+  await cabinetAt(page, [CABINET[0]]);
+  await cabinetTitle(page, "Your cabinet");
+  // A second product joins the first. It does not replace it.
+  await page.click("header nav a", { text: "Lookup" });
+  await page.waitFor("the lookup", () => location.pathname === "/" && document.querySelector("#q") !== null);
+  await page.type("#q", "59651-362");
+  await page.click("section[aria-label='Results'] [data-ndc='59651-362']");
+  includesAll(await page.text("section[aria-label='Results'] [data-ndc='59651-362']"), ["Indian pollution-board order at a linked site"], "The lookup");
+  await page.waitFor("the order on the site card in the drawer", () => document.querySelector("dialog[open] button[aria-controls^='site-'] [data-site-flag='indian_order']") !== null);
+  await page.shot("order-drawer");
+  await page.click(`${bar} a`, { text: "Add to cabinet" });
+  await cabinetAt(page, [CABINET[0], "59651-362"]);
+  await cabinetTitle(page, "Your cabinet");
+  includesAll(await page.text("[data-cabinet-items] [data-ndc='59651-362']"), ["Indian pollution-board order at a linked site"], "The cabinet");
+  await page.clean("Added from the drawer");
+
+  await page.goto("/audit");
+  await page.type("#list", CABINET[0]);
+  await page.click("button", { text: "Run audit" });
+  await page.click("button[aria-controls='line-1']");
+  await page.click("#line-1 button", { text: "Factory and evidence" });
+  await page.waitFor("the share controls on the audit", (s) => Boolean(window.__find(`${s} a`, "Add to cabinet")), bar);
+  const link = await page.evaluate((s) => { const a = window.__find(`${s} a`, "Add to cabinet"); return `${a.getAttribute("href")} ${a.target}`; }, bar);
+  check(link === `/cabinet#items=${CABINET[0]} _blank`, `The audit links to the cabinet as ${link}`);
+  includesAll(await page.text("[data-share-privacy]"), ["share this product code as ?ndc=", "“Add to cabinet” uses #items=", "nothing is sent to the server"], "The note on the audit");
+  await page.clean("Share controls on the audit");
+}
+
+/** What a reader types when it is not a drug, and filters that fit the category. */
+async function searchForOtherThings(page) {
+  await page.goto("/");
+  await page.waitFor("the everyday drugs", () => !document.querySelector("main").textContent.includes("loading full everyday catalog"));
+  await page.type("#q", "walgreens");
+  await page.waitFor("the pharmacy note", () => document.querySelector("[data-pharmacy]")?.textContent.includes("That’s a pharmacy, not the manufacturer."));
+  await page.click("button", { text: "Clear search" });
+  await page.type("#q", "blood pressure");
+  await page.click("button[data-condition]", { text: "Browse Heart & BP medicines" });
+  await page.waitFor("the category", () => document.querySelector("#q").value === "" && document.querySelector("[data-gap-chart='heart']") !== null);
+  const filters = () => page.evaluate(() => [...document.querySelectorAll("[aria-label='Filter results'] button")].map((b) => b.textContent));
+  check((await filters()).join() === "All,EPA compliance flag", `Heart & BP offers the filters ${await filters()}`);
+  await page.click("[aria-label='Medicine cabinet category'] button", { text: "All drugs" });
+  await page.click("[aria-label='Filter results'] button", { text: "BSI certified" });
+  await page.click("[aria-label='Medicine cabinet category'] button", { text: "Diabetes" });
+  await page.waitFor("the filter to reset", () => window.__find("[aria-label='Filter results'] button", "All").getAttribute("aria-pressed") === "true" && !location.search.includes("filter="));
+  await page.clean("Categories and filters");
+}
+
 async function exploreEverydayDrugs(page) {
   await page.goto("/");
   await page.waitFor("the 5-bar accountability chart", () => document.querySelector("[data-gap-chart='all']") !== null);
@@ -536,7 +1083,7 @@ async function exploreEverydayDrugs(page) {
   await page.click(row);
   await page.waitFor("the everyday drawer verdict", () => /\d of 3 evidence questions answered by public records/.test(document.querySelector("dialog[open] [aria-label=Verdict]")?.textContent ?? ""));
   includesAll(await page.text("dialog[open]"), [
-    "of 3 evidence questions", "Label not read", "Antibiotic-only standards", "Does not apply",
+    "of 3 evidence questions", "Not checked yet", "Antibiotic-only standards", "Does not apply",
     "No independent wastewater standard", "Not tested in this study",
   ], "Atorvastatin drawer");
   await page.clean("Lipitor drawer");
@@ -557,6 +1104,57 @@ async function exploreEverydayDrugs(page) {
   ], "Ibuprofen drawer");
   await page.clean("Ibuprofen drawer");
   await page.shot("everyday-drawer-ibuprofen");
+}
+
+/** The suggestions and the filters by keyboard and on a narrow screen, and a brand on the map. */
+async function useMapControls(page) {
+  await page.goto("/map");
+  await mapReady(page);
+  includesAll(await page.evaluate(() => document.querySelector("main").innerText), [page.size.mobile ? "(279 in the US)" : "279 of the 306 close points are in the US, and none is in India"], "The map");
+  await page.waitFor("the everyday drugs", () => /\(\d/.test([...document.querySelectorAll("select[aria-label='Filter by medicine category'] option")].find((o) => o.value === "pain")?.textContent ?? ""));
+  if (page.size.mobile) {
+    const seen = await page.evaluate(() => [...document.querySelectorAll("main select")].map((el) => el.getBoundingClientRect()).filter((b) => b.left >= 0 && b.right <= innerWidth).length);
+    check(seen >= 2, `${seen} of the filters fit on the screen`);
+    await page.click("#map-q");
+    await page.press("Tab");
+    await page.waitFor("the focus on a suggestion", () => document.activeElement?.textContent === "Advil (ibuprofen)");
+    const closedOnBox = () => document.activeElement?.id === "map-q" && !document.querySelector("main").textContent.includes("Trace a drug’s factories");
+    await page.press("Escape");
+    await page.waitFor("Escape to close the suggestions and leave the focus in the box", closedOnBox);
+    await page.evaluate(() => document.activeElement.blur());
+    await page.click("#map-q");
+    await page.press("Tab");
+    await page.waitFor("the focus on a suggestion again", () => document.activeElement?.textContent === "Advil (ibuprofen)");
+    await page.press("Enter");
+    await page.waitFor("Enter to leave the focus in the box", closedOnBox);
+  } else await page.click("[aria-label='Quick drug traces'] button", { text: "Advil" });
+  await page.waitFor("what the brand stands for", () => document.querySelector("[data-brand-note]")?.textContent.includes("Advil is a brand name for ibuprofen. None of these 239 products is Advil."));
+  includesAll(await page.text("[data-brand-note]"), ["Don’t switch"], "The brand note");
+  const picker = await page.text("[data-product-picker]");
+  includesAll(picker, ["· oral", "not sold as Advil"], "The bottle picker");
+  await page.click("[data-product-picker] button", { text: "Show more" });
+  check(await page.evaluate(() => window.__find("[data-product-picker] a", "See all in drug lookup →")?.getAttribute("href")) === "/?q=advil", "The capped picker leads nowhere");
+  const zoom = await page.evaluate(() => ["Zoom in", "Zoom out", "Reset globe view"].map((n) => document.querySelector(`button[aria-label='${n}']`)?.tabIndex));
+  check(zoom.every((t) => t === 0), `The map buttons have the tab order ${zoom}`);
+  await atRest(page);
+  await page.clean("Map controls");
+  await page.picture("brand-trace");
+  // A maker on record is not a certificate, so it does not wear the green of one.
+  await page.goto("/map?ndc=51655-869");
+  await page.waitFor("the trace of amlodipine", () => document.querySelector("[data-drug-trace='51655-869']")?.textContent.includes("API site declared"));
+  const green = await page.evaluate(() => document.querySelector("[data-drug-trace]").innerHTML.match(/(?:emerald|green)-\d+/)?.[0] ?? null);
+  check(green === null, `A non-antibiotic trace uses ${green}`);
+  if (!page.size.mobile) return;
+  for (const width of [320, 390]) {
+    await page.narrow(width);
+    await page.goto("/map");
+    await mapReady(page);
+    for (const name of ["Filter by what is on record", "Filter by how closely the place is known", "Filter by medicine category", "Filter by environmental records held"]) {
+      await page.evaluate((n) => document.querySelector(`select[aria-label='${n}']`).focus(), name);
+      const b = await page.evaluate(() => { const x = document.activeElement.getBoundingClientRect(); return [Math.round(x.left), Math.round(x.right), innerWidth]; });
+      check(b[0] >= 0 && b[1] <= b[2], `At ${width}, "${name}" has the focus from ${b[0]} to ${b[1]}`);
+    }
+  }
 }
 
 async function traceEverydayAndTri(page) {
@@ -797,6 +1395,7 @@ async function useCanada(page) {
   }, row);
   includesAll(await page.text("[data-results]"), ["Restored leading zero(s) stripped by Excel", "SANDOZ CANADA", "Critical / Vulnerable list"], "The DIN result");
   await page.click(row);
+  check(await page.evaluate(() => document.activeElement?.id === "din-drawer-title"), "The DIN drawer opens with the focus elsewhere than on its title");
   await page.waitFor("the discharge targets in the DIN drawer", (s) => document.querySelector(`${s} table`)?.textContent.includes("AMRIA 2026"), drawer);
   includesAll(await page.text(drawer), [
     "Canada’s public records do not name the factory for this DIN", "SANDOZ CANADA", "02292270", "WHO 2024", "PNEC-MIC", "Critical and Vulnerable Drug List", "Protect continuity of supply",
@@ -810,6 +1409,7 @@ async function useCanada(page) {
   await page.shot("canada-corporate");
   await page.press("Escape");
   await page.waitFor("Escape to close the DIN drawer", () => !document.querySelector("dialog[open]") && !location.search.includes("din="));
+  await page.waitFor("the focus back on the DIN row", (s) => document.activeElement === document.querySelector(s), row);
 
   // Not on the critical list, and nobody else sells it. The first fact alone would read as "safe to disrupt".
   await page.click("button", { text: "Clear search" });
@@ -820,6 +1420,7 @@ async function useCanada(page) {
   // Neither WHO nor AMRIA lists dalbavancin, so a research value stands apart with its method.
   await page.settled(); // the drawer's link prefetches its page, and leaving in the middle would lose count of it
   await page.goto("/canada?din=02480522");
+  await page.waitFor("the focus on the title of a linked DIN drawer", () => document.activeElement?.id === "din-drawer-title");
   await page.waitFor("the research value for dalbavancin", () => document.querySelector("section[aria-label='Research value']")?.textContent.includes("conversion factor 0.004 (equal to dividing by 250); does not use an assessment factor"));
   check(!(await page.evaluate((s) => document.querySelector(`${s} table`), drawer)), "The research value sits in a table of WHO and AMRIA targets");
   await page.evaluate(() => document.querySelector("section[aria-label='Research value']").scrollIntoView({ block: "center" }));
@@ -905,6 +1506,16 @@ async function readCompanies(page) {
 
 /** The kinds of evidence that say least. Each has to carry its own limit on the page. */
 async function readWeakEvidence(page, { text, lead, several }) {
+  // The lookup row says so before anyone opens the drawer. Both sites of this product rest on an address.
+  const row = "section[aria-label='Results'] [data-ndc='29300-397']";
+  await page.goto("/");
+  await page.type("#q", "29300-397");
+  await page.waitFor("the row for 29300-397", (s) => document.querySelector(s) !== null, row);
+  includesAll(await page.text(row), ["Unichem Laboratories", "Unconfirmed address matches"], "The lookup row");
+  await page.evaluate((s) => document.querySelector(`${s} [data-unconfirmed-address]`).scrollIntoView({ block: "center", behavior: "instant" }), row);
+  await page.clean("Unconfirmed address on the lookup");
+  await page.shot("lookup-address");
+
   const site = "dialog[open] button[aria-controls^='site-']";
   await page.goto("/?ndc=0781-1852");
   await page.click(site);
@@ -944,6 +1555,12 @@ async function checkStaticHtml(origin) {
     check(/<h1[^>]*>[^<]{20,}/.test(html), `${route} has no headline in its HTML`);
     check(new RegExp(`<link rel="canonical" href="https?://[^"/]+${route === "/" ? "/?" : route}"`).test(html), `${route} has no canonical address`);
     check(html.includes('property="og:title"'), `${route} has no link preview`);
+    const meta = (name) => html.match(new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)"`))?.[1] ?? "";
+    const image = OG_IMAGES[route] ?? "/og/home.png";
+    check(meta("twitter:card") === "summary_large_image", `${route} has the X card "${meta("twitter:card")}"`);
+    check(meta("og:image").endsWith(image) && meta("twitter:image").endsWith(image), `${route} previews ${meta("og:image")} and ${meta("twitter:image")}`);
+    const png = Buffer.from(await (await fetch(origin + image)).arrayBuffer());
+    check(png.subarray(1, 4).toString() === "PNG" && png.readUInt32BE(16) === 1200 && png.readUInt32BE(20) === 630, `${image} is not a 1200×630 PNG`);
     check(res.headers.get("permissions-policy") === "camera=(), microphone=(), geolocation=()", `${route} sends no Permissions-Policy`);
     // Live headers, and nothing of the map in the page or its scripts except on /map.
     const csp = Object.fromEntries((res.headers.get("content-security-policy") ?? "").split("; ").map((d) => [d.split(" ")[0], d.split(" ").slice(1).join(" ")]));
@@ -968,7 +1585,7 @@ async function checkStaticHtml(origin) {
   const worker = await fetch(`${origin}/maplibre-gl-csp-worker.js`);
   check(worker.ok && worker.headers.get("content-security-policy").includes(`connect-src 'self' ${TILE_HOST}`), "The map worker does not carry the policy of /map");
   const home = await (await fetch(origin)).text();
-  check(home.includes("Look up everyday US prescription drugs and antibiotics to see which factories"), "The home page introduction is missing from its HTML");
+  check(home.includes("Look up a US prescription drug to see which factories FDA data links to it") && /data-hero-finding/.test(home) && home.includes("Over-the-counter drugs and many brand-name drugs are not covered"), "The home page introduction, scope or finding is missing from its HTML");
   const hotspots = await (await fetch(`${origin}/hotspots`)).text();
   const data = JSON.parse(hotspots.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? "{}");
   check(data["@type"] === "Dataset" && data.distribution.length > 0, "/hotspots has no Dataset structured data");
@@ -1320,7 +1937,7 @@ async function exploreGlobe(page, x) {
   await page.goto("/map");
   await mapReady(page);
   includesAll(await page.text("[data-count]"), x.counts, "The heading");
-  includesAll(await page.text("main"), ["Undisclosed is a gap in the record, not proof of pollution.", "Street map tiles load from OpenFreeMap when zoomed in; searches stay in your browser."], "The legend");
+  includesAll(await page.text("main"), ["It is not proof of pollution, and not proof of clean operations.", "Rough guide from a small check", "Street map tiles load from OpenFreeMap when zoomed in; searches stay in your browser."], "The legend");
   check((await summaryText(page)).startsWith(`${x.total} sites`), "The list does not hold every site");
   const box = await page.evaluate((s, r) => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -1480,6 +2097,76 @@ async function followMapLinks(page, x) {
   await mapReady(page);
   check(Number((await atRest(page)).zoom) < 3, "The map moved for a site that has no point");
   await page.clean("Unmapped site link");
+}
+
+const ARC_NOTE = "Dashed arcs join linked sites outside the US to a point in the US. A site may make the dose, the ingredient, or have no stated role. They are not shipping routes.";
+
+/** What the arcs are is on the first screen in full, once, with the globe beside or below it. */
+async function arcNoteInView(page) {
+  const seen = await page.evaluate(() => {
+    const inside = (b) => b.top >= 0 && b.left >= 0 && b.bottom <= innerHeight && b.right <= innerWidth;
+    const map = document.querySelector("section[aria-label=Map]").getBoundingClientRect();
+    const notes = [...document.querySelectorAll("main [data-arc-note]")].filter((el) => el.checkVisibility()).map((el) => ({ text: el.textContent.trim(), box: el.getBoundingClientRect() }));
+    return {
+      visible: notes.length, scrolled: scrollY, map: Math.min(map.bottom, innerHeight) - Math.max(map.top, 0), wide: document.documentElement.scrollWidth - innerWidth,
+      whole: notes.filter((n) => inside(n.box)).map((n) => n.text), at: notes.map((n) => `${n.box.top.toFixed(2)}–${n.box.bottom.toFixed(2)}`).join(", "),
+    };
+  });
+  check(seen.visible === 1, `The page shows the note on the arcs ${seen.visible} times: y ${seen.at || "none"}`);
+  check(seen.scrolled === 0 && seen.whole.length === 1 && seen.whole[0] === ARC_NOTE, `The note on the arcs is not on the first screen once and in full: y ${seen.at || "none"}, scrolled ${seen.scrolled}`);
+  check(seen.map >= 200 && seen.wide <= 0, `Beside the note on the arcs, ${Math.round(seen.map)} px of the globe show and the page is ${seen.wide} px too wide`);
+  await page.picture("arc-note");
+}
+
+/** Nothing in the bar over the globe is cut off, and it names the drug, in full from 390 px. A long place name stays inside its pin. */
+async function traceLabelsFit(page, name) {
+  const wrong = await page.evaluate((name) => {
+    const inside = (el, box) => { const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(); return a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom; };
+    const map = document.querySelector("section[aria-label=Map]");
+    const bar = map.querySelector("[data-trace-bar]");
+    const label = bar.querySelector("[data-trace-name]");
+    const out = [];
+    if (label.textContent !== name || label.clientWidth < 120 || (innerWidth >= 390 && label.scrollHeight > label.clientHeight + 1)) out.push(`the drug name "${label.textContent}" is cut to ${label.clientWidth}×${label.clientHeight} px`);
+    for (const el of [bar, ...bar.querySelectorAll("button"), window.__find("button", "Expand map")]) if (el?.checkVisibility() && !inside(el, map)) out.push(`"${el.textContent}" leaves the map`);
+    if (bar.getBoundingClientRect().bottom - map.getBoundingClientRect().top > 48) out.push("the bar reaches into the space for pins");
+    for (const el of bar.children) if (el.checkVisibility() && !inside(el, bar)) out.push(`"${el.textContent}" leaves the bar`);
+    for (const pin of map.querySelectorAll(".map-trace-pin")) for (const el of pin.children) if (!inside(el, pin)) out.push(`"${el.textContent}" leaves its pin`);
+    return out;
+  }, name);
+  check(wrong.length === 0, `On the globe, ${wrong.join("; ")}`);
+}
+
+/** A cabinet on the globe: its sites, its arcs to the US, its link and its card. */
+async function traceCabinet(page, x) {
+  await page.goto("/map");
+  await mapReady(page);
+  check((await atRest(page)).arcs === "0" && !(await page.evaluate(() => window.__find("button", "Save trace card (PNG)"))), "The map draws arcs or offers a trace card with nothing to trace");
+  const { feis } = x.product;
+  const trace = `/map#feis=${feis}&unconfirmed=${feis[0]}`;
+  await page.goto("/");
+  await page.goto(trace);
+  await mapReady(page);
+  await page.waitFor("the cabinet banner", (n) => new RegExp(`Showing \\d+ of ${n} factories from your medicine cabinet`).test(document.querySelector("[data-cabinet-trace]")?.textContent), feis.length);
+  const foreign = feis.filter((f) => { const s = readData("factories")[f]; return s.lat !== null && s.country !== "US"; }).length;
+  check(foreign > 0 && Number((await atRest(page)).arcs) === foreign, `The globe draws ${(await atRest(page)).arcs} arcs for ${foreign} foreign sites`);
+  await arcNoteInView(page);
+  includesAll(await page.text("[data-trace-unconfirmed]"), ["1 of these links is unconfirmed."], "The cabinet trace");
+  await copyLink(page, "[data-cabinet-trace] button", "Copy map link", trace);
+  await saveCard(page, "[data-cabinet-trace] button", "Save trace card (PNG)", "rxfootprint-map-trace-medicine-cabinet.png");
+  check(!page.sent.some((r) => r.includes("feis=")), "The map sent the cabinet's factories to the server");
+  await page.clean("Cabinet on the map");
+  await page.picture("cabinet-trace");
+  // An older link moves behind the hash, and does not claim that every link in it is confirmed.
+  await page.goto(`/map?feis=${feis}`);
+  await page.waitFor("the older link to move", (h) => location.pathname + location.search + location.hash === h, `/map#feis=${feis}`);
+  includesAll(await page.text("[data-trace-unconfirmed]"), ["Some of these links may be unconfirmed."], "An older cabinet trace");
+  await page.goto(`/map?ndc=${x.product.ndc}`);
+  await page.waitFor("the product trace", () => Boolean(window.__find("[data-drug-trace] button", "Save trace card (PNG)")));
+  await mapReady(page);
+  await arcNoteInView(page);
+  await traceLabelsFit(page, x.product.name);
+  await saveCard(page, "[data-drug-trace] button", "Save trace card (PNG)", `rxfootprint-map-trace-${x.product.ndc}.png`);
+  await page.clean("Trace card");
 }
 
 /** From the audit, the map opens in a new tab and the product stays out of the request, because it came from the reader's list. */
@@ -1651,7 +2338,18 @@ async function main() {
       for (const route of ROUTES) await step(`visit ${route}`, size, (p) => visitRoute(p, route));
       await step("look up 50090-1648 and read its label", size, lookUpDrug);
       await step("search the way people type", size, (p) => searchLikeAPerson(p, weak.unlinked));
+      await step("search by a brand and keep it apart from its ingredient", size, searchByBrand);
+      await step("wait for the everyday catalog without counting early", size, waitForEverydayDrugs);
+      await step("lose the everyday catalog and get it back", size, (p) => loseEverydayDrugs(p, "everyday.json"));
+      await step("lose the factory file that the everyday catalog needs", size, (p) => loseEverydayDrugs(p, "factories.json"));
+      await step("meet an error 503 on the audit, the map and the lookup", size, refuseEverydayDrugs);
+      await step("get the drug index and the factory records back with one press", size, recoverTogether);
+      await step("search for a pharmacy and a condition", size, searchForOtherThings);
       await step("explore everyday drugs and categories", size, exploreEverydayDrugs);
+      await step("build a medicine cabinet and share it", size, buildCabinet);
+      await step("open a shared cabinet and trace it", size, openSharedCabinet);
+      await step("meet an error 503 on the cabinet", size, refuseCabinet);
+      await step("share one record and add it to a cabinet", size, shareRecord);
       await step("read the company list", size, readCompanies);
       await step("see what weak evidence leaves open", size, (p) => readWeakEvidence(p, weak));
       await step("search for what is not there", size, searchMisses);
@@ -1665,6 +2363,11 @@ async function main() {
       await step("look up a DIN, audit in two languages and open the RFP insert", size, useCanada);
       if (expiring) await step(`warn that ${expiring.number} needs renewal`, size, (p) => checkExpiry(p, expiring));
     }
+    await step("visit /cabinet", SMALL, (p) => visitRoute(p, "/cabinet"));
+    await step("build a medicine cabinet and share it", SMALL, buildCabinet);
+    await step("open a shared cabinet and trace it", SMALL, openSharedCabinet);
+    await step("meet an error 503 on the cabinet", SMALL, refuseCabinet);
+    await step("share one record and add it to a cabinet", SMALL, shareRecord);
     const x = mapExamples();
     const bare = await browse("Chrome without WebGL", "bare", "--disable-gpu", "--disable-3d-apis", "--disable-software-rasterizer");
     for (const size of SIZES) {
@@ -1672,14 +2375,17 @@ async function main() {
       await map("see the globe and leave it", exploreGlobe);
       await map("search, filter and jump", filterMap);
       await map("follow links to a product and to a site", followMapLinks);
+      await map("trace a medicine cabinet and save its card", traceCabinet);
       await map("follow a link from the audit", mapFromAudit);
       await map("open a point that several sites share", openSharedPoint);
       await map("read a site at street level", inspectSites);
+      await map("use the controls and trace a brand", useMapControls);
       await map("trace everyday drug and inspect TRI 2025", traceEverydayAndTri);
       await map("carry on with the tile host blocked", (p) => loseStreets(p, x, "blocked"));
       await map("carry on when only the tiles fail", (p) => loseStreets(p, x, "broken"));
       await map("use the flat map without WebGL", useFlatMap, { browser: bare });
     }
+    await step("map: trace a medicine cabinet and save its card", SMALL, (p) => traceCabinet(p, x), { scale: 2 });
     bare.close();
     if (!expiring) console.log("  skip  certificate renewal warning: no certificate in the data is near its end date");
     cdp.close();

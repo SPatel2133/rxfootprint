@@ -7,7 +7,7 @@ import { isFdaOnly, type Mode } from "@/lib/buildMode";
 import { useBuildMode } from "@/lib/data";
 import {
   certificateForms, certificateLifecycle, certificatesFor, certificatesOf, certificateStandard, evidenceMatrix, expiryLabel, expiryWarnings, governingTarget, logPosition, mixedEvidence, mixedLabel,
-  PLAIN_EVIDENCE_LABEL, PNEC_SCALE, pnecScale, rowStatusLabel, STAGE_LABEL, targetMeaning, type PnecScale,
+  PLAIN_EVIDENCE_LABEL, PNEC_SCALE, pnecScale, pageStatusLabel, STAGE_LABEL, targetMeaning, type PnecScale,
 } from "@/lib/evidence";
 import { EVERYDAY_OVERSIGHT_NOTE } from "@/lib/everydayContext";
 import { date, number, plural, siteName } from "@/lib/format";
@@ -42,7 +42,7 @@ export function EvidenceMatrix({ drug, factories, spl, buildMode }: { drug: Drug
               <dt className="font-medium">{PLAIN_EVIDENCE_LABEL[key]}</dt>
               <dd className={`flex items-center gap-1.5 font-medium ${style}`}>
                 <Icon className="size-4 shrink-0" aria-hidden="true" />
-                {rowStatusLabel(row)}
+                {pageStatusLabel(row)}
               </dd>
               <dd className="text-ink-2 sm:col-span-2">{detail}</dd>
             </div>
@@ -122,8 +122,8 @@ function PnecStrip({ name, value, scale }: { name: string; value: number; scale:
         aria-label={`On a log scale of the ${scale.count} antibiotics in our table, from ${ngl(scale.min)} to ${ngl(scale.max)}, the target for ${name} is ${ngl(value)}. The median is ${ngl(scale.median)}.`}
         className="relative h-6"
       >
-        <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-slate-200" />
-        <span className="absolute top-1/2 h-3 w-px -translate-y-1/2 bg-slate-500" style={{ left: share(logPosition(scale.median, scale)) }} />
+        <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-line" />
+        <span className="absolute top-1/2 h-3 w-px -translate-y-1/2 bg-ink-2" style={{ left: share(logPosition(scale.median, scale)) }} />
         <span className="absolute top-1/2 size-3.5 -translate-1/2 rounded-full border-2 border-surface bg-ink" style={{ left: share(at) }} />
       </div>
       <figcaption className="text-[13px] text-ink-2">
@@ -164,7 +164,7 @@ export function PnecSection({ items, table }: { items: IngredientPnec[]; table: 
             1 ng/L is about one drop in 20 Olympic swimming pools, if a drop is 0.05 mL and each pool holds 2.5 million litres.
           </p>
           <details className="group">
-            <summary className="inline-flex min-h-9 items-center gap-1.5 font-medium underline decoration-zinc-400 underline-offset-[3px] hover:decoration-ink">
+            <summary className="inline-flex min-h-9 items-center gap-1.5 font-medium underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
               Compare frameworks
               <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
             </summary>
@@ -316,7 +316,7 @@ export function CertificateScope({ drug, link, factory, asOf }: { drug?: Drug; l
       {naming.length > 0 ? <CertificateList items={naming} asOf={asOf} /> : <p className="mt-1 text-sm">No certificate at this site names this drug.</p>}
       {other.length > 0 && (
         <details className="group mt-2 text-sm">
-          <summary className="inline-flex min-h-9 items-center gap-1.5 text-left font-medium underline decoration-zinc-400 underline-offset-[3px] hover:decoration-ink">
+          <summary className="inline-flex min-h-9 items-center gap-1.5 text-left font-medium underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
             Show {plural(other.length, "other certificate")} at this site
             <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
           </summary>

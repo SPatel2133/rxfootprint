@@ -28,7 +28,7 @@ const progressText = ({ evidenced, total }: { evidenced: number; total: number }
 
 function ProgressBar({ evidenced, total }: { evidenced: number; total: number }) {
   return (
-    <span className="block h-1.5 overflow-hidden rounded-full bg-zinc-200" aria-hidden="true">
+    <span className="block h-1.5 overflow-hidden rounded-full bg-line" aria-hidden="true">
       <span className="block h-full rounded-full bg-ink" style={{ width: `${total === 0 ? 0 : (evidenced / total) * 100}%` }} />
     </span>
   );

@@ -71,7 +71,7 @@ export function ColumnMapping({ layout, inDoubt, matched, total, chosen, onChang
           <span className="text-ink-2">Read as </span>
           <span className="font-medium">{columnSummary(layout.columns)}</span>
           <span className="text-ink-2"> · </span>
-          <span className="font-medium underline decoration-zinc-400 underline-offset-[3px]">Change</span>
+          <span className="font-medium underline decoration-line-strong underline-offset-[3px]">Change</span>
         </summary>
         <div className="border-t border-line p-4">
           <p className="mb-3 max-w-[80ch] text-sm text-ink-2">

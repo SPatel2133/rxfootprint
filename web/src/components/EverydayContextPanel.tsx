@@ -6,7 +6,7 @@ import { Source } from "./ui";
 
 const RIVER_BADGE = {
   found: { label: "Tested and found", cls: "border-amber-300 bg-amber-50 text-amber-950" },
-  not_detected: { label: "Tested, not found", cls: "border-emerald-200 bg-emerald-50 text-emerald-800" },
+  not_detected: { label: "Tested, not found", cls: "border-slate-300 bg-slate-100 text-slate-700" },
   not_tested: { label: "Not tested in this study", cls: "border-line-strong bg-canvas text-ink-2" },
 } as const;
 

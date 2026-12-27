@@ -7,14 +7,24 @@
   --font-sans: "Libre Franklin Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
-  --color-canvas: #fafafa;
+  /* The page is white. Canvas is the warm stone of a panel set into it. */
+  --color-canvas: #f4f2f0;
   --color-surface: #ffffff;
-  --color-line: #e4e4e7;
-  --color-line-strong: #a1a1aa;
-  --color-ink: #111827;
-  --color-ink-2: #52525b;
+  --color-line: #e2ded9;
+  --color-line-strong: #a8a29e; /* decorative only */
+  /* The edge of a control a reader types in or picks from: 5.35 to 1 on white and 4.79 to 1 on stone, where 3 to 1 is needed. */
+  --color-field: #6e6a68;
+  --color-ink: #141413;
+  --color-ink-2: #57534e;
+  --color-obsidian: #141413;
+  /* The main action, or one accent rule on obsidian. Never a status, and never text or a rule on white or stone, where it cannot be seen. */
+  --color-signal: #e4f222;
+  --color-signal-hover: #f5ff78;
+  --color-on-signal: #0c0a08;
 
-  --radius-card: 8px;
+  --radius-card: 12px;
+  --font-weight-semibold: 560;
+  --font-weight-bold: 600;
 
   /* The factory map. lib/map.ts repeats the ones that MapLibre draws, because a canvas cannot read these. */
   --color-map-backdrop: #eef2f6;
@@ -26,7 +36,7 @@
 
 @layer base {
   html {
-    background: var(--color-canvas);
+    background: var(--color-surface);
     color: var(--color-ink);
     scroll-padding-top: 7.5rem;
     -webkit-text-size-adjust: 100%;
@@ -47,7 +57,7 @@
     outline: 2px solid var(--color-ink);
     outline-offset: 2px;
   }
-  ::placeholder { color: #71717a; opacity: 1; }
+  ::placeholder { color: var(--color-field); opacity: 1; }
   html:has(dialog[open]) { overflow: hidden; }
   summary { list-style: none; }
   summary::-webkit-details-marker { display: none; }
@@ -55,20 +65,38 @@
 
 @layer components {
   .shell { @apply mx-auto w-full max-w-[1200px] px-4 sm:px-6; }
-  .card { @apply rounded-card border border-line bg-surface shadow-[0_1px_2px_rgb(17_24_39/0.04)]; }
+  .card { @apply rounded-card border border-line bg-surface; }
   .btn {
     @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-line bg-surface px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 hover:border-line-strong hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50;
   }
-  .btn-primary { @apply border-ink bg-ink text-white hover:border-zinc-700 hover:bg-zinc-700; }
+  .btn-primary { @apply border-ink bg-ink text-white hover:border-[#34332f] hover:bg-[#34332f]; }
+  /* A dark panel. It turns the tokens over, so what stands in it needs no colors of its own. Not for .btn-primary, which would be white on white. */
+  .on-obsidian {
+    --color-ink: #fff;
+    --color-ink-2: #b8b3ad;
+    --color-surface: #141413;
+    --color-canvas: #1f1f1d;
+    --color-line: #34332f;
+    --color-line-strong: #8a857f;
+    --color-field: #8a857f;
+    background: var(--color-surface);
+    color: var(--color-ink);
+  }
+  .on-obsidian .btn { border-color: var(--color-line-strong); }
+  /* After the two rules above, so its edge wins on obsidian too. */
+  .btn-signal { @apply border-signal bg-signal text-on-signal hover:border-signal-hover hover:bg-signal-hover; }
+  .on-obsidian .btn-signal { border-color: var(--color-signal); }
+  .on-obsidian .btn-signal:hover { border-color: var(--color-signal-hover); }
+  .kicker { font: 400 12px/18px var(--font-mono); letter-spacing: 0.02em; text-transform: uppercase; color: var(--color-ink-2); }
   .chip {
     @apply inline-flex min-h-9 items-center rounded-full border border-line bg-surface px-3 text-sm whitespace-nowrap text-ink-2 transition-colors duration-150 hover:border-line-strong hover:text-ink aria-pressed:border-ink aria-[pressed=true]:bg-ink aria-pressed:text-white;
   }
   .field {
-    @apply min-h-10 w-full rounded-md border border-line bg-surface px-3 text-base sm:text-sm hover:border-line-strong;
+    @apply min-h-10 w-full rounded-md border border-field bg-surface px-3 text-base sm:text-sm hover:border-ink;
   }
   /* A label that leads to the glossary. Dotted, so it does not compete with source links. */
-  .term { @apply underline decoration-zinc-400 decoration-dotted underline-offset-[3px] hover:decoration-ink hover:decoration-solid; }
-  .link { @apply underline decoration-zinc-400 underline-offset-[3px] hover:decoration-ink; }
+  .term { @apply underline decoration-line-strong decoration-dotted underline-offset-[3px] hover:decoration-ink hover:decoration-solid; }
+  .link { @apply underline decoration-line-strong underline-offset-[3px] hover:decoration-ink; }
 }
 
 dialog.drawer {
@@ -79,8 +107,10 @@ dialog.drawer {
   max-width: 600px;
   background: var(--color-surface);
   color: inherit;
+  /* The header stays on top, so what gets the focus must not stop under it. */
+  scroll-padding-top: 7rem;
 }
-dialog.drawer::backdrop { background: rgb(17 24 39 / 0.35); }
+dialog.drawer::backdrop { background: rgb(20 20 19 / 0.35); }
 
 @media (prefers-reduced-motion: no-preference) {
   dialog.drawer[open] { animation: drawer-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -120,7 +150,7 @@ html:has([data-map-expanded]) { overflow: hidden; }
 .map-region[data-side="below"] > span { top: calc(100% + 4px); }
 .map-region[data-side="above"] > span { top: auto; bottom: calc(100% + 4px); }
 .map-region[data-side="none"] > span { visibility: hidden; }
-.map-country { font-size: 11px; font-weight: 500; letter-spacing: 0.01em; color: #64748b; }
+.map-country { font-size: 11px; font-weight: 500; letter-spacing: 0.01em; color: #475569; }
 [data-near="false"] .map-region > span, [data-near="true"] .map-country { display: none; }
 
 /* Numbered site callout pills when tracing a single drug product on the globe. */
@@ -147,8 +177,10 @@ html:has([data-map-expanded]) { overflow: hidden; }
   border-color: var(--color-ink);
   box-shadow: 0 3px 10px rgb(17 24 39 / 0.18);
 }
+.map-trace-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .map-trace-num {
   display: inline-grid;
+  flex-shrink: 0;
   place-items: center;
   min-width: 18px;
   height: 18px;
@@ -160,6 +192,7 @@ html:has([data-map-expanded]) { overflow: hidden; }
   line-height: 1;
 }
 .map-trace-tag {
+  flex-shrink: 0;
   padding-left: 5px;
   border-left: 1px solid var(--color-line);
   color: var(--color-ink-2);

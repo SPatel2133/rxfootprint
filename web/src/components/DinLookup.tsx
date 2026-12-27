@@ -23,7 +23,7 @@ const NONE: CanadaDrugRecord[] = [];
 export function DinRow({ drug: d, onOpen }: { drug: CanadaDrugRecord; onOpen: () => void }) {
   return (
     <li>
-      <button type="button" onClick={onOpen} className={`grid w-full items-start gap-x-4 gap-y-2.5 px-4 py-3.5 text-left hover:bg-canvas focus-visible:-outline-offset-2 md:items-center ${COLUMNS}`}>
+      <button type="button" data-din={d.din} onClick={onOpen} className={`grid w-full items-start gap-x-4 gap-y-2.5 px-4 py-3.5 text-left hover:bg-canvas focus-visible:-outline-offset-2 md:items-center ${COLUMNS}`}>
         <span className="min-w-0 break-words">
           <span className="block font-semibold">{brandName(d)}</span>
           <span className="block text-sm text-ink-2">
@@ -168,7 +168,7 @@ export function DinLookup() {
           value={query}
           onChange={(e) => search(e.target.value)}
           placeholder="DIN, brand, ingredient or DIN owner"
-          className="h-13 w-full rounded-lg border border-line-strong bg-surface pr-12 pl-12 text-base hover:border-ink-2"
+          className="h-13 w-full rounded-lg border border-field bg-surface pr-12 pl-12 text-base hover:border-ink"
         />
         {query && (
           <button type="button" onClick={() => search("")} aria-label="Clear search" className="absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded text-ink-2 hover:text-ink">
@@ -185,7 +185,7 @@ export function DinLookup() {
         ))}
       </div>
       <details className="mt-2">
-        <summary className="inline-flex min-h-9 items-center text-sm font-medium underline decoration-zinc-400 underline-offset-[3px] hover:decoration-ink">DIN, NPN or PIN?</summary>
+        <summary className="inline-flex min-h-9 items-center text-sm font-medium underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">DIN, NPN or PIN?</summary>
         <div className="mt-2 rounded-card border border-line bg-surface p-4">
           <NumberHelp onExample={search} />
         </div>

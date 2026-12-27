@@ -1,6 +1,6 @@
 import type { Mode } from "@/lib/buildMode";
 import { place, plural, siteName } from "@/lib/format";
-import { mapTier, placedAt, precisionText, TIER_COLOR, UNCONFIRMED_LABEL, unmappedReason, type SiteMatch, type SiteRoleBadge } from "@/lib/map";
+import { mapTier, nearText, placedAt, precisionText, TIER_COLOR, UNCONFIRMED_LABEL, unmappedReason, type SiteMatch, type SiteRoleBadge } from "@/lib/map";
 import { tierInfo } from "@/lib/tiers";
 import type { Factory } from "@/lib/types";
 import { SiteMark } from "./SiteMark";
@@ -32,7 +32,7 @@ export function SiteRow({ factory: f, match, buildMode, drugsLine = null, traceI
           {traceIndex !== null ? (
             <span
               className="grid size-5 place-items-center rounded-full text-[11px] font-bold leading-none text-white"
-              style={{ background: placed ? dotColor : "#71717a" }}
+              style={{ background: placed ? dotColor : "#6e6a68" }}
               aria-hidden="true"
             >
               {traceIndex}
@@ -43,9 +43,10 @@ export function SiteRow({ factory: f, match, buildMode, drugsLine = null, traceI
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-medium break-words">{siteName(f)}</span>
-          <span className="block text-ink-2">{place(f)}</span>
+          <span className={`block text-ink-2 ${nearText(f) ? "text-[12.5px] leading-4 lg:text-[13px] lg:leading-[18px]" : ""}`}>{nearText(f) ?? place(f)}</span>
           <span className="block text-[12.5px] leading-4 text-ink-2 lg:text-[13px] lg:leading-5">
-            {statusText} · {placed ? precisionText(f).badge : "Unmapped"}
+            {statusText}
+            {!nearText(f) && ` · ${placed ? precisionText(f).badge : "Unmapped"}`}
             {!roleBadge && match && match.products > 0 && ` · ${plural(match.products, "matching product")}`}
           </span>
           {roleBadge ? (

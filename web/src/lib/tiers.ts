@@ -1,6 +1,9 @@
 import { isFdaOnly, type Mode } from "./buildMode";
 import type { AttributionLevel, Drug, Factory, FactoryLink, FactoryMap, Tier } from "./types";
 
+/** Both halves, always. An empty record says nothing in either direction. */
+export const GAP_MEANING = "That is a gap in the record. It is not proof of pollution, and not proof of clean operations.";
+
 export interface TierInfo {
   label: string;
   short: string;
@@ -47,7 +50,7 @@ export const TIER_INFO: Record<Tier, TierInfo> = {
     label: "Undisclosed",
     short: "Undisclosed",
     meaning:
-      "We found no public effluent disclosure, and this site is not in our reviewed BSI set, which is not a complete list of certificates. That is a gap in the record, not proof of pollution.",
+      `We found no public effluent disclosure, and this site is not in our reviewed BSI set, which is not a complete list of certificates. ${GAP_MEANING}`,
     badge: "border-slate-300 bg-slate-100 text-slate-700",
     dot: "bg-slate-500",
     fill: "bg-slate-400",
@@ -100,6 +103,26 @@ export const LABEL_TEXT_TAG = "Unconfirmed label-text match";
 export const LABEL_TEXT_MEANING =
   "The label prints a maker and place that match only this FDA-registered factory. No facility ID confirms it. We attach no certificate, company reporting, EPA record or regulator’s order of this site to the product, and the link never supports an option.";
 
+/** Nothing on the site's record reaches the product: the tie is an address match or text on a label. */
+export const isUnconfirmedLink = (f: Pick<FactoryLink, "prose_match_unconfirmed" | "linkage_method" | "unconfirmed_address_match">): boolean =>
+  f.unconfirmed_address_match === true || isLabelTextLink(f);
+
+export const isLinked = (d: Drug): boolean => d.factories.length > 0 && d.site_link_status !== "unlinked_fda_listed";
+
+/** The product record names this site as an API maker. DECRS registrations never count. */
+export const declaresApi = (f: FactoryLink): boolean =>
+  f.product_role_declaration ? f.product_role_declaration === "api_only_declared" : f.api_mfr === true;
+
+export type MakerStatus = "named" | "checkedNotNamed" | "notCheckedYet";
+
+/** Whether a record names the active ingredient maker, with or without a factory link. An unread label is never "not named". */
+export const makerStatus = (d: Drug): MakerStatus =>
+  d.api_site_declared || d.evidence_summary?.api_identity === "documented" || d.factories.some(declaresApi) ? "named"
+    : !d.spl_status || d.spl_status === "not_fetched" ? "notCheckedYet" : "checkedNotNamed";
+
+export type ApiStatus = MakerStatus | "unlinked";
+export const apiStatus = (d: Drug): ApiStatus => (isLinked(d) ? makerStatus(d) : "unlinked");
+
 export const PARENT_ONLY_TAG = "Parent ownership only";
 export const parentOnlyText = (parent?: string | null): string =>
   `${parent ?? "The parent company"} publishes results on antibiotic wastewater, but nothing we read shows that they cover this site. We record who owns it and credit it with no disclosure.`;
@@ -118,7 +141,7 @@ export function siteTierMeaning(tier: Tier, factory: Factory | null | undefined,
   const { meaning } = tierInfo(tier, mode);
   if (tier === "bsi_certified" || isFdaOnly(mode) || !holdsBsiCertificate(factory)) return meaning;
   const held = factory!.unconfirmed_address_match || factory!.bsi_amr?.unconfirmed_address_match ? UNCONFIRMED_ADDRESS : CERTIFIED_ELSEWHERE;
-  if (tier === "undisclosed") return `${held} We found no public effluent disclosure by the company. That is a gap in the record, not proof of pollution.`;
+  if (tier === "undisclosed") return `${held} We found no public effluent disclosure by the company. ${GAP_MEANING}`;
   if (tier === "hotspot_undisclosed") return `${held} We found no public effluent disclosure by the company. Its address is in a region where peer-reviewed studies examined pharmaceutical residues. That is regional context, not a finding about this plant.`;
   if (tier === "company_disclosed") return `The parent company publishes some information on antibiotic wastewater. ${held}`;
   return `${meaning} ${held}`;
@@ -132,24 +155,60 @@ export const isDocumented = (tier: Tier): boolean => tier === "bsi_certified" ||
 /** Tiers whose maker has published nothing we could find about effluent. */
 export const isUndisclosed = (tier: Tier): boolean => tier === "undisclosed" || tier === "hotspot_undisclosed";
 
-export const LEVEL_INFO: Record<AttributionLevel, { label: string; meaning: string }> = {
+export const LEVEL_INFO: Record<AttributionLevel, { label: string; short: string; meaning: string }> = {
   facility_verified: {
     label: "Facility Verified",
+    short: "This site",
     meaning: "The record names this specific site.",
   },
   company_disclosed: {
     label: "Company Disclosed",
+    short: "Parent company, not this site alone",
     meaning: "The record covers the parent company, not this site on its own.",
   },
   regional_hotspot_context: {
     label: "Regional Hotspot Context",
+    short: "Surrounding area, not this site",
     meaning: "The record describes the surrounding area. It does not attribute pollution to this site.",
   },
 };
 
+export const isFlagged = (f: FactoryLink): boolean => f.epa_violation_flag === true || f.tier === "epa_flagged";
+
+export type SiteFlag = "epa_screening" | "indian_order";
+
+/** The two records that count against a site, each under its own name. Neither says anything about the drug or its wastewater. */
+export const SITE_FLAG: Record<SiteFlag, { label: string; short: string; note: string }> = {
+  epa_screening: {
+    label: "EPA compliance flag at a linked site",
+    short: "EPA compliance flag",
+    note: "Linked site meets our EPA screening threshold (not an EPA designation).",
+  },
+  indian_order: {
+    label: "Indian pollution-board order at a linked site",
+    short: "Indian pollution-board order",
+    note: "Indian pollution-board order on file for a linked site (not a wastewater measurement).",
+  },
+};
+
+/** What a product's confirmed links bring with them. An unconfirmed link brings nothing. */
+export function siteFlags(d: Drug, factories?: FactoryMap | null): SiteFlag[] {
+  if (!isLinked(d)) return [];
+  const links = d.factories.filter((f) => !isUnconfirmedLink(f));
+  const flags: SiteFlag[] = [];
+  if (links.some((f) => isFlagged(f) || factories?.[f.fei]?.epa_violation_flag)) flags.push("epa_screening");
+  // The pipeline sets the product field from the same orders, so it stands in until the factory file is here.
+  if (factories ? links.some((f) => factories[f.fei]?.regulatory_orders?.length) : d.has_regulatory_order) flags.push("indian_order");
+  return flags;
+}
+
+/** The flags a product's badge leaves unsaid. The badge already names an EPA flag, unless an antibiotic's tier says something else. */
+export const flagsBesideBadge = (d: Drug, factories?: FactoryMap | null): SiteFlag[] =>
+  siteFlags(d, factories).filter((flag) => flag !== "epa_screening" || (d.is_antibiotic && d.best_tier !== "epa_flagged"));
+
 export const hasHotspotSite = (d: Drug): boolean => d.hotspot_linked === true || d.factories.some((f) => f.hotspot_id != null);
 export const hasEpaFlag = (d: Drug): boolean =>
-  d.factories.some((f) => f.epa_violation_flag || f.tier === "epa_flagged");
+  d.factories.some(isFlagged);
 export const hasBsiSite = (d: Drug): boolean =>
   d.factories.some((f) => f.bsi_certified || f.tier === "bsi_certified");
 
@@ -213,18 +272,21 @@ export interface RecordStatus {
 /**
  * Honest record status for everyday (non-antibiotic) prescription drugs, avoiding
  * antibiotic-only tier labels like BSI AMR Certified, Company Disclosed, or Hotspot.
+ * The audit CSV prints the label once per linked site, so it never names an Indian
+ * order, which belongs to one site. flagsBesideBadge gives the screen that note.
  */
-export function recordStatus(d: Drug, _factories?: FactoryMap | null): RecordStatus {
-  if (hasEpaFlag(d)) {
+export function recordStatus(d: Drug, factories?: FactoryMap | null): RecordStatus {
+  if (siteFlags(d, factories).includes("epa_screening")) {
     return {
-      label: "EPA compliance flag at a linked site",
-      short: "EPA compliance flag",
+      label: SITE_FLAG.epa_screening.label,
+      short: SITE_FLAG.epa_screening.short,
       meaning: TIER_INFO.epa_flagged.meaning,
       badge: "border-rose-200 bg-rose-50 text-rose-800",
       dot: "bg-rose-600",
     };
   }
-  if (d.factories.length === 0 || d.site_link_status === "unlinked_fda_listed") {
+  const maker = apiStatus(d);
+  if (maker === "unlinked") {
     return {
       label: "No factory on record",
       short: "No factory on record",
@@ -233,22 +295,22 @@ export function recordStatus(d: Drug, _factories?: FactoryMap | null): RecordSta
       dot: "bg-zinc-400",
     };
   }
-  const apiNamed = Boolean(d.api_site_declared || d.evidence_summary?.api_identity === "documented");
-  if (apiNamed) {
+  if (maker === "named") {
     return {
       label: "Ingredient maker named",
       short: "Ingredient maker named",
-      meaning: "A public FDA-derived record names an active-ingredient (API) maker for this product. No independent wastewater certification exists for this type of drug.",
-      badge: "border-emerald-200 bg-emerald-50 text-emerald-800",
-      dot: "bg-emerald-600",
+      meaning: "A public FDA-derived record names an active-ingredient (API) maker for this product. That says who, not how cleanly. We found no independent wastewater certification for this type of drug.",
+      // Never the green of a BSI certificate. A name on record is not a clean bill.
+      badge: "border-indigo-200 bg-indigo-50 text-indigo-900",
+      dot: "bg-indigo-600",
     };
   }
   return {
     label: "Factory linked, ingredient maker not named",
-    short: "API not named",
-    meaning: d.spl_status === "not_fetched"
-      ? "A factory is linked in ProPublica's FDA-derived file, with no active-ingredient maker named. This product's DailyMed FDA label has not yet been read."
-      : "A factory is linked, and no public record we checked names the active-ingredient (API) maker. That is a gap in the record, not proof of pollution.",
+    short: "Ingredient maker not named",
+    meaning: maker === "notCheckedYet"
+      ? "A factory is linked in ProPublica's FDA-derived file, with no active-ingredient maker named. Not checked yet: we have not read this product's DailyMed FDA label. That says nothing about how it is made."
+      : `Checked, not named: a factory is linked, and no public record we read names the active-ingredient (API) maker. ${GAP_MEANING}`,
     badge: "border-slate-300 bg-slate-100 text-slate-700",
     dot: "bg-slate-500",
   };

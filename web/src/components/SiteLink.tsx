@@ -28,15 +28,16 @@ export function SiteLink({ href, children, ...rest }: Omit<React.ComponentProps<
 }
 
 /**
- * To the sites of one product, or to one site. On /audit it opens a new tab, so
- * the reader keeps their list, and names the product after a hash, which the
- * browser never sends to the server.
+ * To the sites of one product, or to one site. On /audit and /cabinet it names
+ * the product after a hash, which the browser never sends to the server. On
+ * /audit it also opens a new tab, so the reader keeps their list.
  */
 export function MapLink({ fei, ndc, children, ...rest }: Omit<React.ComponentProps<"a">, "href"> & { fei?: string; ndc?: string }) {
-  const audit = usePathname() === "/audit";
+  const path = usePathname();
+  const audit = path === "/audit";
   const query = new URLSearchParams({ ...(ndc ? { ndc } : {}), ...(fei ? { fei } : {}) });
   return (
-    <a href={`/map${audit ? "#" : "?"}${query}`} {...(audit ? { target: "_blank", rel: "noreferrer" } : {})} {...rest}>
+    <a href={`/map${audit || path === "/cabinet" ? "#" : "?"}${query}`} {...(audit ? { target: "_blank", rel: "noreferrer" } : {})} {...rest}>
       {children}
       {audit && <span className="sr-only"> (opens in a new tab)</span>}
     </a>

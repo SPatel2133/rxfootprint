@@ -43,6 +43,8 @@ export interface AuditRow extends FormularyLine {
   reason: string | null;
   /** What was changed in the NDC before it matched. */
   ndcNormalizedNote?: string;
+  /** Set when part of the catalog did not load, so there may be more products than these. */
+  partialNote?: string;
   /** Labelers that share this product's FDA application. Set only when there is more than one. */
   sharedLabelers?: number;
 }
@@ -162,6 +164,22 @@ export function auditLine(line: FormularyLine, index: AuditIndex): AuditRow {
 export const auditFormulary = (lines: FormularyLine[], index: AuditIndex): AuditRow[] =>
   lines.map((l) => auditLine(l, index));
 
+export const NOT_CHECKED_NOTE = "Not checked — everyday drug catalog failed to load.";
+export const PARTIAL_NOTE = "Partial match — everyday drug catalog failed to load; additional products may be missing.";
+
+/**
+ * For an audit against half the catalog. A name that found nothing was not looked
+ * up in full, whatever the search made of the half it had: "not at that strength"
+ * would be a claim about products nobody saw. A name that found something may have
+ * more. A code that is no NDC at all stays wrong, and one that was found is found.
+ */
+export const markIncomplete = (rows: AuditRow[]): AuditRow[] =>
+  rows.map((r) => {
+    if (r.match === "name") return { ...r, partialNote: PARTIAL_NOTE };
+    if (r.match === "none" && (!r.ndc || /^NDC not in this index/.test(r.reason ?? ""))) return { ...r, reason: NOT_CHECKED_NOTE };
+    return r;
+  });
+
 /** The buyer has nothing more documented to move to, and the evidence is still missing. */
 export const needsEscalation = (r: AuditRow): boolean =>
   r.supply !== null && r.supply !== "has_option" && r.supply !== "certified_site";
@@ -193,6 +211,7 @@ function exportNote(r: AuditRow): string | null {
     r.reason,
     r.ndcNormalizedNote && `${r.ndcNormalizedNote}.`,
     r.match === "name" && `Name only: ${r.candidates.length} possible products. Add an NDC to identify the factory.`,
+    r.partialNote,
     r.badUnits !== undefined && `Quantity "${r.badUnits}" ignored: not a positive whole number.`,
     r.badExpiry !== undefined && `Contract expiry "${r.badExpiry}" ignored: not a date we can read.`,
   ].filter(Boolean);

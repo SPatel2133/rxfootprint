@@ -126,7 +126,7 @@ export function DrugMiniMap({ drug, factories, loading }: {
   const hiddenCount = entries.length - shownPills.length;
 
   return (
-    <section aria-label="Linked factory locations" data-mini-map="ready" className="overflow-hidden rounded-card border border-line bg-surface shadow-[0_1px_2px_rgb(17_24_39/0.04)]">
+    <section aria-label="Linked factory locations" data-mini-map="ready" className="overflow-hidden rounded-card border border-line bg-surface">
       <div className="bg-map-ocean">
         <svg viewBox={vb} className="block aspect-[2.4/1] w-full" role="img" aria-label={`Map showing ${mapped} of ${total} linked factories for ${drug.generic_name}`}>
           <path d={WORLD_LAND} fill="#ffffff" stroke="#9aa7b6" strokeWidth={strokeW} />
@@ -148,7 +148,7 @@ export function DrugMiniMap({ drug, factories, loading }: {
                   y={p.y.toFixed(1)}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fill={p.exact ? "#ffffff" : "#111827"}
+                  fill={p.exact ? "#ffffff" : "#141413"}
                   fontSize={fontSize.toFixed(1)}
                   fontWeight={700}
                 >
@@ -175,7 +175,7 @@ export function DrugMiniMap({ drug, factories, loading }: {
           {shownPills.map((item) => {
             const inner = (
               <>
-                <span className="inline-grid size-4 shrink-0 place-items-center rounded-full text-[10px] font-bold text-white" style={{ background: item.mapped && item.factory ? TIER_COLOR[mapTier(item.factory)] : "#71717a" }}>
+                <span className="inline-grid size-4 shrink-0 place-items-center rounded-full text-[10px] font-bold text-white" style={{ background: item.mapped && item.factory ? TIER_COLOR[mapTier(item.factory)] : "#6e6a68" }}>
                   {item.index}
                 </span>
                 <span className="min-w-0 truncate">{item.where || item.label}</span>
