@@ -74,7 +74,7 @@ export function TriRecord({ tri }: { tri: TriData | null | undefined }) {
       <h5 className="text-sm font-semibold">
         {TRI_TITLE.replace("2025", String(tri.reporting_year))}
       </h5>
-      <p className="mt-1 rounded-md border border-line bg-canvas px-3 py-2 text-[13px] text-ink">
+      <p className="mt-1 rounded-card border border-line bg-canvas px-3 py-2 text-[13px] text-ink">
         {tri.caveat}
       </p>
       <dl className="mt-2 divide-y divide-line border-y border-line text-sm">
@@ -166,7 +166,7 @@ export function AndaLead({ leads, factories, reliability }: {
           );
         })}
       </ul>
-      {leads.multi_site && <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2.5 font-medium text-amber-950">{MULTI_SITE_WARNING}</p>}
+      {leads.multi_site && <p className="mt-2 rounded-card border border-amber-300 bg-amber-50 p-2.5 font-medium text-amber-950">{MULTI_SITE_WARNING}</p>}
       <p className="mt-2 text-ink-2">Use it to ask the labeler a better question. We attach no certificate, tier, EPA record or order from it, and it counts in no total.</p>
       <details className="group mt-1">
         <summary className="inline-flex min-h-9 items-center gap-1.5 font-medium underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">

@@ -181,9 +181,9 @@ describe("blanks in a letter", () => {
 });
 
 describe("company openness", () => {
-  it("is the name in the header, shortened where six links share a phone screen, at the old address", () => {
+  it("is the name in the header, in the one word that seven links leave room for, at the old address", () => {
     const html = render(createElement(SiteHeader));
-    expect(html.match(/>(Company openness|Openness)</g)).toEqual([">Openness<", ">Company openness<"]);
+    expect(html.match(/>(Company openness|Openness)</g)).toEqual([">Openness<"]);
     expect(html).toContain('href="/leaderboard"');
     expect(text(html)).not.toContain("Leaderboard");
   });

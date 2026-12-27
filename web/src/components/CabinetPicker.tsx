@@ -31,7 +31,7 @@ function Listing({ drug: d, brand }: { drug: Drug; brand: BrandMatch | null }) {
       </span>
       <span className="block text-ink-2">{d.labeler} · <span className="font-mono text-[13px]">{d.ndc}</span></span>
       <span className="block text-[13px] text-ink-2">{d.factories.length > 0 ? plural(new Set(d.factories.map((f) => f.fei)).size, "linked site") : "No factory on record"}</span>
-      {brand && <span data-brand-tag className="mt-1 inline-block rounded border border-line-strong px-1.5 text-[12.5px] leading-5">{brandMatchTag(d, brand)}</span>}
+      {brand && <span data-brand-tag className="mt-1 inline-block rounded-card border border-line-strong px-1.5 text-[12.5px] leading-5">{brandMatchTag(d, brand)}</span>}
       {related && <span data-brand-hint className="block text-[13px] text-ink-2">{related}</span>}
     </span>
   );
@@ -99,15 +99,15 @@ export function CabinetPicker({ drugs, factories, complete, failed, chosen, onAd
       <div className="shell pt-4 pb-4">
         <form role="search" className="relative" onSubmit={(e) => e.preventDefault()}>
           <label htmlFor="q" className="sr-only">Find a medicine by brand, generic name, NDC or company</label>
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-ink-2" aria-hidden="true" />
+          <Search className="pointer-events-none absolute top-1/2 left-0 size-5 -translate-y-1/2 text-ink-2" aria-hidden="true" />
           <input
             ref={box} id="q" type="text" autoComplete="off" spellCheck={false} value={query} onChange={(e) => search(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && search("")}
             placeholder="Brand, generic name or NDC on your bottle"
-            className="h-13 w-full rounded-lg border border-field bg-surface pr-12 pl-12 text-base text-ellipsis hover:border-ink"
+            className="h-13 w-full rounded-none border-b-2 border-ink bg-transparent pr-12 pl-8 text-base text-ellipsis placeholder:text-ink-2 focus-visible:border-press focus-visible:bg-canvas focus-visible:outline-none sm:text-[17px]"
           />
           {query && (
-            <button type="button" aria-label="Clear search" onClick={() => { search(""); box.current?.focus(); }} className="absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded text-ink-2 hover:text-ink">
+            <button type="button" aria-label="Clear search" onClick={() => { search(""); box.current?.focus(); }} className="absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded-card text-ink-2 hover:text-ink">
               <X className="size-4" aria-hidden="true" />
             </button>
           )}

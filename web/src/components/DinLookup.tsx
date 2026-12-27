@@ -159,7 +159,7 @@ export function DinLookup() {
         <label htmlFor="din-q" className="sr-only">
           Search by DIN, brand, active ingredient, strength, form, route or DIN owner
         </label>
-        <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-ink-2" aria-hidden="true" />
+        <Search className="pointer-events-none absolute top-1/2 left-0 size-5 -translate-y-1/2 text-ink-2" aria-hidden="true" />
         <input
           id="din-q"
           type="text"
@@ -168,10 +168,10 @@ export function DinLookup() {
           value={query}
           onChange={(e) => search(e.target.value)}
           placeholder="DIN, brand, ingredient or DIN owner"
-          className="h-13 w-full rounded-lg border border-field bg-surface pr-12 pl-12 text-base hover:border-ink"
+          className="h-13 w-full rounded-none border-b-2 border-ink bg-transparent pr-12 pl-8 text-base placeholder:text-ink-2 focus-visible:border-press focus-visible:bg-canvas focus-visible:outline-none sm:text-[17px]"
         />
         {query && (
-          <button type="button" onClick={() => search("")} aria-label="Clear search" className="absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded text-ink-2 hover:text-ink">
+          <button type="button" onClick={() => search("")} aria-label="Clear search" className="absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded-card text-ink-2 hover:text-ink">
             <X className="size-4" aria-hidden="true" />
           </button>
         )}
@@ -280,7 +280,7 @@ export function DinLookup() {
           {results.length > 0 && (
             <>
               {restored && (
-                <p className="mb-3 rounded-md border border-line bg-surface p-3 text-sm">
+                <p className="mb-3 rounded-card border border-line bg-surface p-3 text-sm">
                   {RESTORED_DIN_NOTE}. Read as DIN <span className="font-mono">{restored}</span>.
                 </p>
               )}

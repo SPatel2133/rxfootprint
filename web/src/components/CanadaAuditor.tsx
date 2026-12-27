@@ -234,7 +234,7 @@ function OwnerLetters({ suppliers, hasUnits }: { suppliers: CanadaSupplier[]; ha
   const owners = useMemo(() => suppliers.map((s) => ({ key: s.key, name: s.name })), [suppliers]);
   return (
     <section id="din-letters" className="mt-14 scroll-mt-28">
-      <h2 className="text-2xl font-semibold">Ask each DIN owner for the sites</h2>
+      <h2 className="text-2xl">Ask each DIN owner for the sites</h2>
       <p className="mt-2 max-w-[70ch] text-ink-2">
         One request for each DIN owner, in English or French. It asks for the CPID sites, the licence annex entries, the effluent evidence and any confidentiality claim, and it protects
         continuity of supply.
@@ -392,7 +392,7 @@ export function CanadaAuditor() {
           </span>
         </p>
         <div
-          className={`mt-4 rounded-md border border-dashed p-1 ${dragging ? "border-ink bg-canvas" : "border-field"}`}
+          className={`mt-4 rounded-card border border-dashed p-1 ${dragging ? "border-ink bg-canvas" : "border-field"}`}
           onDragOver={(e) => {
             e.preventDefault();
             setDragging(true);
@@ -423,7 +423,7 @@ export function CanadaAuditor() {
           work. Leading zeros that Excel dropped are put back. NPNs and PINs are set apart.
         </p>
         {problem && (
-          <p role="alert" className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900">
+          <p role="alert" className="mt-3 rounded-card border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900">
             {problem}
           </p>
         )}
@@ -467,7 +467,7 @@ export function CanadaAuditor() {
           <div id="din-results" className="mt-10">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <h2 ref={resultsRef} tabIndex={-1} className="scroll-mt-32 text-2xl font-semibold outline-none">
+                <h2 ref={resultsRef} tabIndex={-1} className="scroll-mt-32 text-2xl outline-none">
                   DIN audit results
                 </h2>
                 <p className="mt-1 text-ink-2">
@@ -544,7 +544,7 @@ export function CanadaAuditor() {
             </ul>
 
             <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-              <h3 ref={linesRef} tabIndex={-1} className="scroll-mt-10 text-lg font-semibold outline-none">
+              <h3 ref={linesRef} tabIndex={-1} className="scroll-mt-10 text-xl font-serif font-normal outline-none">
                 Line by line
               </h3>
               <FilterChip

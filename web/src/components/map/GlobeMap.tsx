@@ -129,10 +129,10 @@ const localStyle = (): StyleSpecification => ({
     { id: "discs", type: "fill", source: "discs", minzoom: 8, paint: { "fill-color": ["get", "color"], "fill-opacity": 0.05 } },
     { id: "disc-edges", type: "line", source: "discs", minzoom: 8, paint: { "line-color": ["get", "color"], "line-width": 1, "line-opacity": 0.3 } },
     { id: "supply-arcs", type: "line", source: "arcs", filter: ["==", "$type", "LineString"], paint: {
-      "line-color": "#494b88", "line-width": 1.7, "line-dasharray": [2, 2], "line-opacity": 0.7,
+      "line-color": "#b4341c", "line-width": 1.7, "line-dasharray": [2, 2], "line-opacity": 0.85,
     } },
     { id: "us-market-dot", type: "circle", source: "arcs", filter: ["==", "$type", "Point"], paint: {
-      "circle-radius": 4, "circle-color": "#ffffff", "circle-stroke-color": "#494b88", "circle-stroke-width": 2, "circle-stroke-opacity": 0.85,
+      "circle-radius": 4, "circle-color": "#ffffff", "circle-stroke-color": "#141311", "circle-stroke-width": 2, "circle-stroke-opacity": 0.85,
     } },
     { id: "traced-halo", type: "circle", source: "sites", filter: TRACED, paint: { "circle-radius": radius(6), "circle-color": ["get", "color"], "circle-opacity": 0.16, "circle-stroke-width": 1.5, "circle-stroke-color": ["get", "color"], "circle-stroke-opacity": 0.45 } },
     { id: "tri-ring", type: "circle", source: "sites", filter: ["all", ["==", ["get", "tri"], true], ["==", ["get", "on"], true]], paint: { "circle-radius": radius(3.5), "circle-opacity": 0, "circle-stroke-width": 1.5, "circle-stroke-color": "#0f766e", "circle-stroke-opacity": 0.9 } },
@@ -591,12 +591,12 @@ export default function GlobeMap(props: GlobeMapProps) {
       {/* Sized by width and height: MapLibre's stylesheet sets position: relative on this element, and inset would then give it no height. */}
       <div ref={box} className="size-full" />
       <div ref={rim} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-map-rim" />
-      <div ref={tip} hidden aria-hidden="true" className="pointer-events-none absolute top-0 left-0 z-10 max-w-72 rounded-md border border-line bg-surface px-2.5 py-1.5 text-[13px] leading-snug shadow-md">
+      <div ref={tip} hidden aria-hidden="true" className="pointer-events-none absolute top-0 left-0 z-10 max-w-72 rounded-card border border-line bg-surface px-2.5 py-1.5 text-[13px] leading-snug">
         <p className="font-medium" />
         <p className="text-ink-2" />
         <p hidden className="mt-0.5 text-[12px] text-ink-2" />
       </div>
-      <div className="absolute right-3 bottom-9 flex flex-col overflow-hidden rounded-md border border-line bg-surface shadow-sm">
+      <div className="absolute right-3 bottom-9 flex flex-col overflow-hidden rounded-card border border-line bg-surface">
         {([["Zoom in", 1, "+"], ["Zoom out", -1, "−"]] as const).map(([name, by, sign]) => (
           <button key={name} type="button" aria-label={name} onClick={() => api.current?.zoomBy(by)} className="grid size-9 place-items-center text-xl leading-none text-ink-2 not-first:border-t not-first:border-line hover:bg-canvas hover:text-ink">
             <span aria-hidden="true">{sign}</span>

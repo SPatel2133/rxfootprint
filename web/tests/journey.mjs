@@ -448,8 +448,25 @@ async function visitRoute(page, route) {
     return urls.filter((_, i) => /maplibre/i.test(texts[i]));
   });
   check((withMap.length > 0) === (route === "/map"), `${route} loaded ${withMap.length} files with MapLibre in them. ${withMap.join(" ")}`);
+  if (route === "/") await checkHeroGlobe(page);
   await checkNavigation(page, route);
   await page.shot(`route-${route.slice(1) || "home"}`);
+}
+
+/** The home page's globe is drawn on a plain canvas, so it must be there although no map library is. */
+async function checkHeroGlobe(page) {
+  const globe = () => page.evaluate(() => {
+    const all = document.querySelectorAll("canvas[data-hero-globe]");
+    const c = all[0];
+    if (!c || !c.width || !c.height) return { count: all.length, width: 0, height: 0, inked: false };
+    const { width, height } = c.getBoundingClientRect();
+    // The middle of the canvas lies on the globe, which is opaque once it has been drawn.
+    return { count: all.length, width, height, inked: c.getContext("2d").getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] === 255 };
+  });
+  await until(`the hero globe to be drawn [${page.size.name}]`, async () => (await globe()).inked);
+  const { count, width, height } = await globe();
+  check(count === 1, `The home page has ${count} hero globes`);
+  check(width > 100 && height > 100, `The hero globe is ${Math.round(width)}×${Math.round(height)}, which is too small to read`);
 }
 
 /** Seven links on one line, whole words, inside the screen. */
@@ -545,7 +562,8 @@ async function searchByBrand(page) {
   const top = (s) => page.evaluate((q) => { window.scrollTo({ top: 0, behavior: "instant" }); return document.querySelector(q)?.getBoundingClientRect().top; }, s);
   await page.goto("/");
   const box = await top("#q");
-  check(box < 300, `The search box starts at y ${Math.round(box)}`);
+  // The box stands under the dateline, the title and the deck, in the plate that also holds the globe. All of that is above the middle of the screen.
+  check(box < 420, `The search box starts at y ${Math.round(box)}`);
   await page.waitFor("the everyday drugs", () => !document.querySelector("main").textContent.includes("loading full everyday catalog"));
   const first = await page.evaluate((s) => [...document.querySelectorAll(s)].slice(0, 25).map((r) => r.textContent.toLowerCase()), row);
   check(["albuterol", "gabapentin", "amoxicillin"].some((n) => first.some((t) => t.includes(n))), "The open list does not start with drugs that many people take");

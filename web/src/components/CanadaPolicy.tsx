@@ -73,7 +73,7 @@ function rowsFor(usGap: string | null): { topic: string; cells: [React.ReactNode
 export function TransparencyTable({ usGap }: { usGap: string | null }) {
   return (
     <section id="transparency" className="shell mt-16 scroll-mt-28">
-      <h2 className="text-[26px] font-semibold sm:text-3xl">What a hospital can see: Canada, the US and the EU</h2>
+      <h2 className="text-[26px] sm:text-3xl">What a hospital can see: Canada, the US and the EU</h2>
       <p className="mt-3 max-w-[70ch] text-ink-2 sm:text-base">
         No system tells a buyer everything. Canada collects the factory names and keeps them. The US publishes some. The EU will soon assess the supply chain, though it does not promise to publish the sites.
       </p>
@@ -108,7 +108,7 @@ export function TransparencyTable({ usGap }: { usGap: string | null }) {
 function Category({ letter, title, children }: { letter: string; title: string; children: React.ReactNode }) {
   return (
     <article className="grid gap-x-8 gap-y-3 py-6 md:grid-cols-[260px_minmax(0,1fr)]">
-      <h3 className="text-lg font-semibold">
+      <h3 className="text-xl font-serif font-normal">
         <span className="block text-sm font-medium text-ink-2">Category {letter}</span>
         {title}
       </h3>
@@ -121,7 +121,7 @@ export function CanadianWaterEvidence({ meta }: { meta: CanadaMeta | null }) {
   const status = meta?.transparency_status;
   return (
     <section id="water-evidence" className="shell mt-16 scroll-mt-28">
-      <h2 className="text-[26px] font-semibold sm:text-3xl">Canadian water evidence, in three separate parts</h2>
+      <h2 className="text-[26px] sm:text-3xl">Canadian water evidence, in three separate parts</h2>
       <p className="mt-3 max-w-[70ch] text-ink-2 sm:text-base">
         Antibiotics reach water from patients, from domestic plants and from factories abroad. Each has its own evidence. A finding in one part says nothing about the others, and none of it ties a DIN to
         a pollution source.
@@ -148,7 +148,7 @@ export function CanadianWaterEvidence({ meta }: { meta: CanadaMeta | null }) {
             <strong className="font-semibold">Five drug plants in Ontario, which the study does not name.</strong> It reports active ingredients that the plants sent directly to the sewer. The highest reported penicillin
             concentration was 14,300 ng/L. <Source href={CANADA_SOURCES.kleywegt}>Kleywegt et al. (2019)</Source>
           </p>
-          <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          <p className="rounded-card border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
             <strong className="font-semibold">Do not divide this figure by a PNEC.</strong> It is a maximum in a sewer, before municipal treatment and before dilution. A PNEC describes the water that receives the
             effluent. The ratio of the two would not be a risk figure.
           </p>
@@ -165,7 +165,7 @@ export function CanadianWaterEvidence({ meta }: { meta: CanadaMeta | null }) {
         </Category>
       </div>
 
-      <h3 className="mt-10 text-lg font-semibold">Who is watching in Canada</h3>
+      <h3 className="mt-10 text-xl font-serif font-normal">Who is watching in Canada</h3>
       <dl className="mt-3 grid gap-x-10 gap-y-5 md:grid-cols-2">
         <div>
           <dt className="font-medium">McMaster Health Forum synthesis, February 2025</dt>

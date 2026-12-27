@@ -1,91 +1,94 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { Search } from "lucide-react";
 import { Suspense } from "react";
 import { DrugLookup } from "@/components/DrugLookup";
-import { SearchScope } from "@/components/SearchScope";
+import { EverydayGapChart } from "@/components/EverydayGapChart";
 import { HeroFinding, type HeroCounts } from "@/components/Findings";
+import { HomePlate, PaperBand } from "@/components/HomePlate";
+import { SearchScope } from "@/components/SearchScope";
+import { SpecimenLedger, SpecimenLinks } from "@/components/SpecimenLedger";
 import { Skeleton, SkeletonRows } from "@/components/ui";
 import { decodeEveryday, validateEverydayPayload } from "@/lib/everyday";
 import { accountabilityFindings, antibioticLabels, linkedMedicaidShare } from "@/lib/findings";
 import { HOME_DESCRIPTION, pageMetadata } from "@/lib/metadata";
+import { buildSpecimens, sitePoints, type Specimen } from "@/lib/specimens";
 import type { Drug, FactoryMap, Meta } from "@/lib/types";
 
 export const metadata = pageMetadata("/", null, HOME_DESCRIPTION);
 
-/** Counted at build time, so the figure is in the HTML and does not move the page when the index loads. Null when the pipeline has not run. */
-function readCounts(): HeroCounts | null {
+const file = (name: string): unknown => JSON.parse(readFileSync(path.join(process.cwd(), "public", "data", `${name}.json`), "utf8"));
+/** Null for a file that this build does not have, or cannot read. */
+function attempt<T>(read: () => T): T | null {
   try {
-    const meta = JSON.parse(readFileSync(path.join(process.cwd(), "public", "data", "meta.json"), "utf8")) as Meta;
-    const file = (name: string): unknown => JSON.parse(readFileSync(path.join(process.cwd(), "public", "data", `${name}.json`), "utf8"));
+    return read();
+  } catch {
+    return null;
+  }
+}
+
+interface Home { counts: HeroCounts; specimens: Specimen[]; sites: [number, number][] }
+
+/** Counted at build time, so the figures, the first specimen and the globe are in the page and do not move it when the index loads. Null when the pipeline has not run. */
+function readHome(): Home | null {
+  return attempt(() => {
+    const meta = file("meta") as Meta;
     const drugs = file("search_index") as Drug[];
-    const { apiUnknown, linked, unlinked, leads, labelText } = accountabilityFindings(drugs);
-    return { apiUnknown, linked, unlinked, leads, labelText, everyday: meta.everyday_summary ?? null, asOf: meta.generated_at, linkedRxPct: linkedRxShare(drugs, file, meta), labels: antibioticLabels(drugs) };
-  } catch {
-    return null;
-  }
-}
-
-/** Null for a build without the everyday products or the Medicaid totals. */
-function linkedRxShare(drugs: Drug[], file: (name: string) => unknown, meta: Meta): number | null {
-  try {
+    const factories = attempt(() => file("factories") as FactoryMap);
+    const everyday = factories && attempt(() => decodeEveryday(validateEverydayPayload(file("everyday")), factories));
+    const catalog = [...drugs, ...(everyday ?? [])];
     const all = meta.everyday_summary?.medicaid_rx_all_us_total;
-    if (!all) return null;
-    const everyday = decodeEveryday(validateEverydayPayload(file("everyday")), file("factories") as FactoryMap);
-    return linkedMedicaidShare([...drugs, ...everyday], all);
-  } catch {
-    return null;
-  }
+    const { apiUnknown, linked, unlinked, leads, labelText } = accountabilityFindings(drugs);
+    return {
+      counts: {
+        apiUnknown, linked, unlinked, leads, labelText, everyday: meta.everyday_summary ?? null, asOf: meta.generated_at,
+        linkedRxPct: everyday && all ? linkedMedicaidShare(catalog, all) : null, labels: antibioticLabels(drugs),
+      },
+      specimens: factories ? buildSpecimens(catalog, factories) : [],
+      sites: factories ? sitePoints(factories) : [],
+    };
+  });
 }
 
-/** Holds the space of the search panel, which reads the address and so renders only in the browser. The heights match what replaces it. */
-function LookupPlaceholder({ hero }: { hero: React.ReactNode }) {
+/** The page as it stands before its scripts: the search panel reads the address, and so renders only in the browser. The heights match what replaces it. */
+function HomePlaceholder({ home }: { home: Home | null }) {
+  const specimens = home?.specimens ?? [];
   return (
-    <div className="min-h-[1700px]">
-      <div className="border-b border-line bg-surface">
-        <div className="shell pt-4 pb-4">
-          <div role="status">
-            <span className="sr-only">Loading the drug search</span>
-            <Skeleton className="h-13 !rounded-lg" />
+    <>
+      <HomePlate globe={null}>
+        <div role="status" className="mt-4 flex h-13 items-center gap-3 border-b-2 border-ink text-ink-2">
+          <Search className="size-5" aria-hidden="true" />
+          <span className="sr-only">Loading the drug search</span>
+        </div>
+        <SearchScope />
+        <p className="mt-1 flex min-h-9 items-center text-sm font-medium">Where do I find this on my bottle?</p>
+        <SpecimenLinks specimens={specimens} active={specimens[0]?.id ?? null} />
+      </HomePlate>
+      <div className="border-t-2 border-ink bg-surface">
+        <PaperBand
+          specimen={specimens[0] ? <SpecimenLedger specimen={specimens[0]} example={specimens.find((s) => s.id === "ceftriaxone") ?? null} /> : <Skeleton className="h-[480px]" />}
+          record={<><HeroFinding initial={home?.counts ?? null} /><EverydayGapChart summary={home?.counts.everyday ?? null} category="all" labels={home?.counts.labels ?? null} /></>}
+        />
+        <div className="shell min-h-[1100px]">
+          <div className="border-t-2 border-ink pt-5">
+            <Skeleton className="h-10 sm:max-lg:h-[74px]" />
+            <Skeleton className="mt-1.5 h-10" />
+            <div className="mt-6"><SkeletonRows label="Loading the drug index" /></div>
           </div>
-          <SearchScope />
-          <Skeleton className="mt-2 h-10 !rounded-full" />
-          <Skeleton className="mt-1 h-9 w-56" />
-          {hero}
         </div>
       </div>
-      <div className="shell pt-5">
-        <Skeleton className="h-10 !rounded-full sm:max-lg:h-[74px]" />
-        <Skeleton className="mt-1.5 h-10 !rounded-full" />
-        <div className="mt-5">
-          <Skeleton className="mb-6 min-h-[27rem] !rounded-card sm:min-h-[21rem]" />
-          <SkeletonRows label="Loading the drug index" />
-        </div>
-      </div>
-    </div>
+    </>
   );
 }
 
 export default function Page() {
-  const counts = readCounts();
-  // In the fallback too, so the prerendered HTML carries it.
-  const hero = <div className="mt-4"><HeroFinding initial={counts} /></div>;
+  const home = readHome();
   return (
     <div className="group/home">
       {/* Used by the search below. Fetched with the page instead of after its scripts. */}
       <link rel="preload" href="/data/search_index.json" as="fetch" crossOrigin="anonymous" />
-      {/* Purpose, then the search box. On a phone it shrinks to its title once a search is under way. */}
-      <div className="bg-surface">
-        <div className="shell pt-5 group-has-data-searching/home:pt-3 sm:pt-8 sm:group-has-data-searching/home:pt-6">
-          <h1 className="text-[clamp(26px,7.8vw,28px)] leading-[1.12] font-medium tracking-[-0.022em] group-has-data-searching/home:text-lg sm:text-[44px] sm:leading-[48px] sm:group-has-data-searching/home:text-2xl sm:group-has-data-searching/home:leading-[1.14]">
-            Who made the medicine in your cabinet?
-          </h1>
-          <p className="mt-2 max-w-[80ch] text-[15px] text-ink-2 group-has-data-searching/home:hidden sm:text-base">
-            Look up a US prescription drug to see which factories FDA data links to it, and where the public record stops.
-          </p>
-        </div>
-      </div>
-      <Suspense fallback={<LookupPlaceholder hero={hero} />}>
-        <DrugLookup initialEveryday={counts?.everyday ?? null} initialLabels={counts?.labels ?? null} hero={hero} />
+      <Suspense fallback={<HomePlaceholder home={home} />}>
+        <DrugLookup initialCounts={home?.counts ?? null} initialSpecimens={home?.specimens ?? []} initialSites={home?.sites ?? []} />
       </Suspense>
     </div>
   );

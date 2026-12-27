@@ -12,10 +12,10 @@ const FACTS: [string, string][] = [
 export function WatershedEvidence() {
   return (
     <section id="global-rivers" className="shell mt-16 scroll-mt-28">
-      <h2 className="text-[26px] font-semibold sm:text-3xl">Global rivers and the debate over PNEC-only thresholds</h2>
+      <h2 className="text-[26px] sm:text-3xl">Global rivers and the debate over PNEC-only thresholds</h2>
       <div className="mt-6 grid gap-x-12 gap-y-10 lg:grid-cols-2">
         <div>
-          <h3 className="text-lg font-semibold">Drugs turn up in rivers on every continent</h3>
+          <h3 className="text-xl font-serif font-normal">Drugs turn up in rivers on every continent</h3>
           <dl className="mt-3 divide-y divide-line border-y border-line">
             {FACTS.map(([n, label]) => (
               <div key={n} className="grid gap-x-4 py-2.5 sm:grid-cols-[140px_minmax(0,1fr)]">
@@ -40,7 +40,7 @@ export function WatershedEvidence() {
           </p>
         </div>
         <div>
-          <h3 className="text-lg font-semibold">Is one number enough?</h3>
+          <h3 className="text-xl font-serif font-normal">Is one number enough?</h3>
           <p className="mt-3">
             Not everyone agrees that it is. Lambert and colleagues followed India’s attempt to regulate antibiotic waste around
             one production site from 2020 to 2024. They conclude that numeric limits are poorly suited to controlling

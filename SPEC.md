@@ -261,4 +261,4 @@ The audit's "Hotspot-linked" count and its `hotspot_linked` CSV column use a fac
 
 ## Verification
 
-`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. At version 10.0.0 that is 191 Python tests (3.9 and 3.15), 826 web tests, 54,882 fuzzer trials over three seeds with 0 failures (`9,160 × 3` Python + `9,134 × 3` web), and 97 browser journey steps. CI omits the journey, and runs the Python tests on 3.9 and 3.12. A quarterly workflow refreshes the data and opens a pull request.
+`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. At version 10.0.0 that is 191 Python tests (3.9 and 3.15), 835 web tests, 54,882 fuzzer trials over three seeds with 0 failures (`9,160 × 3` Python + `9,134 × 3` web), and 97 browser journey steps. CI omits the journey, and runs the Python tests on 3.9 and 3.12. A quarterly workflow refreshes the data and opens a pull request.

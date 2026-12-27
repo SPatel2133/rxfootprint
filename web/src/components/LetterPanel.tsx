@@ -27,7 +27,7 @@ export function RenewalTag({ expiry, asOf }: { expiry: string | null | undefined
   const status = renewalStatus(expiry, asOf);
   if (status !== "renewal_window" && status !== "expired") return null;
   return (
-    <span className={`inline-block rounded border px-2 py-0.5 text-[13px] leading-5 font-medium ${status === "expired" ? "border-rose-300 bg-rose-50 text-rose-900" : "border-amber-300 bg-amber-50 text-amber-950"}`}>
+    <span className={`inline-block rounded-card border px-2 py-0.5 text-[13px] leading-5 font-medium ${status === "expired" ? "border-rose-300 bg-rose-50 text-rose-900" : "border-amber-300 bg-amber-50 text-amber-950"}`}>
       {status === "expired" ? "Contract expired" : RENEWAL_TAG}
     </span>
   );
@@ -49,7 +49,7 @@ export function CoverageNote({ c, groupBy }: { c: LetterCoverage; groupBy: Group
     c.unidentified > 0 && `${plural(c.unidentified, "line has", "lines have")} no NDC match, so nobody to write to`,
   ].filter(Boolean);
   return (
-    <p data-coverage={`${c.covered}/${c.total}`} className={`mt-3 max-w-[80ch] text-sm ${c.unlinked > 0 && groupBy === "factory" ? "rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-950" : "text-ink-2"}`}>
+    <p data-coverage={`${c.covered}/${c.total}`} className={`mt-3 max-w-[80ch] text-sm ${c.unlinked > 0 && groupBy === "factory" ? "rounded-card border border-amber-300 bg-amber-50 p-3 text-amber-950" : "text-ink-2"}`}>
       <strong className="font-semibold text-ink">
         Letters cover {number(c.covered)} of {plural(c.total, "audited line")}.
       </strong>{" "}
@@ -96,12 +96,12 @@ function Downloads({ children }: { children: React.ReactNode }) {
         <Download className="size-4" aria-hidden="true" /> Downloads
         <ChevronDown className="size-4 text-ink-2 transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
-      <div className="absolute top-full right-0 z-10 mt-1 flex w-max max-w-[calc(100vw-4rem)] flex-col rounded-md border border-line-strong bg-surface p-1 shadow-lg">{children}</div>
+      <div className="absolute top-full right-0 z-10 mt-1 flex w-max max-w-[calc(100vw-4rem)] flex-col rounded-card border border-line-strong bg-surface p-1">{children}</div>
     </details>
   );
 }
 
-const MENU_ITEM = "min-h-10 rounded px-3 text-left text-sm hover:bg-canvas focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+const MENU_ITEM = "min-h-10 rounded-card px-3 text-left text-sm hover:bg-canvas focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Rendered only after an audit has run in the browser, so reading today's date here is safe. */
 export function LetterPanel({ suppliers, asOf, buildMode, basis = null, groupBy = "labeler", onGroupBy, coverage = null, mixedUnits = false }: {
@@ -164,14 +164,14 @@ export function LetterPanel({ suppliers, asOf, buildMode, basis = null, groupBy 
 
   return (
     <section id="audit-letters" className="mt-14 scroll-mt-10 md:scroll-mt-4">
-      <h2 tabIndex={-1} className="text-2xl font-semibold outline-none">Ask suppliers for evidence</h2>
+      <h2 tabIndex={-1} className="text-2xl outline-none">Ask suppliers for evidence</h2>
       <p className="mt-2 max-w-[70ch] text-ink-2">
         One request for each supplier with a question public records leave open. Each letter starts from what we found,{" "}
         {buildMode === "fda_only" ? "such as a label declaration or an EPA record." : "whether that is a certificate, company reporting, an EPA record or a gap in our reviewed sources."}{" "}
         It asks only for what is missing and protects continuity of supply. The full product list goes in a spreadsheet beside it.
       </p>
       {buildMode === "fda_only" && (
-        <p className="mt-3 max-w-[70ch] rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">{FDA_ONLY_NOTICE}</p>
+        <p className="mt-3 max-w-[70ch] rounded-card border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">{FDA_ONLY_NOTICE}</p>
       )}
 
       {onGroupBy && (
@@ -181,14 +181,14 @@ export function LetterPanel({ suppliers, asOf, buildMode, basis = null, groupBy 
             <span aria-hidden="true" className="text-sm font-medium">
               Group by
             </span>
-            <span className="inline-flex overflow-hidden rounded-md border border-line-strong">
+            <span className="inline-flex overflow-hidden rounded-card border border-line-strong">
               {GROUPS.map((g) => (
                 <button
                   key={g}
                   type="button"
                   aria-pressed={groupBy === g}
                   onClick={() => onGroupBy(g)}
-                  className="min-h-10 bg-surface px-3.5 text-sm font-medium text-ink-2 hover:text-ink focus-visible:-outline-offset-2 aria-pressed:bg-ink aria-pressed:text-white"
+                  className="min-h-10 bg-surface px-3.5 text-sm font-medium text-ink-2 hover:text-ink focus-visible:-outline-offset-2 aria-pressed:bg-ink aria-pressed:text-surface"
                 >
                   {GROUP_LABEL[g]}
                 </button>
@@ -299,7 +299,7 @@ export function LetterPanel({ suppliers, asOf, buildMode, basis = null, groupBy 
                     {copied ? "Copied" : "Copy letter"}
                   </button>
                   {letter && (
-                    <span className={`rounded border px-2 py-0.5 text-[13px] leading-5 ${unfilledBlanks(letter).length > 0 ? "border-amber-300 bg-amber-50 text-amber-950" : "border-line text-ink-2"}`}>{letterStatus(letter)}</span>
+                    <span className={`rounded-card border px-2 py-0.5 text-[13px] leading-5 ${unfilledBlanks(letter).length > 0 ? "border-amber-300 bg-amber-50 text-amber-950" : "border-line text-ink-2"}`}>{letterStatus(letter)}</span>
                   )}
                   <Downloads>
                     <button

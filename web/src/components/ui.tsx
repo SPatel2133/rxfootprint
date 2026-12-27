@@ -5,7 +5,7 @@ import { flagsBesideBadge, LEVEL_INFO, recordStatus, SITE_FLAG, TIER_INFO, tierI
 import { ROW_TIERS, rowTierLabel, type RowTier } from "@/lib/formulary";
 import type { AttributionLevel, Drug, FactoryMap, Tier } from "@/lib/types";
 
-const BADGE = "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12.5px] leading-5 font-medium whitespace-nowrap";
+const BADGE = "inline-flex items-center gap-1.5 rounded-card border px-2.5 py-0.5 text-[12.5px] leading-5 font-medium whitespace-nowrap";
 
 export function TierBadge({ tier }: { tier: RowTier }) {
   const mode = useBuildMode();
@@ -53,7 +53,7 @@ const LEVEL_STYLE: Record<AttributionLevel, string> = {
 
 export function LevelTag({ level }: { level: AttributionLevel }) {
   return (
-    <span className={`inline-block rounded border px-1.5 text-xs leading-5 ${LEVEL_STYLE[level]}`}>
+    <span className={`inline-block rounded-card border px-1.5 text-xs leading-5 ${LEVEL_STYLE[level]}`}>
       {LEVEL_INFO[level].label}: {LEVEL_INFO[level].short.toLowerCase()}
     </span>
   );
@@ -81,7 +81,7 @@ export function Fact({ term, children }: { term: React.ReactNode; children: Reac
 
 const fillOf = (t: RowTier) =>
   t === "varies"
-    ? "bg-[repeating-linear-gradient(45deg,#a8a29e_0_3px,#f4f2f0_3px_6px)]"
+    ? "bg-[repeating-linear-gradient(45deg,#9c9488_0_3px,#ede8dd_3px_6px)]"
     : TIER_INFO[t as Tier].fill;
 
 /** Share of each tier as one stacked bar, with a legend that carries the numbers. */
@@ -101,7 +101,7 @@ export function TierBar({ counts, label }: { counts: Partial<Record<RowTier, num
       <ul className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-ink-2">
         {parts.map(({ t, n }) => (
           <li key={t} className="flex items-center gap-1.5">
-            <span className={`size-2.5 shrink-0 rounded-sm ${fillOf(t)}`} aria-hidden="true" />
+            <span className={`size-2.5 shrink-0 rounded-card ${fillOf(t)}`} aria-hidden="true" />
             {t === "varies" ? rowTierLabel(t) : tierInfo(t, mode).short}
             <span className="font-medium text-ink">{number(n)}</span>
             <span>({percent(n, total)})</span>
@@ -126,7 +126,7 @@ export function LoadError({ what, message, onRetry }: { what: string; message: s
 }
 
 export function Skeleton({ className = "" }: { className?: string }) {
-  return <span className={`block rounded bg-line/70 motion-safe:animate-pulse ${className}`} />;
+  return <span className={`block rounded-card bg-line/70 motion-safe:animate-pulse ${className}`} />;
 }
 
 export function SkeletonRows({ rows = 8, label }: { rows?: number; label: string }) {
@@ -146,9 +146,11 @@ export function SkeletonRows({ rows = 8, label }: { rows?: number; label: string
 
 export function PageIntro({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="shell pt-8 pb-6 sm:pt-12 sm:pb-8">
-      <h1 className="text-[28px] leading-[1.12] font-medium tracking-[-0.022em] sm:text-[36px] sm:leading-[40px]">{title}</h1>
-      <p className="mt-3 max-w-[68ch] text-ink-2 sm:text-base">{children}</p>
+    <div className="on-obsidian mb-6 sm:mb-8">
+      <div className="shell pt-8 pb-7 sm:pt-12 sm:pb-10">
+        <h1 className="text-[32px] leading-[1.1] sm:text-[46px]">{title}</h1>
+        <p className="mt-3 max-w-[68ch] text-ink-2 sm:text-base">{children}</p>
+      </div>
     </div>
   );
 }

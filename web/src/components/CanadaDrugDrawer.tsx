@@ -21,7 +21,7 @@ import { CLINICAL_NOTE, Fact, LoadError, Skeleton, Source } from "./ui";
 
 export function CriticalBadge() {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[13px] leading-5 font-medium text-amber-950">
+    <span className="inline-flex items-center gap-1.5 rounded-card border border-amber-300 bg-amber-50 px-2 py-0.5 text-[13px] leading-5 font-medium text-amber-950">
       <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
       Critical / Vulnerable list
     </span>
@@ -30,7 +30,7 @@ export function CriticalBadge() {
 
 export function SoleOwnerBadge() {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[13px] leading-5 font-medium text-amber-950">
+    <span className="inline-flex items-center gap-1.5 rounded-card border border-amber-300 bg-amber-50 px-2 py-0.5 text-[13px] leading-5 font-medium text-amber-950">
       <ShieldAlert className="size-3.5 shrink-0" aria-hidden="true" />
       {SOLE_OWNER_LABEL}
     </span>
@@ -105,7 +105,7 @@ export function LiteratureTarget({ pnec: p }: { pnec: LiteraturePnec | null | un
         <span className="inline-block first-letter:uppercase">{p.ingredient}</span>: {number(p.pnec_res_ng_l)} ng/L <span className="font-normal text-ink-2">for resistance</span>
       </p>
       {p.uncertainty === "high" ? (
-        <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2.5 font-medium text-amber-950">{p.uncertainty_note}</p>
+        <p className="mt-2 rounded-card border border-amber-300 bg-amber-50 p-2.5 font-medium text-amber-950">{p.uncertainty_note}</p>
       ) : (
         <p className="mt-1 text-ink-2">{p.uncertainty_note}</p>
       )}
@@ -158,7 +158,7 @@ export function CanadaDrugDetails({ drug: d, meta }: { drug: CanadaDrugRecord; m
       )}
 
       <section aria-label="Health Canada record">
-        <h3 className="text-lg font-semibold">Health Canada record</h3>
+        <h3 className="text-xl font-serif font-normal">Health Canada record</h3>
         <dl className="mt-2 border-t border-line pt-2">
           <Fact term="DIN">
             <span className="font-mono text-[13px]">{d.din}</span>
@@ -195,7 +195,7 @@ export function CanadaDrugDetails({ drug: d, meta }: { drug: CanadaDrugRecord; m
       </section>
 
       <section>
-        <h3 className="mb-3 text-lg font-semibold">
+        <h3 className="mb-3 text-xl font-serif font-normal">
           Discharge targets (<Term id="pnec">PNEC</Term>)
         </h3>
         {pnec.state.status === "loading" && <Skeleton className="h-40 w-full" />}
@@ -216,12 +216,12 @@ export function CanadaDrugDetails({ drug: d, meta }: { drug: CanadaDrugRecord; m
       <CorporateReporting context={d.corporate_context} />
 
       <section>
-        <h3 className="text-lg font-semibold">Ask the DIN owner</h3>
+        <h3 className="text-xl font-serif font-normal">Ask the DIN owner</h3>
         <p className="mt-1 mb-3 text-sm text-ink-2">
           A request to {ownerName(d)} for the sites, licence entries and effluent evidence behind this DIN. Fill in the bracketed parts before you send it.
         </p>
         <CanadaLetter supplier={supplier} options={options} onLang={setLang} compact />
-        <p className="mt-4 rounded-md border border-line bg-canvas p-3 text-sm">{CLINICAL_NOTE}</p>
+        <p className="mt-4 rounded-card border border-line bg-canvas p-3 text-sm">{CLINICAL_NOTE}</p>
       </section>
     </div>
   );
@@ -247,7 +247,7 @@ export function CanadaDrugDrawer({ drug, onClose }: { drug: CanadaDrugRecord | n
         <div className="min-h-full">
           <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-line bg-surface px-4 py-4 sm:px-6">
             <div className="min-w-0">
-              <h2 ref={title} id="din-drawer-title" tabIndex={-1} className="text-xl font-semibold break-words outline-none">{brandName(drug)}</h2>
+              <h2 ref={title} id="din-drawer-title" tabIndex={-1} className="text-[26px] break-words outline-none">{brandName(drug)}</h2>
               <p className="mt-0.5 text-sm text-ink-2">
                 <span className="inline-block first-letter:uppercase">{ingredientList(drug)}</span> {strengthList(drug)}, {formText(drug)}, {routeText(drug)}
               </p>

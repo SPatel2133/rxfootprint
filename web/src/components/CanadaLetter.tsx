@@ -11,7 +11,7 @@ import { LoadError } from "./ui";
 
 export function LanguageToggle({ lang, onChange, label }: { lang: Lang; onChange: (lang: Lang) => void; label: string }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex overflow-hidden rounded-md border border-line-strong">
+    <div role="group" aria-label={label} className="inline-flex overflow-hidden rounded-card border border-line-strong">
       {([["en", "English"], ["fr", "Français"]] as const).map(([id, text]) => (
         <button
           key={id}
@@ -19,7 +19,7 @@ export function LanguageToggle({ lang, onChange, label }: { lang: Lang; onChange
           lang={id}
           aria-pressed={lang === id}
           onClick={() => onChange(id)}
-          className="min-h-10 bg-surface px-3.5 text-sm font-medium text-ink-2 hover:text-ink focus-visible:-outline-offset-2 aria-pressed:bg-ink aria-pressed:text-white"
+          className="min-h-10 bg-surface px-3.5 text-sm font-medium text-ink-2 hover:text-ink focus-visible:-outline-offset-2 aria-pressed:bg-ink aria-pressed:text-surface"
         >
           {text}
         </button>

@@ -18,9 +18,9 @@ const UNKNOWN = "Country unknown";
 
 function Stat({ value, label, note }: { value: string; label: string; note: string }) {
   return (
-    <div className="rounded-card bg-canvas p-3 sm:p-4">
+    <div className="border-t-2 border-ink bg-canvas p-3 sm:p-4">
       <dt className="text-[13px] leading-5 font-medium">{label}</dt>
-      <dd className="mt-1 text-2xl font-medium tracking-tight sm:text-3xl">{value}</dd>
+      <dd className="mt-1 font-serif text-[28px] leading-tight tracking-[-0.02em] sm:text-[34px]">{value}</dd>
       <dd className="mt-1 text-[13px] leading-5 text-ink-2">{note}</dd>
     </div>
   );
@@ -56,13 +56,13 @@ function Item({ item, drug, onOpen, onRemove }: { item: CabinetItemSummary; drug
           {item.example && <span data-example-item className="block text-[13px] font-medium text-amber-900">Example listing. Match it to your bottle.</span>}
           {item.brandNote && <span className="block text-[13px]">{item.brandNote}</span>}
           <span className="mt-1.5 flex flex-wrap gap-1.5 text-[12.5px] leading-5">
-            <span data-api-status={item.apiStatus} className={`rounded-full border px-2 ${STATUS_STYLE[item.apiStatus]}`}>
+            <span data-api-status={item.apiStatus} className={`rounded-card border px-2 ${STATUS_STYLE[item.apiStatus]}`}>
               {item.apiStatus !== "unlinked" && "Ingredient maker: "}{API_STATUS_LABEL[item.apiStatus]}
             </span>
-            {item.countryList.map((c) => <span key={c} className="rounded border border-line bg-canvas px-1.5">{c}</span>)}
-            {item.unconfirmedOnly && <span data-unconfirmed className="rounded border border-amber-300 bg-amber-50 px-1.5 text-amber-950">{UNCONFIRMED_TAG}</span>}
+            {item.countryList.map((c) => <span key={c} className="rounded-card border border-line bg-canvas px-1.5">{c}</span>)}
+            {item.unconfirmedOnly && <span data-unconfirmed className="rounded-card border border-amber-300 bg-amber-50 px-1.5 text-amber-950">{UNCONFIRMED_TAG}</span>}
             {item.flags.map((flag) => (
-              <span key={flag} data-site-flag={flag} className={`rounded border px-1.5 ${flag === "epa_screening" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-line-strong bg-surface"}`}>{SITE_FLAG[flag].label}</span>
+              <span key={flag} data-site-flag={flag} className={`rounded-card border px-1.5 ${flag === "epa_screening" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-line-strong bg-surface"}`}>{SITE_FLAG[flag].label}</span>
             ))}
           </span>
         </span>
@@ -89,7 +89,7 @@ function Charts({ summary: s }: { summary: Summary }) {
             <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px]">
               {makers.map((m) => (
                 <li key={m.label} className="flex items-baseline gap-2">
-                  <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-xs border border-line-strong ${m.fill}`} />
+                  <span aria-hidden="true" className={`size-2.5 shrink-0 border border-ink ${m.fill}`} />
                   <span>{m.label}: <span className="font-medium">{m.count}</span></span>
                 </li>
               ))}
@@ -108,7 +108,7 @@ function Charts({ summary: s }: { summary: Summary }) {
                   <span className="font-medium">{c.country}</span>
                   <span className="text-[13px] text-ink-2">{plural(c.siteCount, "site")} · {plural(c.drugCount, "product")}</span>
                 </span>
-                <Bar base={most} segments={[{ label: c.country, count: c.siteCount, fill: "bg-sky-700" }]} />
+                <Bar base={most} segments={[{ label: c.country, count: c.siteCount, fill: "bg-ink-2" }]} />
               </li>
             ))}
           </ul>
@@ -139,7 +139,7 @@ function Share({ summary, shared }: { summary: Summary; shared: boolean }) {
   return (
     <section aria-labelledby="share-title" data-cabinet-share className="card on-obsidian p-4">
       <h3 id="share-title" className="font-semibold">{shared ? "Share this cabinet" : "Share your cabinet"}</h3>
-      <div className="mt-3 aspect-video overflow-hidden rounded-md border border-line-strong bg-canvas">
+      <div className="mt-3 aspect-video overflow-hidden rounded-card border border-line-strong bg-canvas">
         {preview && !broken ? (
           <img src={preview} width={CARD_WIDTH} height={CARD_HEIGHT} alt="Preview of your shareable medicine cabinet card" className="block size-full" />
         ) : broken ? <p className="p-4 text-sm">This browser could not draw the card. The link still works.</p> : <Skeleton className="size-full !rounded-none" />}

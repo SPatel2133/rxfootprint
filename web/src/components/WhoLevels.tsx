@@ -70,7 +70,7 @@ const ROW = "grid gap-x-6 gap-y-2 px-4 py-3.5 md:grid-cols-[220px_minmax(0,1fr)_
 export function WhoLevels() {
   return (
     <>
-      <h3 id="who-levels" className="mt-10 scroll-mt-28 text-xl font-semibold">
+      <h3 id="who-levels" className="mt-10 scroll-mt-28 text-xl font-serif font-normal">
         WHO’s Good and Stringent levels
       </h3>
       <p className="mt-2 max-w-[75ch]">

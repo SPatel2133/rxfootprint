@@ -14,7 +14,7 @@ export function OpenData({ bibtex, hasPackage, licensing, buildMode }: { bibtex:
     <section id="open-data" className="shell mt-16 scroll-mt-28">
       <div className="card grid gap-x-10 gap-y-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div>
-          <h2 className="text-xl font-semibold">Open data and citation</h2>
+          <h2 className="text-2xl">Open data and citation</h2>
           <p className="mt-2 text-ink-2">
             Every page reads static JSON files that you can download. The data package lists each file, its fields and its
             sources.
@@ -41,7 +41,7 @@ export function OpenData({ bibtex, hasPackage, licensing, buildMode }: { bibtex:
               {copied ? "Copied" : "Copy BibTeX"}
             </button>
           </div>
-          <pre tabIndex={0} aria-label="BibTeX entry" className="mt-3 overflow-x-auto rounded-md border border-line bg-canvas p-3 font-mono text-xs leading-relaxed">
+          <pre tabIndex={0} aria-label="BibTeX entry" className="mt-3 overflow-x-auto rounded-card border border-line bg-canvas p-3 font-mono text-xs leading-relaxed">
             {bibtex}
           </pre>
           <p role="status" className={copied === false ? "mt-2 text-sm text-ink-2" : "sr-only"}>
@@ -49,7 +49,7 @@ export function OpenData({ bibtex, hasPackage, licensing, buildMode }: { bibtex:
           </p>
         </div>
       </div>
-      <h3 className="mt-8 text-lg font-semibold">Reuse terms by source</h3>
+      <h3 className="mt-8 text-xl font-serif font-normal">Reuse terms by source</h3>
       <ReuseTerms licensing={meta?.data_licensing ?? licensing} buildMode={meta?.build_mode ?? buildMode} />
     </section>
   );

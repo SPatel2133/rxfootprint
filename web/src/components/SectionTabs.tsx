@@ -57,7 +57,7 @@ export function SectionTabs({ tabs, label = "Hotspots and methods" }: { tabs: Se
   return (
     <>
       <div ref={top} />
-      <div className="sticky top-[89px] z-20 mb-6 border-y border-line bg-surface sm:top-14">
+      <div className="sticky top-[89px] z-20 -mt-6 mb-6 border-b border-line bg-surface sm:-mt-8 sm:top-14">
         <div role="tablist" aria-label={label} className="shell flex gap-1 sm:gap-6" onKeyDown={move}>
           {tabs.map((t) => (
             <button
@@ -69,7 +69,7 @@ export function SectionTabs({ tabs, label = "Hotspots and methods" }: { tabs: Se
               aria-controls={`panel-${t.id}`}
               tabIndex={active === t.id ? 0 : -1}
               onClick={() => pick(t)}
-              className="min-h-12 flex-1 border-b-2 border-transparent px-1 text-sm leading-tight text-ink-2 hover:text-ink aria-selected:border-ink aria-selected:font-semibold aria-selected:text-ink sm:flex-none"
+              className="min-h-12 flex-1 border-b-2 border-transparent px-1 text-sm leading-tight text-ink-2 hover:text-ink aria-selected:border-press aria-selected:font-semibold aria-selected:text-ink sm:flex-none"
             >
               {t.label}
             </button>

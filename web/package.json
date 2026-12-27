@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:journey": "node tests/journey.mjs",
     "geo": "node scripts/build-geo.mjs",
+    "globe-land": "node scripts/build-globe-land.mjs",
     "og": "node scripts/build-og.mjs",
     "brands": "node scripts/build-brands.mjs",
     "sync-map-worker": "node scripts/sync-map-worker.mjs"

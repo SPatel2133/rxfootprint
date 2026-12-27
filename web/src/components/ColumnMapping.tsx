@@ -160,10 +160,10 @@ export function FilterChip({ active, count, onClear }: { active: boolean; count:
   return (
     <span role="status">
       {active && (
-        <span className="inline-flex min-h-9 items-center rounded-full border border-ink bg-surface pl-3 text-sm whitespace-pre">
+        <span className="inline-flex min-h-9 items-center rounded-card border border-ink bg-surface pl-3 text-sm whitespace-pre">
           Showing {plural(count, "line")}
           <span aria-hidden="true"> · </span>
-          <button type="button" onClick={onClear} className="min-h-9 rounded-full pr-3 font-medium hover:underline">
+          <button type="button" onClick={onClear} className="min-h-9 rounded-card pr-3 font-medium hover:underline">
             Clear filter <span aria-hidden="true">×</span>
           </button>
         </span>

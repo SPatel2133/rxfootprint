@@ -11,7 +11,7 @@ export function GpoInsertPanel() {
   const t = GPO_TEXT[lang];
   return (
     <section id="gpo-insert" className="shell scroll-mt-28">
-      <h2 className="text-[26px] font-semibold sm:text-3xl">Four questions for the next antibiotic tender</h2>
+      <h2 className="text-[26px] sm:text-3xl">Four questions for the next antibiotic tender</h2>
       <p className="mt-3 max-w-[70ch] text-ink-2 sm:text-base">
         Hospitals mostly buy through a group. This page puts the disclosure request where it carries weight: beside the ESG and water stewardship items in the group’s RFP. Effluent verification carries 4 of the 10 points.
       </p>
@@ -21,8 +21,8 @@ export function GpoInsertPanel() {
           <TextActions text={text} filename={`gpo-rfp-insert-${lang}.md`} type="text/markdown" copyLabel="Copy RFP insert" downloadLabel="Download .md" />
         </div>
         <article lang={lang === "fr" ? "fr-CA" : "en-CA"} aria-label="RFP insert" className="p-5 sm:p-8">
-          <h3 className="text-xl font-semibold">{t.title}</h3>
-          <p className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-950">{GPO_DISCLAIMER[lang]}</p>
+          <h3 className="text-xl font-serif font-normal">{t.title}</h3>
+          <p className="mt-3 rounded-card border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-950">{GPO_DISCLAIMER[lang]}</p>
           <p className="mt-4 text-sm">{t.use}</p>
           <p className="mt-2 text-sm font-medium">{t.applies}</p>
           <ol className="mt-5 space-y-5">

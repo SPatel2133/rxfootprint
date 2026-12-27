@@ -57,67 +57,69 @@ const escape = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replace
 const font = (file) => readFileSync(path.join(WEB, "node_modules/@fontsource" + file)).toString("base64");
 const css = `
 @font-face{font-family:Libre;src:url(data:font/woff2;base64,${font("-variable/libre-franklin/files/libre-franklin-latin-wght-normal.woff2")});font-weight:100 900}
-@font-face{font-family:Plex;src:url(data:font/woff2;base64,${font("/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2")});font-weight:500}
+@font-face{font-family:"IBM Plex Mono";src:url(data:font/woff2;base64,${font("/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2")});font-weight:500}
+:root{
+  --coal:#101113;--ivory:#F3EFE6;--ash:#A8A298;--press:#DC5135;
+  --paper:#F6F3EC;--parchment:#EDE8DD;--rule:#D5CEC1;--ink:#141311;--muted:#544F46;
+  --serif:Georgia,"Times New Roman",serif;--mono:"IBM Plex Mono",monospace;
+}
 *{box-sizing:border-box}
-body{margin:0;background:white;color:#141413;font:500 25px/1.34 Libre;font-variant-numeric:tabular-nums;padding:0 54px 36px}
-header,header strong,.legend,.bar,.row,.stat,.audit{display:flex;align-items:center}
-header{justify-content:space-between;margin:0 -54px;padding:24px 54px;background:#141413;color:#fff;border-bottom:6px solid #e4f222}
-header strong{font-size:31px;letter-spacing:-1.2px;gap:12px}
-header svg{width:43px;height:43px}
-.small,small{font:500 20px Plex;color:#57534e}
-header span{font:500 20px Plex;color:#b8b3ad}
-h1{font-size:64px;line-height:1.04;letter-spacing:-2px;margin:26px 0 0;font-weight:600}
-.stat{gap:40px;margin:22px 0 24px;background:#141413;color:#fff;border-radius:16px;padding:20px 32px}
-b{font-weight:600;letter-spacing:-.04em;line-height:1.03;display:inline-block}
-.stat b{font-size:116px;border-bottom:8px solid #e4f222}
-.stat div{font-size:25px;letter-spacing:-.4px}
-.bar{height:18px;gap:3px;margin:14px 0 13px}
-.bar i{height:100%}
-.legend{justify-content:space-between;font-size:21px}
-.legend span,.status{display:flex;align-items:center;gap:10px}
-em{width:14px;height:14px;display:inline-block;border-radius:3px;background:var(--color)}
-.row{display:grid;grid-template-columns:215px 405px 190px 1fr;height:58px;border-top:1px solid #e2ded9;font-size:23px}
-.row.small{font-size:17px;border:0;height:38px;margin-top:16px}
-.row strong{letter-spacing:-.4px;font-weight:600}
-.row small{font-size:16px;margin-left:12px}
-.search{background:#f4f2f0;padding:5px 13px;border-radius:30px;width:181px;display:flex;justify-content:space-between;align-items:center;font-size:21px}
-.search span{color:#57534e}
-.status{font-size:21px}
-.country{justify-self:start;background:#f0f9ff;color:#075985;padding:4px 12px;border-radius:6px;font-size:21px}
-.none{color:#57534e;font-size:21px}
-.mark{border-radius:50%;margin-right:14px}
-.mark.exact{background:#4338ca}
-.mark.area{background:white;border:2.5px solid #0369a1}
-.mark.none{background:none}
-.cta{display:inline-block;margin-top:12px;font-size:25px;font-weight:600;letter-spacing:-.4px;background:#e4f222;color:#0c0a08;border-radius:30px;padding:8px 20px}
-.map h1{margin-inline:-24px;text-align:center}
-.world{position:absolute;right:25px;top:208px}
-.metrics{margin-top:32px;width:385px;background:#f4f2f0;border-radius:16px;padding:24px 28px}
-.metrics b{font-size:100px}
-.metrics p{font-size:27px;font-weight:600;letter-spacing:-.6px;margin:4px 0 16px}
-.metrics div{font-size:21px;color:#57534e;line-height:1.6}
-.audit{gap:32px;margin:24px 0 28px;background:#141413;color:#fff;border-radius:16px;padding:20px 32px}
-.audit b{font-size:44px;letter-spacing:-1.4px}
-.audit svg{width:92px;height:102px}
-.audit div{line-height:1.7}
-.chips{display:flex;gap:14px;margin-top:20px}
-.chips span{background:#f4f2f0;border-radius:30px;padding:8px 20px;font-size:24px;font-weight:600;letter-spacing:-.4px}
-.audit p{margin:4px 0 0;font-size:24px;color:#b8b3ad}
+body{margin:0;background:var(--paper);color:var(--ink);font:500 23px/1.38 Libre,sans-serif;font-variant-numeric:tabular-nums}
+header{background:var(--coal);color:var(--ivory);border-bottom:6px solid var(--press);padding:0 52px}
+.masthead,.masthead strong,.legend,.legend span,.status,.search{display:flex;align-items:center}
+.masthead{height:80px;justify-content:space-between;border-bottom:2px solid #373532;font:500 20px var(--mono);color:var(--ash)}
+.masthead strong{gap:13px;color:var(--ivory);font:500 24px var(--mono);letter-spacing:.12em}
+.masthead svg{width:40px;height:40px}
+h1{font:400 59px/1.1 var(--serif);letter-spacing:-.025em;margin:0;padding:19px 0 28px;white-space:nowrap}
+main{margin:30px 52px 0}
+.kicker{font:500 18px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.panel{background:var(--parchment);border:2px solid var(--rule);border-radius:2px}
+.finding{display:grid;grid-template-columns:350px 1fr;align-items:center;padding:36px 30px;margin-bottom:36px}
+b{font:400 112px/1 var(--serif);letter-spacing:-.04em}
+.finding div{border-left:2px solid var(--rule);padding-left:32px}
+p{margin:8px 0 0;font-size:21px;color:var(--muted)}
+.bar{display:flex;height:22px;border:2px solid var(--ink);margin:16px 0}
+.legend,.search{justify-content:space-between}
+.legend span,.status{gap:12px}
+em{width:15px;height:15px;display:inline-block;background:var(--color)}
+.row{display:grid;grid-template-columns:202px 430px 190px 1fr;align-items:center;height:56px;border-bottom:2px solid var(--rule);font-size:21px;white-space:nowrap}
+.row.kicker{height:40px;font-size:17px;border-color:var(--ink);padding-bottom:9px}
+.row strong{font-weight:600}
+.row small{font:500 17px var(--mono);color:var(--muted);margin-left:12px}
+.search{padding:0 14px;margin-right:24px;height:42px}
+.search span,.none{color:var(--muted)}
+.caption{margin-top:16px;font-size:19px}
+.cta{display:inline-block;margin-top:14px;color:var(--ink);border-bottom:2px solid var(--ink);padding-bottom:3px}
+.map{display:grid;grid-template-columns:380px 1fr;gap:24px}
+.world{background:var(--coal);border-radius:2px}
+.metrics{padding:24px}
+.metrics b{display:block;margin:8px 0 14px}
+.metrics div{font-size:20px;border-top:2px solid var(--rule);padding:10px 0}
+.metrics div:last-child{padding-bottom:0}
+.mark{border-radius:50%;margin-right:12px}
+.mark.exact{background:var(--press)}
+.mark.area{border:2px solid var(--ink)}
+.audit strong{font:400 40px/1.2 var(--serif);letter-spacing:-.02em}
+.index{display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px;padding-top:15px;border-top:2px solid var(--ink)}
+.index div+div{border-left:2px solid var(--rule);padding-left:32px}
+.index b{display:block;font-size:58px;margin-bottom:6px}
 `;
-const logo = read("src/app/icon.svg").replace(/<rect width="32"[^>]*\/>/, "");
-const frame = (body) => `<!doctype html><meta charset="utf-8">
+const logo = read("src/app/icon.svg").replace(/<rect width="32"[^>]*\/>/, "").replaceAll("#fff", "currentColor");
+const frame = (title, body) => `<!doctype html><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:">
-<style>${css}</style><header><strong>${logo}RxFootprint</strong><span>rxfootprint.vercel.app</span></header>${body}`;
-const colors = { named: "#4338ca", checkedNotNamed: "#57534e", notCheckedYet: "#a8a29e", unlinked: "#e2ded9" };
+<style>${css}</style><header><div class="masthead"><strong>${logo}RXFOOTPRINT</strong><span>rxfootprint.vercel.app</span></div>
+<h1>${title}</h1></header><main>${body}</main>`;
+const colors = { named: "var(--ink)", checkedNotNamed: "var(--muted)", notCheckedYet: "var(--ash)" };
 const dot = (color) => `<em style="--color:${color}"></em>`;
 function bar(segments) {
   return `<div class="bar">${segments.map(([, n, color]) => `<i style="flex:${n};background:${color}"></i>`).join("")}</div>
   <div class="legend">${segments.map(([label, n, color]) => `<span>${dot(color)}${label} · ${number(n)}</span>`).join("")}</div>`;
 }
 
-const home = frame(`<h1>Who made the medicine<br>in your cabinet?</h1>
-  <div class="stat"><b>${pct}%</b><div>of factory-linked everyday US prescription generics name no active-ingredient maker in ProPublica’s file. We have not read any of their FDA labels yet. A label may still name one.</div></div>
-  <div class="small">ACTIVE INGREDIENT MAKER  /  THE SAME ${number(base)} FACTORY-LINKED EVERYDAY GENERICS</div>
+const home = frame("Who made the medicine in your cabinet?", `
+  <div class="panel finding"><b>${pct}%</b><div>of factory-linked everyday US prescription generics name no active-ingredient maker in ProPublica’s file.
+    <p>We have not read any of their FDA labels yet. A label may still name one.</p></div></div>
+  <div class="kicker">Active ingredient maker &nbsp;/&nbsp; ${number(base)} factory-linked everyday generics</div>
   ${bar([[API_STATUS_LABEL.named, base - unread, colors.named], [API_STATUS_LABEL.notCheckedYet, unread, colors.notCheckedYet]])}`);
 
 // The listings that the cabinet page itself offers for these searches.
@@ -128,19 +130,19 @@ const sample = summarizeCabinet(examples.map((preset) => {
   assert.ok(d, `No example listing for ${preset.label}`);
   return d;
 }), factories);
-const cabinet = frame(`<h1>Check your medicine cabinet</h1>
-  <div class="row small"><span>SEARCH</span><span>EXAMPLE PRODUCT · NDC</span><span>LINKED SITE</span><span>INGREDIENT MAKER</span></div>
+const cabinet = frame("Check your medicine cabinet", `
+  <div class="row kicker"><span>Search</span><span>Example product · NDC</span><span>Linked site</span><span>Ingredient maker</span></div>
   ${sample.perItem.map((item, i) => `<div class="row">
-    <div class="search">${examples[i].label}<span>→</span></div>
+    <div class="panel search">${examples[i].label}<span>→</span></div>
     <div><strong>${escape(item.title)}</strong><small>${item.ndc}</small></div>
-    <div class="${item.apiStatus === "unlinked" ? "none" : "country"}">${escape(item.countryList.join(", ") || "None on record")}</div>
+    <div class="${item.apiStatus === "unlinked" ? "none" : ""}">${escape(item.countryList.join(", ") || "None on record")}</div>
     <div class="status">${dot(colors[item.makerStatus])}${API_STATUS_LABEL[item.makerStatus]}</div></div>`).join("")}
-  <div class="small">Each row is the most prescribed plain listing for that search in 2025 US Medicaid data. The Lipitor and Zoloft searches show separate generic products.</div>
-  <div class="cta">Build your own shareable card</div>`);
+  <p class="caption">Each row is the most prescribed plain listing for that search in 2025 US Medicaid data. The Lipitor and Zoloft searches show separate generic products.</p>
+  <div class="kicker cta">Build your own shareable card →</div>`);
 
 function world() {
   const { features } = JSON.parse(read("public/geo/world-50m.json"));
-  const projection = geoNaturalEarth1().scale(132).translate([364, 233]);
+  const projection = geoNaturalEarth1().fitExtent([[12, 12], [680, 358]], { type: "Sphere" });
   const draw = geoPath(projection).digits(1);
   // The local land rings are already split at the dateline. Project them without spherical re-clipping.
   const project = geoPath(geoTransform({
@@ -149,23 +151,28 @@ function world() {
   const land = features.filter((f) => f.properties.kind.startsWith("land")).map((f) => project(f)).join("");
   const dots = sites.filter(placedAt).map((f) => {
     const [x, y] = projection([f.lng, f.lat]);
-    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5" fill="${isExact(f) ? "#4338ca" : "white"}" stroke="${isExact(f) ? "#4338ca" : "#0369a1"}"/>`;
+    const mark = isExact(f) ? 'fill="var(--press)" stroke="var(--press)"' : 'fill="var(--coal)" stroke="var(--ivory)"';
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5" ${mark}/>`;
   });
-  return `<svg class="world" width="730" height="377">
-    <path fill="none" stroke="#e2ded9" stroke-dasharray="5 6" d="${draw(features.find((f) => f.properties.kind === "graticule"))}"/>
-    <path fill-rule="evenodd" fill="#e2ded9" stroke="#d2cecb" stroke-width=".6" d="${land}"/>${dots.join("")}</svg>`;
+  return `<svg class="world" width="692" height="370">
+    <path fill="none" stroke="#32343A" d="${draw(features.find((f) => f.properties.kind === "graticule"))}"/>
+    <path fill-rule="evenodd" fill="#252930" stroke="#5A6069" stroke-width=".6" d="${land}"/>${dots.join("")}</svg>`;
 }
-/** The marks that the points on the map wear. A site without coordinates has none. */
-const mark = (kind) => `<em class="mark ${kind}"></em>`;
-const map = frame(`<div class="map"><h1>The factories linked to US generic drugs</h1>${world()}
-  <div class="metrics"><b>${number(geo.mapped_count)}</b><p>of ${number(sites.length)} sites mapped</p>
-  <div>${mark("exact")}${number(exact)} at facility or street level<br>${mark("area")}${number(geo.by_precision.postal_or_city)} at postal or city level<br>${mark("none")}${number(geo.unlocated_count)} without coordinates</div></div></div>`);
+const map = frame("The factories linked to US generic drugs", `<div class="map">
+  <div class="metrics panel"><span class="kicker">Sites mapped</span><b>${number(geo.mapped_count)}<span style="font-size:42px"> / ${number(sites.length)}</span></b>
+  <div><em class="mark exact"></em>${number(exact)} at facility or street level</div>
+  <div><em class="mark area"></em>${number(geo.by_precision.postal_or_city)} at postal or city level</div>
+  <div><em class="mark"></em>${number(geo.unlocated_count)} without coordinates</div></div>${world()}</div>`);
 
-const audit = frame(`<h1>Audit your hospital or clinic<br>formulary</h1>
-  <div class="audit"><svg viewBox="0 0 100 110"><path d="M50 5 Q66 17 94 21 V49 Q94 83 50 105 Q6 83 6 49 V21 Q34 17 50 5Z" fill="none" stroke="#fff" stroke-width="6"/><path d="M30 53 L44 67 L72 38" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-  <div><b>100% in your browser. Zero uploads.</b><p>Match NDCs to factory links and public environmental records.</p></div></div>
-  <div class="small">REFERENCE INDEX &nbsp;/&nbsp; ${number(drugs.length)} US PRESCRIPTION PRODUCTS</div>
-  <div class="chips">${[`${number(summary.linked_products)} factory-linked`, `${number(geo.total_factories)} sites`, `${number(summary.unlinked_products)} no factory link`, "CSV &amp; supplier letters"].map((text) => `<span>${text}</span>`).join("")}</div>`);
+const audit = frame("Audit your hospital or clinic formulary", `
+  <div class="panel finding audit"><b>100%</b><div><strong>In your browser. Zero uploads.</strong>
+  <p>Match NDCs to factory links and public environmental records. Export a CSV and supplier letters.</p></div></div>
+  <div class="kicker">Reference index &nbsp;/&nbsp; ${number(drugs.length)} US prescription products</div>
+  <div class="index">
+    <div><b>${number(summary.linked_products)}</b>factory-linked products</div>
+    <div><b>${number(geo.total_factories)}</b>distinct sites</div>
+    <div><b>${number(summary.unlinked_products)}</b>products without a link</div>
+  </div>`);
 
 async function render() {
   const dir = path.join(WEB, "public/og");
@@ -212,14 +219,25 @@ async function render() {
     for (const [name, html] of Object.entries({ home, cabinet, map, audit })) {
       await send("Page.setDocumentContent", { frameId: frameTree.frame.id, html });
       const { result } = await send("Runtime.evaluate", {
-        expression: "document.fonts.ready.then(() => document.body.scrollHeight <= 630 && document.body.scrollWidth <= 1200 && [...document.fonts].every(f => f.status === 'loaded'))",
+        expression: `document.fonts.ready.then(() => ({
+          height: document.body.scrollHeight,
+          width: document.body.scrollWidth,
+          loaded: [...document.fonts].every(f => f.status === "loaded"),
+          overflow: [...document.body.querySelectorAll("*")].filter(el =>
+            el instanceof HTMLElement && el.clientWidth && el.scrollWidth > el.clientWidth
+          ).map(el => el.className || el.tagName)
+        }))`,
+        returnByValue: true,
         awaitPromise: true,
       });
-      assert.ok(result.value, `${name}: check font loading and layout bounds`);
+      const { height, width, loaded, overflow } = result.value;
+      assert.ok(loaded, `${name}: fonts failed to load`);
+      assert.ok(height <= 630 && width <= 1200, `${name}: body ${width}×${height} exceeds viewport`);
+      assert.deepEqual(overflow, [], `${name}: overflowing elements`);
       const png = Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64");
       assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
       writeFileSync(path.join(dir, name + ".png"), png);
-      console.log(`${name}.png 1200×630 (${png.length} bytes)`);
+      console.log(`${name}.png 1200×630 (body ${width}×${height}, ${png.length} bytes)`);
     }
   } finally {
     ws?.close();

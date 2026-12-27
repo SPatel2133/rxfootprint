@@ -59,7 +59,7 @@ function LocatorMap({ hotspot: h }: { hotspot: Hotspot }) {
         y={p[1] + 9}
         textAnchor="middle"
         className="fill-ink text-[4.8px] font-semibold [paint-order:stroke]"
-        stroke="#ffffff"
+        stroke="#f6f3ec"
         strokeWidth={1.4}
         strokeLinejoin="round"
       >
@@ -103,7 +103,7 @@ function RegionMap({ hotspots, selected, onSelect }: { hotspots: Hotspot[]; sele
               y={y + 5}
               textAnchor={west ? "end" : "start"}
               className={`fill-ink text-[14px] [paint-order:stroke] ${on ? "font-semibold" : ""}`}
-              stroke="#f4f2f0"
+              stroke="#ede8dd"
               strokeWidth={4}
               strokeLinejoin="round"
             >
@@ -131,7 +131,7 @@ export function StudyContext({ s }: { s: Study }) {
   const known = facts.filter(([, v]) => v !== null);
   if (known.length === 0) return null;
   return (
-    <dl className="mt-2 grid gap-x-6 gap-y-2 rounded-md border border-line bg-canvas p-3 sm:grid-cols-2">
+    <dl className="mt-2 grid gap-x-6 gap-y-2 rounded-card border border-line bg-canvas p-3 sm:grid-cols-2">
       {known.map(([term, value]) => (
         <div key={term}>
           <dt className="text-[13px] text-ink-2">{term}</dt>
@@ -154,7 +154,7 @@ function HotspotDetail({ h }: { h: Hotspot }) {
   );
   return (
     <article id={h.id} className="card p-5 sm:p-6">
-      <h2 className="text-xl font-semibold">{h.name}</h2>
+      <h2 className="text-2xl">{h.name}</h2>
       <p className="text-ink-2">
         {h.region}, {countryName(h.country)}
       </p>

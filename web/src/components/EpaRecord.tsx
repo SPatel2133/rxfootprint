@@ -82,7 +82,7 @@ export function DmrBreakdown({ echo }: { echo: EpaEcho }) {
       )}
       <Results rows={dmr.exceedances} caption="Numeric limit exceedances (E90)" limit="Limit" more={dmr.unlisted} />
       <Results rows={dmr.actionLevels} caption="Action-level results (ALR), not enforceable" limit="Action level" />
-      <p className="mt-3 rounded-md border border-line bg-canvas p-3 text-sm font-medium">{dmr.note}</p>
+      <p className="mt-3 rounded-card border border-line bg-canvas p-3 text-sm font-medium">{dmr.note}</p>
       {echo.dmr_summary?.retrieved_at && <p className="mt-1 text-[13px] text-ink-2">Monitoring data retrieved {date(echo.dmr_summary.retrieved_at)}.</p>}
     </div>
   );
@@ -108,7 +108,7 @@ export function EpaRecord({ echo, flagged, siteFlagged = flagged, checked, title
       <div className="flex flex-wrap items-center gap-2">
         <h5 className="text-sm font-semibold">{title}</h5>
         {echo.significant_noncompliance === true && (
-          <span className="rounded border border-rose-200 bg-rose-50 px-1.5 text-xs leading-5 font-medium text-rose-800">
+          <span className="rounded-card border border-rose-200 bg-rose-50 px-1.5 text-xs leading-5 font-medium text-rose-800">
             Significant noncompliance (SNC)
           </span>
         )}

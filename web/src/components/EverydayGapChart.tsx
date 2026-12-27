@@ -54,16 +54,16 @@ export function gapBars(summary: EverydaySummary, category: "all" | DrugCategory
 
 /** The three answers to "who made the active ingredient". An unread label is never counted as one that names nobody. */
 export const makerSegments = (api: GapBars["api"]): Segment[] => [
-  { label: "Named", count: api.named, fill: "bg-indigo-700" },
-  { label: "Checked, not named", count: api.checkedNotNamed, fill: "bg-ink-2" },
-  { label: "Not checked yet", count: api.notCheckedYet, fill: "bg-[repeating-linear-gradient(45deg,#8a857f_0_3px,#f4f2f0_3px_6px)]" },
+  { label: "Named", count: api.named, fill: "bg-press" },
+  { label: "Checked, not named", count: api.checkedNotNamed, fill: "bg-ink" },
+  { label: "Not checked yet", count: api.notCheckedYet, fill: "bg-[#e5dfd2]" },
 ];
 
 export function Bar({ segments, base }: { segments: Segment[]; base: number }) {
   return (
-    <div aria-hidden="true" className="mt-1.5 flex h-3 w-full gap-0.5 overflow-hidden rounded-sm bg-canvas">
+    <div aria-hidden="true" className="mt-1.5 flex h-2.5 w-full border border-ink bg-surface">
       {segments.filter((s) => s.count > 0).map((s) => (
-        <div key={s.label} className={`h-full motion-safe:transition-[width] motion-safe:duration-300 ${s.fill}`} style={{ width: `max(3px, ${((s.count / base) * 100).toFixed(1)}%)` }} />
+        <div key={s.label} className={`h-full motion-safe:transition-[width] motion-safe:duration-300 ${s.fill}`} style={{ width: `max(2px, ${((s.count / base) * 100).toFixed(1)}%)` }} />
       ))}
     </div>
   );
@@ -88,57 +88,57 @@ export function EverydayGapChart({ summary, category, labels = null }: {
     <section
       aria-labelledby="gap-chart-title"
       data-gap-chart={category}
-      className="mb-8 rounded-card border border-transparent bg-canvas p-4 sm:p-5"
+      className="mt-7 border-t border-line pt-6"
     >
-      <h2 id="gap-chart-title" className="text-lg font-semibold">
+      <h2 id="gap-chart-title" className="text-[22px] leading-tight">
         What’s on record for {category === "all" ? "the prescription products we track" : label.toLowerCase()}
       </h2>
-      <p className="mt-1 max-w-[80ch] text-[13px] text-ink-2">
+      <p className="mt-1 text-[13px] text-ink-2">
         Every percentage is a share of <strong className="font-semibold text-ink">{bars.baseText}</strong>. An empty bar proves neither pollution nor clean operations.
       </p>
 
-      <dl className="mt-3 divide-y divide-line rounded-[8px] border border-line bg-surface px-3 text-sm sm:px-4">
-        <div className="py-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <dt className="font-medium">Linked to a registered factory</dt>
-            <dd className="text-[13px] font-medium tabular-nums">{complete ? share(bars.linked) : `${number(bars.linked)} products, the full bar`}</dd>
-          </div>
-          <Bar base={bars.base} segments={[{ label: "Linked", count: bars.linked, fill: "bg-ink-2" }]} />
-        </div>
-        <div className="py-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <dt className="font-medium">A linked site has an EPA ECHO, TRI 2025 or EU E-PRTR record</dt>
-            <dd className="text-[13px] font-medium tabular-nums">
-              {share(bars.records)}
-              {bars.tri > 0 && ` · ${number(bars.tri)} with TRI 2025`}
-            </dd>
-          </div>
-          <Bar base={bars.base} segments={[{ label: "Records", count: bars.records, fill: "bg-sky-700" }]} />
-        </div>
-        <div data-api-bar className="py-3">
+      <dl className="mt-3 divide-y divide-line border-y border-line text-[13px]">
+        <div data-api-bar className="py-2.5">
           <dt className="font-medium">Who made the active ingredient</dt>
           <Bar base={bars.base} segments={api} />
-          <dd className="mt-2">
-            <ul className="grid gap-x-5 gap-y-1 text-[13px] tabular-nums sm:grid-cols-3">
+          <dd className="mt-1.5">
+            <ul className="flex flex-wrap gap-x-4 tabular-nums">
               {api.map((s) => (
                 <li key={s.label} className="flex items-baseline gap-2">
-                  <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-xs border border-line-strong ${s.fill}`} />
+                  <span aria-hidden="true" className={`size-2 shrink-0 border border-ink ${s.fill}`} />
                   <span>{s.label}: <span className="font-medium">{share(s.count)}</span></span>
                 </li>
               ))}
             </ul>
           </dd>
         </div>
-        <div className="py-3">
+        <div className="py-2.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <dt className="font-medium">Linked to a registered factory</dt>
+            <dd className="tabular-nums">{complete ? share(bars.linked) : `${number(bars.linked)} products, the full bar`}</dd>
+          </div>
+          <Bar base={bars.base} segments={[{ label: "Linked", count: bars.linked, fill: "bg-ink-2" }]} />
+        </div>
+        <div className="py-2.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <dt className="font-medium">A linked site has an EPA ECHO, TRI 2025 or EU E-PRTR record</dt>
+            <dd className="tabular-nums">
+              {share(bars.records)}
+              {bars.tri > 0 && ` · ${number(bars.tri)} with TRI 2025`}
+            </dd>
+          </div>
+          <Bar base={bars.base} segments={[{ label: "Records", count: bars.records, fill: "bg-ink-2" }]} />
+        </div>
+        <div className="py-2.5">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
             <dt className="font-medium">Wastewater results for this drug from the factory</dt>
-            <dd className="text-[13px] font-medium">None found in the sources we checked</dd>
+            <dd>None found in the sources we checked</dd>
           </div>
-          <div aria-hidden="true" className="mt-1.5 h-3 w-full rounded-sm border border-dashed border-line-strong bg-surface" />
+          <Bar base={1} segments={[]} />
         </div>
       </dl>
 
-      <div data-gap-outside className="mt-3 rounded-[8px] border border-dashed border-line-strong bg-canvas px-3 py-2 text-[13px] text-ink-2">
+      <div data-gap-outside className="mt-2.5 text-[13px] text-ink-2">
         {!complete && (
           <p>
             <strong className="font-medium text-ink">Outside these bars:</strong> {plural(bucket.unlinked, "prescription listing")} with no factory on record

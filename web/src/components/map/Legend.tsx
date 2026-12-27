@@ -9,13 +9,13 @@ export const TILE_NOTE = "Street map tiles load from OpenFreeMap when zoomed in;
 export function ArcNote({ className = "" }: { className?: string }) {
   return (
     <p data-arc-note className={`flex items-start gap-2 ${className}`}>
-      <span aria-hidden="true" className="mt-[calc(0.5lh-1px)] w-6 shrink-0 border-t-2 border-dashed border-indigo-800" />
+      <span aria-hidden="true" className="mt-[calc(0.5lh-1px)] w-6 shrink-0 border-t-2 border-dashed border-press" />
       Dashed arcs join linked sites outside the US to a point in the US. A site may make the dose, the ingredient, or have no stated role. They are not shipping routes.
     </p>
   );
 }
 
-const Mark = ({ kind, color = "#57534e" }: { kind: "exact" | "area" | "unlocated"; color?: string }) => <span className="site-mark mt-1" data-mark={kind} style={{ color }} />;
+const Mark = ({ kind, color = "var(--color-ink-2)" }: { kind: "exact" | "area" | "unlocated"; color?: string }) => <span className="site-mark mt-1" data-mark={kind} style={{ color }} />;
 const Entry = ({ mark, children }: { mark: React.ReactNode; children: React.ReactNode }) => (
   <li className="flex items-start gap-2">
     <span aria-hidden="true" className="contents">{mark}</span>
@@ -28,14 +28,14 @@ export function Legend({ buildMode, stacked = false, showArcs = false }: { build
   return (
     <div className={`text-[13px] leading-5 ${stacked ? "space-y-3" : "grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-card border border-line bg-canvas px-4 py-2.5"}`}>
       <div className={stacked ? "" : "contents"}>
-        <h2 className="text-[13px] leading-5 font-semibold">On record</h2>
+        <h2 className="kicker leading-5">On record</h2>
         <ul className={list}>
           {TIERS.map((t) => <Entry key={t} mark={<Mark kind="exact" color={TIER_COLOR[t]} />}>{tierInfo(t, buildMode).short}</Entry>)}
           <li className="font-medium">{GAP_NOTE}</li>
         </ul>
       </div>
       <div className={stacked ? "" : "contents"}>
-        <h2 className="text-[13px] leading-5 font-semibold">Position</h2>
+        <h2 className="kicker leading-5">Position</h2>
         <ul className={list}>
           <Entry mark={<Mark kind="exact" />}>Facility or street level</Entry>
           <Entry mark={<Mark kind="area" />}>Middle of a postal area or city, not the site</Entry>

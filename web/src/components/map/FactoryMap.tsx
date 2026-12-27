@@ -409,7 +409,7 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
     <div className="bg-surface">
       <div className="shell pt-1.5 pb-5 sm:pt-6">
         <div data-behind-map>
-          <h1 className="text-[19px] font-semibold sm:text-[28px]">The factories behind US generic drugs</h1>
+          <h1 className="text-[21px] sm:text-[34px]">The factories behind US generic drugs</h1>
           <p data-count className="mt-0.5 mb-2 min-h-10 text-[13px] leading-5 text-ink-2 sm:mb-4 sm:min-h-0 sm:text-[15px]">
             {geo ? placedSummary(geo).map((part, i) => <span key={part}>{i > 0 && " · "}<span className="sm:whitespace-nowrap">{part}{i === 1 && skew && <span className="sm:hidden"> ({skew.short})</span>}</span></span>) : "Loading the counts…"}
           </p>
@@ -434,10 +434,10 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
               <input
                 ref={box} id="map-q" type="text" autoComplete="off" spellCheck={false} value={query} onChange={(e) => type(e.target.value)}
                 placeholder="Drug, NDC, factory or country"
-                className="h-11 w-full rounded-md border border-field bg-surface pr-10 pl-9 text-base hover:border-ink sm:text-[15px]"
+                className="h-11 w-full rounded-card border border-field bg-surface pr-10 pl-9 text-base hover:border-ink sm:text-[15px]"
               />
               {query && (
-                <button type="button" onClick={() => type("")} aria-label="Clear search" className="absolute top-1/2 right-1 grid size-9 -translate-y-1/2 place-items-center rounded text-ink-2 hover:text-ink">
+                <button type="button" onClick={() => type("")} aria-label="Clear search" className="absolute top-1/2 right-1 grid size-9 -translate-y-1/2 place-items-center rounded-card text-ink-2 hover:text-ink">
                   <X className="size-4" aria-hidden="true" />
                 </button>
               )}
@@ -451,14 +451,14 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
                   onClick={() => type(ex.query)}
                   title={ex.label}
                   aria-pressed={query.trim().toLowerCase() === ex.query.toLowerCase()}
-                  className="inline-flex min-h-6 shrink-0 items-center rounded-full border border-line bg-canvas px-1.5 text-[11px] font-medium whitespace-nowrap text-ink-2 transition-colors hover:border-ink hover:text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white"
+                  className="inline-flex min-h-6 shrink-0 items-center rounded-card border border-line bg-canvas px-1.5 text-[11px] font-medium whitespace-nowrap text-ink-2 transition-colors hover:border-ink hover:text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-surface"
                 >
                   {ex.short}
                 </button>
               ))}
             </div>
             {searchFocused && query.trim() === "" && (
-              <div className="absolute inset-x-0 top-12 z-30 rounded-card border border-line-strong bg-surface p-2.5 shadow-md lg:hidden">
+              <div className="absolute inset-x-0 top-12 z-30 rounded-card border border-line-strong bg-surface p-2.5 lg:hidden">
                 <p className="mb-1.5 text-[12px] font-medium text-ink-2">Trace a drug’s factories</p>
                 <div className="flex flex-wrap gap-1.5">
                   {TRACE_EXAMPLES.map((ex) => (
@@ -508,22 +508,22 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
 
               <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-start justify-between gap-2 *:pointer-events-auto">
                 {street === "failed" && renderer.kind === "globe" ? (
-                  <p role="status" className="rounded-md border border-line bg-surface px-3 py-1.5 text-[13px] leading-5 shadow-sm">
+                  <p role="status" className="rounded-card border border-line bg-surface px-3 py-1.5 text-[13px] leading-5">
                     {STREET_DOWN}{" "}
                     <button type="button" className="link min-h-8 font-medium" onClick={() => setRetry((n) => n + 1)}>Try again</button>
                   </p>
                 ) : renderer.kind === "flat" ? (
-                  <p role="status" className="rounded-md border border-line bg-surface px-3 py-1.5 text-[13px] leading-5 shadow-sm">
+                  <p role="status" className="rounded-card border border-line bg-surface px-3 py-1.5 text-[13px] leading-5">
                     This browser cannot draw the globe, so this is a flat map. The search, filters and list all still work.
                   </p>
                 ) : hubEmpty && byFei ? (
-                  <p role="status" className="rounded-md border border-line bg-surface px-3 py-1.5 text-[13px] leading-5 shadow-sm">
+                  <p role="status" className="rounded-card border border-line bg-surface px-3 py-1.5 text-[13px] leading-5">
                     {unmapped > 0
                       ? `No site is drawn near ${hub.name}. ${plural(unmapped, "site has", "sites have")} an address there that did not resolve to one place. The list has ${unmapped === 1 ? "it" : "them"}.`
                       : `No ${searching || filtered ? "matching " : ""}site near ${hub.name}.`}
                   </p>
                 ) : activeDrug && renderer.kind === "globe" ? (
-                  <div data-trace-bar className="flex min-h-8 min-w-0 items-center gap-1.5 rounded-[17px] border border-line-strong bg-surface/95 px-3 py-1 text-[12.5px] leading-5 shadow-sm max-sm:gap-1 max-sm:py-0 max-sm:pr-2 max-sm:leading-4">
+                  <div data-trace-bar className="flex min-h-8 min-w-0 items-center gap-1.5 rounded-card border border-line-strong bg-surface px-3 py-1 text-[12.5px] leading-5 max-sm:gap-1 max-sm:py-0 max-sm:pr-2 max-sm:leading-4">
                     <span className="shrink-0 font-medium max-sm:hidden">Tracing</span>
                     <span data-trace-name title={activeDrug.generic_name} className="line-clamp-2 min-w-0 font-medium first-letter:uppercase sm:line-clamp-1">{activeDrug.generic_name}</span>
                     <span className="shrink-0 font-medium max-sm:hidden"><span className="font-mono text-[11.5px] text-ink-2">({activeDrug.ndc})</span> · {plural(listed.length, "site")}</span>
@@ -537,14 +537,14 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
                     </button>
                   </div>
                 ) : <span />}
-                <button type="button" onClick={() => (expanded ? collapse() : setExpanded(true))} className={`btn min-h-9 shrink-0 gap-1.5 px-2.5 text-[13px] shadow-sm ${expanded ? "" : "lg:hidden"}`}>
+                <button type="button" onClick={() => (expanded ? collapse() : setExpanded(true))} className={`btn min-h-9 shrink-0 gap-1.5 px-2.5 text-[13px] ${expanded ? "" : "lg:hidden"}`}>
                   {expanded ? <X className="size-4" aria-hidden="true" /> : <Maximize2 className="size-3.5" aria-hidden="true" />}
                   <span className={activeDrug && renderer.kind === "globe" ? "max-sm:sr-only" : ""}>{expanded ? "Close map" : "Expand map"}</span>
                 </button>
               </div>
 
               {expanded && (site || pick) && (
-                <div className="absolute inset-x-3 bottom-9 z-20 mr-12 rounded-card border border-line bg-surface p-3 text-sm shadow-sm">
+                <div className="absolute inset-x-3 bottom-9 z-20 mr-12 rounded-card border border-line bg-surface p-3 text-sm">
                   <p className="font-semibold">{site ? siteName(site) : pickTitle}</p>
                   {site && <p className="mt-1.5"><TierBadge tier={mapTier(site)} /></p>}
                   <button type="button" className="link mt-1 inline-flex min-h-9 items-center font-medium" onClick={() => collapse(true)}>{site ? "Read the record" : "List the sites"}</button>
@@ -552,7 +552,7 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
               )}
 
               {!(expanded && (site || pick)) && (
-                <details className="group absolute bottom-9 left-3 z-20 max-w-[calc(100%-84px)] rounded-md border border-line bg-surface shadow-sm lg:hidden">
+                <details className="group absolute bottom-9 left-3 z-20 max-w-[calc(100%-84px)] rounded-card border border-line bg-surface lg:hidden">
                   <summary className="flex min-h-9 items-center gap-1.5 px-2.5 text-[13px] font-medium">
                     <Info className="size-3.5" aria-hidden="true" /> Legend
                   </summary>
@@ -653,7 +653,7 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-ink-2">
                     <span>{mappedListed} of {listed.length} mapped{tracedCountryCount > 0 ? ` · ${plural(tracedCountryCount, "country", "countries")}` : ""}</span>
-                    <span className={`rounded-full border px-2 py-0.5 text-[11.5px] font-medium ${apiStatus === "declared" ? "border-indigo-200 bg-indigo-50 text-indigo-900" : "border-line bg-canvas text-ink"}`}>
+                    <span className={`rounded-card border px-2 py-0.5 text-[11.5px] font-medium ${apiStatus === "declared" ? "border-indigo-200 bg-indigo-50 text-indigo-900" : "border-line bg-canvas text-ink"}`}>
                       {apiStatus === "declared" ? "API site declared" : apiStatus === "checking" ? "Checking API declarations…" : !activeDrug.is_antibiotic && activeDrug.spl_status === "not_fetched" ? "Label not checked yet" : activeDrug.spl_status === "not_fetched" ? "Ingredient maker not named (label not checked yet)" : "Ingredient maker: checked, not named"}
                     </span>
                   </div>
@@ -683,7 +683,7 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
                       </button>
                     )}
                   </div>
-                  <ul className="mt-1.5 divide-y divide-line rounded-md border border-line">
+                  <ul className="mt-1.5 divide-y divide-line rounded-card border border-line">
                     {matchedProducts.slice(0, showAllProducts ? 12 : 3).map(({ drug: d, siteCount }) => (
                       <li key={d.ndc}>
                         <button
@@ -765,8 +765,8 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
               <section data-panel="picker" aria-label={pickTitle!} className="mt-2 min-h-0 flex-1 overflow-y-auto rounded-card border border-line">
                 <div className="border-b border-line bg-canvas px-4 py-2 text-sm">
                   <div className="flex items-start justify-between gap-2">
-                    <h2 role="status" className="pt-1 font-semibold">{pickTitle}</h2>
-                    <button type="button" aria-label="Close" className="-mr-2 grid size-8 shrink-0 place-items-center rounded text-ink-2 hover:text-ink" onClick={() => setPick(null)}><X className="size-4" aria-hidden="true" /></button>
+                    <h2 role="status" className="pt-1 font-sans font-semibold tracking-normal">{pickTitle}</h2>
+                    <button type="button" aria-label="Close" className="-mr-2 grid size-8 shrink-0 place-items-center rounded-card text-ink-2 hover:text-ink" onClick={() => setPick(null)}><X className="size-4" aria-hidden="true" /></button>
                   </div>
                   <p className="text-[13px] text-ink-2">
                     {!pick.samePoint

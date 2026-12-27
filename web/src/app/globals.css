@@ -7,22 +7,30 @@
   --font-sans: "Libre Franklin Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
-  /* The page is white. Canvas is the warm stone of a panel set into it. */
-  --color-canvas: #f4f2f0;
-  --color-surface: #ffffff;
-  --color-line: #e2ded9;
-  --color-line-strong: #a8a29e; /* decorative only */
-  /* The edge of a control a reader types in or picks from: 5.35 to 1 on white and 4.79 to 1 on stone, where 3 to 1 is needed. */
-  --color-field: #6e6a68;
-  --color-ink: #141413;
-  --color-ink-2: #57534e;
-  --color-obsidian: #141413;
-  /* The main action, or one accent rule on obsidian. Never a status, and never text or a rule on white or stone, where it cannot be seen. */
-  --color-signal: #e4f222;
-  --color-signal-hover: #f5ff78;
-  --color-on-signal: #0c0a08;
+  /* Display type only: h1, h2 and the large figures. System faces, so no font is fetched. */
+  --font-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", serif;
 
-  --radius-card: 12px;
+  /* The page is warm newsprint. Canvas is the parchment of a panel set into it. */
+  --color-surface: #f6f3ec;
+  --color-canvas: #ede8dd;
+  --color-line: #d5cec1;
+  --color-line-strong: #9c9488; /* decorative only */
+  /* The edge of a control a reader types in or picks from: 5.45 to 1 on paper and 4.94 to 1 on parchment, where 3 to 1 is needed. */
+  --color-field: #686258;
+  --color-ink: #141311;
+  --color-ink-2: #544f46;
+  /* The matte coal of the cartographic plate and of the anchor blocks. */
+  --color-obsidian: #101113;
+  /* Vermilion press ink: datelines, active rules, arcs, and the tick for a named ingredient maker. Never a status, and never a word on wastewater or pollution. */
+  --color-press: #b4341c;
+
+  /* Print corners. Every named radius is the same, so none can bring a rounded card back. */
+  --radius-card: 2px;
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
   --font-weight-semibold: 560;
   --font-weight-bold: 600;
 
@@ -53,6 +61,11 @@
     line-height: 1.2;
   }
   button:not(:disabled), select, summary, [role="button"] { cursor: pointer; }
+  h1, h2 {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    letter-spacing: -0.02em;
+  }
   :focus-visible {
     outline: 2px solid var(--color-ink);
     outline-offset: 2px;
@@ -67,35 +80,36 @@
   .shell { @apply mx-auto w-full max-w-[1200px] px-4 sm:px-6; }
   .card { @apply rounded-card border border-line bg-surface; }
   .btn {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-line bg-surface px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 hover:border-line-strong hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-card border border-line-strong bg-surface px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 hover:border-ink hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50;
   }
-  .btn-primary { @apply border-ink bg-ink text-white hover:border-[#34332f] hover:bg-[#34332f]; }
-  /* A dark panel. It turns the tokens over, so what stands in it needs no colors of its own. Not for .btn-primary, which would be white on white. */
+  .btn-primary { @apply border-ink bg-ink text-surface hover:border-ink-2 hover:bg-ink-2; }
+  /* The coal plate. It turns the tokens over, so what stands in it needs no colors of its own. */
   .on-obsidian {
-    --color-ink: #fff;
-    --color-ink-2: #b8b3ad;
-    --color-surface: #141413;
-    --color-canvas: #1f1f1d;
-    --color-line: #34332f;
-    --color-line-strong: #8a857f;
-    --color-field: #8a857f;
+    --color-ink: #f3efe6;
+    --color-ink-2: #a8a298;
+    --color-surface: #101113;
+    --color-canvas: #191b1f;
+    --color-line: #2d2f34;
+    --color-line-strong: #7c776e;
+    --color-field: #7c776e;
+    --color-press: #e0563a;
     background: var(--color-surface);
     color: var(--color-ink);
   }
-  .on-obsidian .btn { border-color: var(--color-line-strong); }
-  /* After the two rules above, so its edge wins on obsidian too. */
-  .btn-signal { @apply border-signal bg-signal text-on-signal hover:border-signal-hover hover:bg-signal-hover; }
-  .on-obsidian .btn-signal { border-color: var(--color-signal); }
-  .on-obsidian .btn-signal:hover { border-color: var(--color-signal-hover); }
-  .kicker { font: 400 12px/18px var(--font-mono); letter-spacing: 0.02em; text-transform: uppercase; color: var(--color-ink-2); }
+  /* The one main action on coal: ivory, never a color. */
+  .on-obsidian .btn-signal { border-color: #f3efe6; background: #f3efe6; color: #101113; }
+  .on-obsidian .btn-signal:hover { border-color: #fff; background: #fff; }
+  .kicker { font: 400 11px/18px var(--font-mono); letter-spacing: 0.07em; text-transform: uppercase; color: var(--color-ink-2); }
   .chip {
-    @apply inline-flex min-h-9 items-center rounded-full border border-line bg-surface px-3 text-sm whitespace-nowrap text-ink-2 transition-colors duration-150 hover:border-line-strong hover:text-ink aria-pressed:border-ink aria-[pressed=true]:bg-ink aria-pressed:text-white;
+    @apply inline-flex min-h-9 items-center rounded-card border border-line bg-surface px-3 text-sm whitespace-nowrap text-ink-2 transition-colors duration-150 hover:border-line-strong hover:text-ink aria-pressed:border-ink aria-[pressed=true]:bg-ink aria-pressed:text-surface;
   }
   .field {
-    @apply min-h-10 w-full rounded-md border border-field bg-surface px-3 text-base sm:text-sm hover:border-ink;
+    @apply min-h-10 w-full rounded-card border border-field bg-surface px-3 text-base sm:text-sm hover:border-ink;
   }
   /* A label that leads to the glossary. Dotted, so it does not compete with source links. */
   .term { @apply underline decoration-line-strong decoration-dotted underline-offset-[3px] hover:decoration-ink hover:decoration-solid; }
+  /* A press-room action: small tracked capitals over a hairline, in place of a button. */
+  .act { @apply inline-flex min-h-8 items-center border-b border-ink font-mono text-[11px] leading-4 tracking-[0.04em] uppercase transition-colors duration-150 hover:border-press hover:text-press; }
   .link { @apply underline decoration-line-strong underline-offset-[3px] hover:decoration-ink; }
 }
 
@@ -110,7 +124,7 @@ dialog.drawer {
   /* The header stays on top, so what gets the focus must not stop under it. */
   scroll-padding-top: 7rem;
 }
-dialog.drawer::backdrop { background: rgb(20 20 19 / 0.35); }
+dialog.drawer::backdrop { background: rgb(16 17 19 / 0.5); }
 
 @media (prefers-reduced-motion: no-preference) {
   dialog.drawer[open] { animation: drawer-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -160,23 +174,19 @@ html:has([data-map-expanded]) { overflow: hidden; }
   gap: 5px;
   max-width: 210px;
   padding: 2px 8px 2px 3px;
-  border-radius: 9999px;
+  border-radius: 2px;
   border: 1px solid var(--color-line-strong);
-  background: rgb(255 255 255 / 0.96);
+  background: var(--color-surface);
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
   white-space: nowrap;
-  box-shadow: 0 2px 6px rgb(17 24 39 / 0.12);
   pointer-events: auto;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  transition: border-color 120ms ease;
 }
-.map-trace-pin:hover {
-  border-color: var(--color-ink);
-  box-shadow: 0 3px 10px rgb(17 24 39 / 0.18);
-}
+.map-trace-pin:hover { border-color: var(--color-ink); }
 .map-trace-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .map-trace-num {
   display: inline-grid;

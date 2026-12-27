@@ -92,7 +92,7 @@ export function Term({ id, children }: { id: string; children: React.ReactNode }
           role="note"
           aria-label={entry.full ?? entry.term}
           style={style}
-          className="fixed z-50 block max-h-[60vh] w-80 max-w-[calc(100vw-24px)] overflow-y-auto rounded-card border border-line-strong bg-surface p-3 text-left text-sm font-normal tracking-normal whitespace-normal text-ink normal-case shadow-lg"
+          className="fixed z-50 block max-h-[60vh] w-80 max-w-[calc(100vw-24px)] overflow-y-auto rounded-card border border-line-strong bg-surface p-3 text-left text-sm font-normal tracking-normal whitespace-normal text-ink normal-case"
         >
           <span className="block font-semibold">{entry.term}</span>
           {entry.full && <span className="block text-[13px] text-ink-2">{entry.full}</span>}

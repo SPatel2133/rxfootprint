@@ -29,7 +29,7 @@ export function Glossary() {
   const shown = GLOSSARY.filter((e) => words.every((w) => `${e.term} ${e.full ?? ""} ${e.definition} ${e.here}`.toLowerCase().includes(w)));
   return (
     <section id="glossary" className="shell mt-16 scroll-mt-28">
-      <h2 className="text-[26px] font-semibold sm:text-3xl">Glossary</h2>
+      <h2 className="text-[26px] sm:text-3xl">Glossary</h2>
       <p className="mt-3 max-w-[70ch] text-ink-2 sm:text-base">
         The regulatory and resistance terms used on this site, and how each one can mislead. Underlined labels on other pages
         link here.

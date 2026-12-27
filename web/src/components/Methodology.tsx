@@ -68,13 +68,13 @@ export function Methodology({ buildMode }: { buildMode?: Mode }) {
   const fdaOnly = isFdaOnly(mode);
   return (
     <section id="methodology" className="shell mt-16 scroll-mt-28">
-      <h2 className="text-[26px] font-semibold sm:text-3xl">Methodology, attribution and limits</h2>
+      <h2 className="text-[26px] sm:text-3xl">Methodology, attribution and limits</h2>
       <p className="mt-3 max-w-[70ch] text-ink-2 sm:text-base">
         We start from the FDA label, follow it to the registered factory, then attach whatever public environmental
         evidence exists. We do not calculate a pollution score, and a missing record stays missing.
       </p>
 
-      <h3 className="mt-10 text-xl font-semibold">Three levels of evidence</h3>
+      <h3 className="mt-10 text-xl font-serif font-normal">Three levels of evidence</h3>
       <p className="mt-1 text-ink-2">Every record carries one of these labels, from most to least specific.</p>
       <ol className="card mt-4 divide-y divide-line">
         {LEVELS.map(({ level, examples }) => (
@@ -89,7 +89,7 @@ export function Methodology({ buildMode }: { buildMode?: Mode }) {
         ))}
       </ol>
 
-      <h3 className="mt-10 text-xl font-semibold">What each badge means</h3>
+      <h3 className="mt-10 text-xl font-serif font-normal">What each badge means</h3>
       <ul className="card mt-4 divide-y divide-line">
         {TIERS.map((t) => (
           <li key={t} className="grid gap-x-6 gap-y-1.5 p-4 md:grid-cols-[220px_1fr]">
@@ -101,7 +101,7 @@ export function Methodology({ buildMode }: { buildMode?: Mode }) {
         ))}
       </ul>
 
-      <h3 className="mt-10 text-xl font-semibold">What a site did, and what it may do</h3>
+      <h3 className="mt-10 text-xl font-serif font-normal">What a site did, and what it may do</h3>
       <p className="mt-2 max-w-[75ch]">
         We keep three kinds of record apart. The current FDA label on DailyMed declares establishments and their operations
         for one product, such as <Term id="api-fdf">API</Term> manufacture, manufacture or repacking. Historical data compiled by ProPublica links
@@ -133,7 +133,7 @@ export function Methodology({ buildMode }: { buildMode?: Mode }) {
 
       {!fdaOnly && <WhoLevels />}
 
-      <h3 className="mt-10 text-xl font-semibold">The evidence audit matrix</h3>
+      <h3 className="mt-10 text-xl font-serif font-normal">The evidence audit matrix</h3>
       <p className="mt-2 max-w-[75ch]">
         Each product is checked on five questions: who made the ingredient, who made the finished dose, what a certificate
         covers, what the company reports and what regulators have on record. We adapted them from the example audit
@@ -148,7 +148,7 @@ export function Methodology({ buildMode }: { buildMode?: Mode }) {
         )}
       </p>
 
-      <h3 className="mt-10 text-xl font-semibold">How we pick more-documented options</h3>
+      <h3 className="mt-10 text-xl font-serif font-normal">How we pick more-documented options</h3>
       <p className="mt-2 max-w-[75ch]">
         An option must sit in the same FDA Orange Book group: one ingredient, form, route, strength and{" "}
         <Term id="te-codes">equivalence code</Term>, and that code must be AB (most oral products) or AP (injectables), and identical on both. Older builds of this data record no group, so there we compare the
@@ -161,7 +161,7 @@ export function Methodology({ buildMode }: { buildMode?: Mode }) {
         options, and say so when they all rest on one. We do not score how independent they are.
       </p>
 
-      <h3 className="mt-10 text-xl font-semibold">Limits</h3>
+      <h3 className="mt-10 text-xl font-serif font-normal">Limits</h3>
       <dl className="mt-4 grid gap-x-10 gap-y-5 md:grid-cols-2">
         {LIMITS.map(([title, body]) => (
           <div key={title}>
@@ -171,7 +171,7 @@ export function Methodology({ buildMode }: { buildMode?: Mode }) {
         ))}
       </dl>
 
-      <h3 id="reuse" className="mt-10 scroll-mt-28 text-xl font-semibold">
+      <h3 id="reuse" className="mt-10 scroll-mt-28 text-xl font-serif font-normal">
         Reuse
       </h3>
       <p className="mt-2 max-w-[75ch]">
@@ -181,7 +181,7 @@ export function Methodology({ buildMode }: { buildMode?: Mode }) {
       </p>
       <ReuseTerms licensing={meta?.data_licensing} buildMode={mode} />
 
-      <h3 id="sources" className="mt-10 scroll-mt-28 text-xl font-semibold">
+      <h3 id="sources" className="mt-10 scroll-mt-28 text-xl font-serif font-normal">
         Data sources
       </h3>
       {state.status === "loading" && <Skeleton className="mt-4 h-64" />}

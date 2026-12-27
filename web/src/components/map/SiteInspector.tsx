@@ -76,15 +76,15 @@ export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, as
   return (
     <article aria-labelledby="site-name" data-site={f.fei} className="px-4 pt-2 pb-8">
       <div className="-mx-2 flex items-center justify-between">
-        <button type="button" onClick={onBack} className="inline-flex min-h-9 items-center gap-1.5 rounded px-2 text-sm font-medium text-ink-2 hover:text-ink">
+        <button type="button" onClick={onBack} className="inline-flex min-h-9 items-center gap-1.5 rounded-card px-2 text-sm font-medium text-ink-2 hover:text-ink">
           <ArrowLeft className="size-4" aria-hidden="true" /> {backLabel}
         </button>
-        <button type="button" onClick={() => void copy()} className="inline-flex min-h-9 items-center rounded px-2 text-sm font-medium text-ink-2 hover:text-ink">
+        <button type="button" onClick={() => void copy()} className="inline-flex min-h-9 items-center rounded-card px-2 text-sm font-medium text-ink-2 hover:text-ink">
           <span aria-live="polite">{copied === null ? "Copy link" : copied ? "Copied" : "Copy failed"}</span>
         </button>
       </div>
       {tracedDrug && (
-        <div data-trace-stepper className="mt-2 rounded-md border border-line-strong bg-canvas px-3 py-2 text-[13px]">
+        <div data-trace-stepper className="mt-2 rounded-card border border-line-strong bg-canvas px-3 py-2 text-[13px]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0 font-medium">
               Tracing <span className="inline-block first-letter:uppercase">{tracedDrug.drug.generic_name}</span> <span className="font-mono text-[12px] text-ink-2">({tracedDrug.drug.ndc})</span>
@@ -111,7 +111,7 @@ export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, as
           </div>
         </div>
       )}
-      <h2 id="site-name" tabIndex={-1} className="mt-2 text-lg font-semibold outline-none">{siteName(f)}</h2>
+      <h2 id="site-name" tabIndex={-1} className="mt-2 text-[22px] leading-tight outline-none">{siteName(f)}</h2>
       <p className="text-sm text-ink-2">{place(f)}</p>
       <p className="mt-2.5">
         <TierBadge tier={tier} />
@@ -122,7 +122,7 @@ export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, as
 
       <Block>
         <h3 className="flex items-center gap-2 text-sm font-semibold">
-          <span style={{ color: "#57534e" }} className="contents"><SiteMark factory={f} plain /></span>
+          <span style={{ color: "var(--color-ink-2)" }} className="contents"><SiteMark factory={f} plain /></span>
           {where.badge}
         </h3>
         {nearText(f) && <p className="mt-1 text-sm font-medium">{nearText(f)}.</p>}
@@ -186,7 +186,7 @@ export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, as
             <ul className="mt-2 divide-y divide-line border-y border-line text-sm">
               {linked.slice(0, DRUGS_SHOWN).map((d) => (
                 <li key={d.name} className="flex items-center gap-2 py-1.5">
-                  <a href={`/?q=${encodeURIComponent(`${d.name} ${f.fei}`)}`} className="flex min-h-9 min-w-0 flex-1 items-baseline justify-between gap-2 rounded px-1 py-1 hover:bg-canvas">
+                  <a href={`/?q=${encodeURIComponent(`${d.name} ${f.fei}`)}`} className="flex min-h-9 min-w-0 flex-1 items-baseline justify-between gap-2 rounded-card px-1 py-1 hover:bg-canvas">
                     <span className="min-w-0">
                       <span className="link block truncate first-letter:uppercase">{d.name}</span>
                       {d.brands.length > 0 && <span data-brand-hint className="block text-[12px] text-ink-2">Related brand name{d.brands.length > 1 ? "s" : ""}: {d.brands.join(", ")}</span>}
@@ -199,7 +199,7 @@ export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, as
                       type="button"
                       onClick={() => onTraceDrug(d.name)}
                       aria-label={`Trace ${d.name} on map`}
-                      className="inline-flex min-h-8 shrink-0 items-center rounded-full border border-line bg-surface px-2.5 text-[12px] font-medium text-ink-2 transition-colors hover:border-ink hover:text-ink"
+                      className="inline-flex min-h-8 shrink-0 items-center rounded-card border border-line bg-surface px-2.5 text-[12px] font-medium text-ink-2 transition-colors hover:border-ink hover:text-ink"
                     >
                       Trace
                     </button>

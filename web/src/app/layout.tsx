@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   title: { default: HOME_TITLE, template: "%s · RxFootprint" },
 };
 
-export const viewport: Viewport = { themeColor: "#FFFFFF" };
+export const viewport: Viewport = { themeColor: "#101113" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

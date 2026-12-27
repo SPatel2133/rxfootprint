@@ -4,7 +4,7 @@
 
 Manufacturers are held accountable for drug quality, not the pollution generated from it. RxFootprint shows where the public record on that pollution stops. It holds no drug-specific manufacturing wastewater measurements for any factory and gives no pollution score.
 
-![RxFootprint home screen: the search box with a note on what it covers, brand and generic examples, the 97.6% finding, Medicine Cabinet category chips, and a chart of what is on record for 35,390 factory-linked products, with ingredient makers split into named, checked but not named, and not checked yet.](docs/images/drug-lookup.png)
+![RxFootprint home screen: the question “Who made the medicine in your cabinet?” above the search box, beside a dark globe with dashed arcs from the linked sites abroad of one vancomycin product. Below, a ledger of what is on record for that product, and the 97.6% finding.](docs/images/drug-lookup.png)
 
 *Local production build, 27 December 2026.*
 
@@ -212,7 +212,7 @@ Set `NEXT_PUBLIC_SITE_URL` when you build for a public address. Canonical links,
 
 | Step | What it does |
 |---|---|
-| Unit tests | 191 Python tests (3.9 and 3.15) and 826 web tests (Vitest) |
+| Unit tests | 191 Python tests (3.9 and 3.15) and 835 web tests (Vitest) |
 | Property fuzzers | `tests/fuzz_rxfootprint.py` (9,160 × 3) and `web/tests/fuzz_web.mjs` (9,134 × 3), each with seeds 42, 1337 and 99999: 54,882 trials, 0 failures |
 | Type check and production build | Next.js |
 | Browser journey | `npm run test:journey` checks the prerendered HTML and CSP headers, then drives headless Chrome through the production build: 97 steps across HTML/headers, 1280×900, 390×844 and 320×568 |

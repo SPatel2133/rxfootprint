@@ -145,8 +145,8 @@ export function CabinetCheck() {
           </div>
         )}
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold outline-none">
-            {shared ? "Shared medicine cabinet" : "Your cabinet"} <span className="text-[15px] font-normal text-ink-2">{items.length} of {MAX_CABINET_ITEMS} products</span>
+          <h2 ref={heading} tabIndex={-1} className="text-[26px] outline-none">
+            {shared ? "Shared medicine cabinet" : "Your cabinet"} <span className="font-sans text-[15px] tracking-normal text-ink-2">{items.length} of {MAX_CABINET_ITEMS} products</span>
           </h2>
           {items.length > 0 && !shared && <button type="button" className="link min-h-8 text-sm font-medium" onClick={clear}>Remove all</button>}
         </div>

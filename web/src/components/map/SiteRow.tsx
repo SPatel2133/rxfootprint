@@ -32,7 +32,7 @@ export function SiteRow({ factory: f, match, buildMode, drugsLine = null, traceI
           {traceIndex !== null ? (
             <span
               className="grid size-5 place-items-center rounded-full text-[11px] font-bold leading-none text-white"
-              style={{ background: placed ? dotColor : "#6e6a68" }}
+              style={{ background: placed ? dotColor : "var(--color-field)" }}
               aria-hidden="true"
             >
               {traceIndex}

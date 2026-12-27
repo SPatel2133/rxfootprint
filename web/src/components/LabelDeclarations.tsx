@@ -16,7 +16,7 @@ function Declarations({ items }: { items: SplDeclaration[] }) {
           )}
           <ul aria-label="Declared operations" className="mt-1.5 flex flex-wrap gap-1.5">
             {operationNames(d).map((o) => (
-              <li key={o} className="rounded border border-line-strong px-1.5 font-mono text-xs leading-5">
+              <li key={o} className="rounded-card border border-line-strong px-1.5 font-mono text-xs leading-5">
                 {o}
               </li>
             ))}
@@ -98,7 +98,7 @@ export function LabelDeclarations({ drug, evidence: e }: { drug: Drug; evidence:
             Anything below is declared on the source’s label, not on this one. We follow at most two steps.
           </p>
           {(e.source_discrepancy_note || e.source_traversal_status === "form_discrepancy") && (
-            <p className="mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+            <p className="mb-3 rounded-card border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
               <span className="font-semibold">The two labels differ.</span>{" "}
               {e.source_discrepancy_note ?? "They give different dosage forms. Ask the labeler to confirm the source."}
             </p>

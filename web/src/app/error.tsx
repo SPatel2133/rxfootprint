@@ -10,7 +10,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
   }, [error]);
   return (
     <div role="alert" className="shell py-20">
-      <h1 className="text-3xl font-semibold">Something went wrong on this page</h1>
+      <h1 className="text-3xl">Something went wrong on this page</h1>
       <p className="mt-3 max-w-[65ch] text-ink-2">
         The page stopped before it finished, so what it showed may be incomplete. Try it again. If you were auditing a list, you
         may need to load the list again, because it was only ever held in this tab.

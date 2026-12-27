@@ -51,7 +51,7 @@ export function BsiCell({ c }: { c: Company }) {
 }
 
 const CHANNEL_STYLE: Record<ReportingChannel, string> = {
-  public: "border-ink bg-ink text-white",
+  public: "border-ink bg-ink text-surface",
   partial_public: "border-ink text-ink",
   benchmark_only: "border-dashed border-ink text-ink",
   historical_only: "border-dashed border-line-strong text-ink-2",
@@ -64,7 +64,7 @@ export function ChannelCell({ c }: { c: Company }) {
   const channel = channelOf(c);
   return (
     <>
-      <span title={channel?.meaning} className={`inline-block rounded border px-1.5 text-[13px] leading-5 font-medium whitespace-nowrap ${CHANNEL_STYLE[c.reporting_channel ?? "none_found"]}`}>
+      <span title={channel?.meaning} className={`inline-block rounded-card border px-1.5 text-[13px] leading-5 font-medium whitespace-nowrap ${CHANNEL_STYLE[c.reporting_channel ?? "none_found"]}`}>
         {channel?.label ?? disclosureLabel(c)}
       </span>
       {channel && (
@@ -87,7 +87,7 @@ export function BenchmarkCallout({ b }: { b: BenchmarkContext }) {
   ];
   return (
     <section aria-label="2026 AMR Benchmark context" className="card mt-10 p-4 text-sm sm:p-5">
-      <h2 className="text-base font-semibold">What the 2026 AMR Benchmark found</h2>
+      <h2 className="text-[22px]">What the 2026 AMR Benchmark found</h2>
       <p className="mt-1 text-ink-2">
         {b.assessed_companies} large companies assessed. The list above is a different group that overlaps with it.
       </p>
@@ -187,7 +187,7 @@ export function Dossier({ c, sites, factories, onRetry }: { c: Company } & Sites
           </div>
         )}
         {c.facility_coverage_note && (
-          <div className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-950">
+          <div className="mt-4 rounded-card border border-amber-300 bg-amber-50 p-3 text-amber-950">
             <h3 className="font-semibold">Which sites this covers</h3>
             <p className="mt-0.5">{c.facility_coverage_note}</p>
           </div>
@@ -465,7 +465,7 @@ export function Leaderboard() {
                             type="button"
                             aria-expanded={expanded}
                             aria-label={`Details for ${c.name}`}
-                            className="grid size-8 place-items-center rounded"
+                            className="grid size-8 place-items-center rounded-card"
                             onClick={(e) => {
                               e.stopPropagation();
                               toggle(c.slug);

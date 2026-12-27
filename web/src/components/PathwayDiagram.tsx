@@ -127,7 +127,7 @@ function Tall() {
 export function PathwayDiagram() {
   return (
     <section id="pathway" className="shell mt-16 scroll-mt-28">
-      <h2 className="text-[26px] font-semibold sm:text-3xl">How a factory’s wastewater can reach people</h2>
+      <h2 className="text-[26px] sm:text-3xl">How a factory’s wastewater can reach people</h2>
       <p className="mt-3 max-w-[70ch] text-ink-2 sm:text-base">
         The last line in each box says what this site holds for that step. The public record is thinnest at the second one, where
         a measurement would matter most.

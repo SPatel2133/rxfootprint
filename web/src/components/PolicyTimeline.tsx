@@ -125,7 +125,7 @@ const STATUS_STYLE: Record<Status, string> = {
 export function PolicyTimeline() {
   return (
     <section id="policy" className="shell mt-16 scroll-mt-28">
-      <h2 className="text-[26px] font-semibold sm:text-3xl">Rules are moving from guidance to purchasing</h2>
+      <h2 className="text-[26px] sm:text-3xl">Rules are moving from guidance to purchasing</h2>
       <p className="mt-3 max-w-[70ch] text-ink-2 sm:text-base">
         Few rules limit pharmaceuticals in factory wastewater directly. In the US,{" "}
         <Source href="https://www.law.cornell.edu/cfr/text/40/439.1">40 CFR 439.1(m)(1)</Source> excludes active anti-microbial materials from regulated process wastewater, and{" "}
@@ -144,7 +144,7 @@ export function PolicyTimeline() {
                 <time dateTime={m.dateTime}>{m.when}</time>
               </p>
               <p className="text-sm text-ink-2">{m.where}</p>
-              <span className={`mt-1 inline-block rounded border px-1.5 text-xs leading-5 ${STATUS_STYLE[m.status]}`}>{m.status}</span>
+              <span className={`mt-1 inline-block rounded-card border px-1.5 text-xs leading-5 ${STATUS_STYLE[m.status]}`}>{m.status}</span>
             </div>
             <div className="max-w-[72ch]">
               <p>{m.what}</p>

@@ -64,7 +64,7 @@ export function DrugMiniMap({ drug, factories, loading }: {
   if (loading || !factories) {
     return (
       <section aria-label="Linked factory locations" className="rounded-card border border-line bg-surface p-3.5">
-        <Skeleton className="h-[140px] w-full !rounded-md" />
+        <Skeleton className="h-[140px] w-full !rounded-card" />
         <Skeleton className="mt-3 h-4 w-48" />
       </section>
     );
@@ -148,7 +148,7 @@ export function DrugMiniMap({ drug, factories, loading }: {
                   y={p.y.toFixed(1)}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fill={p.exact ? "#ffffff" : "#141413"}
+                  fill={p.exact ? "#ffffff" : "#141311"}
                   fontSize={fontSize.toFixed(1)}
                   fontWeight={700}
                 >
@@ -175,7 +175,7 @@ export function DrugMiniMap({ drug, factories, loading }: {
           {shownPills.map((item) => {
             const inner = (
               <>
-                <span className="inline-grid size-4 shrink-0 place-items-center rounded-full text-[10px] font-bold text-white" style={{ background: item.mapped && item.factory ? TIER_COLOR[mapTier(item.factory)] : "#6e6a68" }}>
+                <span className="inline-grid size-4 shrink-0 place-items-center rounded-full text-[10px] font-bold text-white" style={{ background: item.mapped && item.factory ? TIER_COLOR[mapTier(item.factory)] : "var(--color-field)" }}>
                   {item.index}
                 </span>
                 <span className="min-w-0 truncate">{item.where || item.label}</span>
@@ -189,11 +189,11 @@ export function DrugMiniMap({ drug, factories, loading }: {
             return (
               <li key={item.link.fei} className="max-w-full">
                 {item.mapped ? (
-                  <MapLink fei={item.link.fei} ndc={drug.ndc} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-canvas px-2 py-1 text-[12px] leading-4 hover:border-line-strong">
+                  <MapLink fei={item.link.fei} ndc={drug.ndc} className="inline-flex max-w-full items-center gap-1.5 rounded-card border border-line bg-canvas px-2 py-1 text-[12px] leading-4 hover:border-line-strong">
                     {inner}
                   </MapLink>
                 ) : (
-                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-dashed border-line-strong bg-canvas px-2 py-1 text-[12px] leading-4 text-ink-2">
+                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-card border border-dashed border-line-strong bg-canvas px-2 py-1 text-[12px] leading-4 text-ink-2">
                     {inner}
                   </span>
                 )}

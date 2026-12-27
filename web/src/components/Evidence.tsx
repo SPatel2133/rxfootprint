@@ -84,7 +84,7 @@ export function MixedNotice({ drug }: { drug: Drug }) {
   const reasons = mixedEvidence(drug, mode);
   if (reasons.length === 0) return null;
   return (
-    <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+    <div className="rounded-card border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
       <p className="font-semibold">{mixedLabel(drug, mode)}</p>
       <ul className="mt-1 list-disc space-y-0.5 pl-5">
         {reasons.map((r) => (
@@ -122,7 +122,7 @@ function PnecStrip({ name, value, scale }: { name: string; value: number; scale:
         aria-label={`On a log scale of the ${scale.count} antibiotics in our table, from ${ngl(scale.min)} to ${ngl(scale.max)}, the target for ${name} is ${ngl(value)}. The median is ${ngl(scale.median)}.`}
         className="relative h-6"
       >
-        <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-line" />
+        <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-card bg-line" />
         <span className="absolute top-1/2 h-3 w-px -translate-y-1/2 bg-ink-2" style={{ left: share(logPosition(scale.median, scale)) }} />
         <span className="absolute top-1/2 size-3.5 -translate-1/2 rounded-full border-2 border-surface bg-ink" style={{ left: share(at) }} />
       </div>
@@ -238,7 +238,7 @@ function PnecTables({ items }: { items: IngredientPnec[] }) {
 export function ExpiryBadge({ status, label }: { status: LifecycleStatus; label: string }) {
   const style = status === "expired" ? "border-rose-300 bg-rose-50 text-rose-900" : "border-amber-300 bg-amber-50 text-amber-950";
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[13px] leading-5 font-medium ${style}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-card border px-2 py-0.5 text-[13px] leading-5 font-medium ${style}`}>
       <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
       {label}
     </span>
@@ -338,7 +338,7 @@ export function OverlapNote({ items }: { items: Alternative[] }) {
   return (
     <div className="mb-3 text-sm">
       <p className="font-medium">{overlapSummary(overlap)}.</p>
-      {overlap.concentrated && <p className="mt-2 rounded-md border border-line-strong bg-canvas p-3">{OVERLAP_NOTICE}</p>}
+      {overlap.concentrated && <p className="mt-2 rounded-card border border-line-strong bg-canvas p-3">{OVERLAP_NOTICE}</p>}
     </div>
   );
 }
@@ -348,7 +348,7 @@ export function SharedApplicationBadge({ drug, index }: { drug: Drug; index: Equ
   const text = sharedApplicationText(drug, index);
   if (text === null) return null;
   return (
-    <span className="inline-flex items-start gap-1.5 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[13px] leading-5 font-medium text-amber-950">
+    <span className="inline-flex items-start gap-1.5 rounded-card border border-amber-300 bg-amber-50 px-2 py-0.5 text-[13px] leading-5 font-medium text-amber-950">
       <Layers className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
       {text}
     </span>
@@ -362,7 +362,7 @@ const CLINICAL_NOTICE = "Consult a clinician or pharmacist before switching or s
 /** What to check before any change. It belongs beside every list of options, and where there are none too. */
 export function ChangeChecks({ drug, meta }: { drug: Drug; meta: Pick<Meta, "supply_note" | "clinical_notice"> | null }) {
   return (
-    <section aria-label="Check before any change" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+    <section aria-label="Check before any change" className="rounded-card border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
       <p className="flex items-center gap-2 font-semibold">
         <ClipboardCheck className="size-4 shrink-0" aria-hidden="true" /> Check before any change
       </p>

@@ -212,7 +212,7 @@ function SectionSwitcher() {
     );
   };
   return (
-    <nav aria-label="Audit sections" className="sticky top-[89px] z-20 -mx-4 mt-6 border-y border-line bg-surface/95 px-4 py-1.5 backdrop-blur sm:top-14 sm:-mx-6 sm:px-6">
+    <nav aria-label="Audit sections" className="sticky top-[89px] z-20 -mx-4 mt-6 border-y border-line bg-surface px-4 py-1.5 sm:top-14 sm:-mx-6 sm:px-6">
       <div className="grid grid-cols-3 gap-1 sm:max-w-md">
         {PARTS.map(({ id, label }) => (
           <button
@@ -220,7 +220,7 @@ function SectionSwitcher() {
             type="button"
             aria-current={current === id || undefined}
             onClick={() => go(id)}
-            className="min-h-10 rounded-md text-sm font-medium text-ink-2 hover:text-ink aria-[current=true]:bg-ink aria-[current=true]:text-white"
+            className="min-h-10 rounded-card text-sm font-medium text-ink-2 hover:text-ink aria-[current=true]:bg-ink aria-[current=true]:text-surface"
           >
             {label}
           </button>
@@ -581,7 +581,7 @@ export function Auditor() {
         </p>
 
         <div
-          className={`mt-4 rounded-md border border-dashed p-1 ${dragging ? "border-ink bg-canvas" : "border-field"}`}
+          className={`mt-4 rounded-card border border-dashed p-1 ${dragging ? "border-ink bg-canvas" : "border-field"}`}
           onDragOver={(e) => {
             e.preventDefault();
             setDragging(true);
@@ -614,7 +614,7 @@ export function Auditor() {
           <code className="font-mono">unit_price</code>, <code className="font-mono">unit_of_measure</code>.
         </p>
         {problem && (
-          <p role="alert" className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900">
+          <p role="alert" className="mt-3 rounded-card border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900">
             {problem}
           </p>
         )}
@@ -665,7 +665,7 @@ export function Auditor() {
           <section id="audit-results" className="mt-10 scroll-mt-10 md:scroll-mt-4">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <h2 ref={resultsRef} tabIndex={-1} className="scroll-mt-10 text-2xl md:scroll-mt-4 font-semibold outline-none">
+                <h2 ref={resultsRef} tabIndex={-1} className="scroll-mt-10 text-2xl md:scroll-mt-4 outline-none">
                   Audit results
                 </h2>
                 <p className="mt-1 text-ink-2">
@@ -723,7 +723,7 @@ export function Auditor() {
             ) : (
               <>
                 {scopeSplit && scopeSplit.other > 0 && (
-                  <p role="status" className="mt-5 max-w-[80ch] rounded-md border border-line-strong bg-canvas p-3 text-sm text-ink">
+                  <p role="status" className="mt-5 max-w-[80ch] rounded-card border border-line-strong bg-canvas p-3 text-sm text-ink">
                     <strong className="font-semibold">
                       {plural(scopeSplit.antibiotic, "antibiotic line")} · {plural(scopeSplit.other, "other prescription drug line")}.
                     </strong>{" "}
@@ -731,7 +731,7 @@ export function Auditor() {
                   </p>
                 )}
                 {units.length > 0 && (
-                  <p role="alert" className="mt-5 max-w-[80ch] rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                  <p role="alert" className="mt-5 max-w-[80ch] rounded-card border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
                     <strong className="font-semibold">Your quantities use different units of measure: {units.join(", ")}.</strong> A carton and a vial cannot be added up, so we show no share of formulary volume. Convert the
                     column to one unit and run the audit again to see it.
                   </p>
@@ -776,7 +776,7 @@ export function Auditor() {
             )}
 
             <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-              <h3 ref={linesRef} tabIndex={-1} className="scroll-mt-10 text-lg font-semibold outline-none md:scroll-mt-4">
+              <h3 ref={linesRef} tabIndex={-1} className="scroll-mt-10 text-xl font-serif font-normal outline-none md:scroll-mt-4">
                 Line by line
               </h3>
               <FilterChip

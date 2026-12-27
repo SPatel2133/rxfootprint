@@ -73,9 +73,10 @@ export function wrapLines(text: string, maxWidth: number, measure: Measure, maxL
   return lines;
 }
 
-const INK = "#141413", NOTE_INK = "#111827", MUTED = "#57534E", RULE = "#E2DED9", STONE = "#F4F2F0";
-const OBSIDIAN = "#141413", INVERSE = "#FFFFFF", INVERSE_2 = "#B8B3AD", SIGNAL = "#E4F222", UNREAD = "#A8A29E";
-const INDIGO = "#4338CA", SKY = "#0369A1";
+const COAL = "#101113", IVORY = "#F3EFE6", ASH = "#A8A298", VERMILION = "#DC5135";
+const PAPER = "#F6F3EC", PARCHMENT = "#EDE8DD", RULE = "#D5CEC1";
+const INK = "#141311", NOTE_INK = "#111827", MUTED = "#544F46";
+const SERIF = '"Iowan Old Style", Georgia, serif';
 const SANS = '"Libre Franklin Variable", "Libre Franklin", system-ui, sans-serif';
 const MONO = '"IBM Plex Mono", ui-monospace, monospace';
 const LEFT = 120, WIDTH = CARD_WIDTH - LEFT * 2;
@@ -93,11 +94,15 @@ function receipt(canvas: HTMLCanvasElement, section: string, title: string) {
   const block = (x: number, y: number, width: number, height: number, color: string) => {
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.roundRect(x, y, width, height, 24);
+    ctx.roundRect(x, y, width, height, 2);
     ctx.fill();
   };
-  const text = (s: string, x: number, y: number, width: number, size: number, weight = 500, color = INK, mono = false) => {
-    ctx.font = `${weight} ${size}px ${mono ? MONO : SANS}`;
+  const panel = (x: number, y: number, width: number, height: number) => {
+    block(x, y, width, height, RULE);
+    rect(x + 2, y + 2, width - 4, height - 4, PARCHMENT);
+  };
+  const text = (s: string, x: number, y: number, width: number, size: number, weight = 500, color = INK, family = SANS) => {
+    ctx.font = `${weight} ${size}px ${family}`;
     ctx.fillStyle = color;
     const visible = truncateText(oneLine(s), width, measure);
     ctx.fillText(visible, x, y);
@@ -108,44 +113,46 @@ function receipt(canvas: HTMLCanvasElement, section: string, title: string) {
     const lines = wrapLines(s, 1470, measure, 2);
     lines.forEach((line, i) => text(line, 810, y + (lines.length === 1 ? 83 : 67 + i * 44), 1470, 35, 500, color));
   };
-  const label = (s: string, x: number, y: number, width: number, color = MUTED) => text(s.toUpperCase(), x, y, width, 32, 500, color, true);
-  const divider = (y: number) => rect(LEFT, y, WIDTH, 3, RULE);
+  const label = (s: string, x: number, y: number, width: number, color = MUTED) => text(s.toUpperCase(), x, y, width, 32, 500, color, MONO);
+  const divider = (y: number) => rect(LEFT, y, WIDTH, 2, RULE);
   /** Three blocks of 704 with gaps of 24. The first is the anchor. */
   const stat = (value: string, what: string, i: 0 | 1 | 2) => {
     const x = LEFT + i * 728, anchor = i === 0;
-    block(x, 332, 704, 212, anchor ? OBSIDIAN : STONE);
-    const width = text(value, x + 36, 442, 632, 104, 600, anchor ? INVERSE : INK);
-    if (anchor) rect(x + 36, 460, width, 8, SIGNAL);
-    text(what, x + 36, 516, 632, 32, 500, anchor ? INVERSE_2 : MUTED);
+    if (anchor) block(x, 332, 704, 212, COAL);
+    else panel(x, 332, 704, 212);
+    const width = text(value, x + 36, 436, 632, 104, 400, anchor ? IVORY : INK, SERIF);
+    if (anchor) rect(x + 36, 462, width, 6, VERMILION);
+    text(what, x + 36, 516, 632, 32, 500, anchor ? ASH : MUTED);
   };
 
-  rect(0, 0, CARD_WIDTH, CARD_HEIGHT, "#FFFFFF");
-  rect(0, 0, CARD_WIDTH, 174, OBSIDIAN);
-  rect(0, 174, CARD_WIDTH, 10, SIGNAL);
+  rect(0, 0, CARD_WIDTH, CARD_HEIGHT, PAPER);
+  rect(0, 0, CARD_WIDTH, 174, COAL);
+  rect(0, 174, CARD_WIDTH, 6, VERMILION);
   ctx.save();
   ctx.translate(155, 88);
   ctx.rotate(-Math.PI / 4);
-  ctx.fillStyle = INVERSE;
+  ctx.fillStyle = IVORY;
   ctx.beginPath();
   ctx.roundRect(-40, -18, 80, 36, 18);
   ctx.fill();
-  ctx.fillStyle = OBSIDIAN;
+  ctx.fillStyle = COAL;
   ctx.beginPath();
   ctx.roundRect(-34, -12, 34, 24, [12, 0, 0, 12]);
   ctx.fill();
   ctx.restore();
-  text("RxFootprint", 217, 108, 800, 56, 600, INVERSE);
+  text("RXFOOTPRINT", 217, 107, 800, 54, 500, IVORY, MONO);
   ctx.textAlign = "right";
-  label(section, LEFT + WIDTH, 100, 1100, INVERSE_2);
+  label(section, LEFT + WIDTH, 100, 1100, ASH);
   ctx.textAlign = "left";
-  text(title, LEFT, 288, WIDTH, 84, 600);
-  rect(0, 1146, CARD_WIDTH, 204, STONE);
+  text(title, LEFT, 288, WIDTH, 88, 400, INK, SERIF);
+  rect(0, 1146, CARD_WIDTH, 204, PARCHMENT);
+  rect(0, 1146, CARD_WIDTH, 2, INK);
   text("Gaps prove neither pollution nor clean operations.", LEFT, 1235, 1500, 38, 600);
   text("Don’t stop or switch a medicine based on this record.", LEFT, 1288, 1500, 36, 500, MUTED);
   ctx.textAlign = "right";
-  text("rxfootprint.vercel.app", LEFT + WIDTH, 1262, 650, 42, 500, INK, true);
+  text("rxfootprint.vercel.app", LEFT + WIDTH, 1262, 650, 42, 500, INK, MONO);
   ctx.textAlign = "left";
-  return { rect, block, text, label, divider, stat, detail };
+  return { rect, panel, text, label, divider, stat, detail };
 }
 
 /** One line under the drawing. Site records keep neutral ink here, away from the drug's own answers. */
@@ -156,16 +163,16 @@ const RECORD_NAMES = [["epa_echo", "US EPA ECHO"], ["tri_2025", "TRI 2025"], ["e
 export function renderDrugCard(canvas: HTMLCanvasElement, { drug, factories, label, spl }: DrugCardInput): void {
   const summary = summarizeCabinet([drug], factories, { queries: { [drug.ndc]: label } });
   const item = summary.perItem[0]!;
-  const { text, rect, divider, detail } = receipt(canvas, `Product trace   /   NDC ${item.ndc}`, item.title);
-  const step = (n: number, heading: string, answer: string, note: string, color = INK) => {
+  const { text, rect, panel, divider, detail } = receipt(canvas, `Product trace   /   NDC ${item.ndc}`, item.title);
+  panel(LEFT, 337, 660, 705);
+  rect(LEFT, 337, WIDTH, 2, INK);
+  const step = (n: number, heading: string, answer: string, note: string) => {
     const y = 400 + (n - 1) * 182;
-    rect(LEFT, y - 63, 660, n === 4 ? 159 : 182, STONE);
-    divider(y - 63);
-    text("0" + n, 152, y + 41, 90, 42, 500, MUTED, true);
+    if (n > 1) divider(y - 63);
+    text("0" + n, 152, y + 41, 90, 42, 500, MUTED, MONO);
     text(heading, 256, y + 41, 500, 44, 600);
     // A long dosage form takes a smaller size, so the route after it is never cut off.
-    const width = text(answer, 810, y + 12, 1470, answer.length > 56 ? 38 : 51, 600, color);
-    if (n === 3) rect(810, y + 26, width, 6, color);
+    text(answer, 810, y + 12, 1470, answer.length > 56 ? 38 : 51, 600);
     detail(note, y - 6, MUTED);
   };
   const dosage = [displayStrength(drug.strength) || "strength not listed", drug.dosage_form?.toLowerCase() || "form not listed", routeText(drug.route)];
@@ -197,7 +204,7 @@ export function renderDrugCard(canvas: HTMLCanvasElement, { drug, factories, lab
     checkedNotNamed: "We read the FDA label and found no ingredient maker.",
     notCheckedYet: links.length ? "We haven’t read the FDA label. It may name a maker." : "We haven’t read the FDA label.",
   }[status];
-  step(3, "Active ingredient", `Maker · ${API_STATUS_LABEL[status]}`, links.length ? labelNote : `No factory on record. ${labelNote}`, status === "named" ? INDIGO : INK);
+  step(3, "Active ingredient", `Maker · ${API_STATUS_LABEL[status]}`, links.length ? labelNote : `No factory on record. ${labelNote}`);
 
   // Only records that a confirmed link carries, and only those about releases from a whole site.
   const sites = links.filter((entry) => !entry.weak).map((entry) => factories?.[entry.link.fei]);
@@ -208,18 +215,20 @@ export function renderDrugCard(canvas: HTMLCanvasElement, { drug, factories, lab
   const notes = item.flags.map((flag) => SITE_FLAG[flag].note);
   if (drug.is_antibiotic && !weak && bsiScope(drug, factories) === "in_scope") notes.push("BSI antibiotic manufacturing certificate covers this product at a linked site.");
   if (notes.length === 0) return;
-  rect(LEFT, 1042, 660, 104, STONE);
   divider(1042);
+  rect(LEFT, 1058, 4, 72, NOTE_INK);
   text("Linked site", 256, 1092, 500, NOTE_SIZE, 600);
   notes.slice(0, 2).forEach((note, i) => text(note, 810, 1092 + 38 * i, 1470, NOTE_SIZE, 500, NOTE_INK));
 }
 
 export function renderCabinetCard(canvas: HTMLCanvasElement, { summary: s }: CabinetCardInput): void {
-  const { text, rect, block, label, stat } = receipt(canvas, "Medicine cabinet   /   US listings", "My medicine cabinet");
+  const { text, rect, panel, label, stat } = receipt(canvas, "Medicine cabinet   /   US listings", "My medicine cabinet");
   stat(`${s.linkedItems} of ${s.totalItems}`, "products linked to factories", 0);
   stat(number(s.uniqueFeis.length), "distinct linked sites", 1);
   stat(s.siteRecordsComplete ? `${s.siteRecordsCount} of ${s.totalItems}` : "Partial", "site-wide records, not for the drug", 2);
-  block(1354, 568, 926, 554, STONE);
+  panel(1354, 568, 926, 554);
+  rect(1390, 644, 854, 2, INK);
+  rect(LEFT, 644, 1150, 2, INK);
   label("Sites by country", LEFT, 626, 1100);
   label(`Products  /  ${s.unlinkedItems} unlinked`, 1390, 626, 854);
   const countries = s.countries.slice(0, 4).map(({ country, siteCount }) => ({ country, siteCount }));
@@ -231,15 +240,15 @@ export function renderCabinetCard(canvas: HTMLCanvasElement, { summary: s }: Cab
     const y = 686 + 52 * i;
     text(country, LEFT, y, 450, 38, 620);
     rect(603, y - 29, 550, 29, RULE);
-    rect(603, y - 29, 550 * siteCount / scale, 29, SKY);
-    text(number(siteCount), 1182, y, 140, 37, 600);
+    rect(603, y - 29, 550 * siteCount / scale, 29, INK);
+    text(number(siteCount), 1182, y, 140, 37, 500, INK, MONO);
   });
   if (!countries.length) text("No linked sites", LEFT, 697, 960, 42, 600, MUTED);
   label(`Active ingredient maker  /  ${s.linkedItems} linked`, LEFT, 904, 1200);
   const segments = [
-    [s.api.named, "Named", INDIGO],
+    [s.api.named, "Named", INK],
     [s.api.checkedNotNamed, "Checked, not named", MUTED],
-    [s.api.notCheckedYet, "Not checked yet", UNREAD],
+    [s.api.notCheckedYet, "Not checked yet", ASH],
   ] as const;
   rect(LEFT, 926, 1150, 30, RULE);
   let x = LEFT;
@@ -261,12 +270,13 @@ export function renderCabinetCard(canvas: HTMLCanvasElement, { summary: s }: Cab
   notes.forEach((note, i) => text(note, LEFT, 1052 + i * 39, 1190, NOTE_SIZE, i ? 650 : 500, i ? INK : MUTED));
   s.perItem.slice(0, 8).forEach((d, i) => {
     const y = 688 + i * 53;
+    if (i > 0) rect(1390, y - 40, 854, 2, RULE);
     const tag = d.unconfirmedOnly ? UNCONFIRMED_TAG : d.apiStatus === "unlinked" ? "No factory" : null;
-    text(d.title, 1390, y, tag ? 420 : 654, 36, 600);
-    if (tag) text(tag, 1826, y, 225, 26, 600, MUTED);
-    text(d.ndc, 2064, y, 180, 28, 500, MUTED, true);
+    text(d.title, 1390, y, tag ? 392 : 654, 36, 600);
+    if (tag) text(tag, 1798, y, 253, 26, 600, MUTED);
+    text(d.ndc, 2064, y, 180, 28, 500, MUTED, MONO);
   });
-  if (s.totalItems > 8) text(`+${s.totalItems - 8} more`, 1390, 1106, 700, 34, 600, INDIGO);
+  if (s.totalItems > 8) text(`+${s.totalItems - 8} more`, 1390, 1106, 700, 34, 600, INK);
 }
 
 export function renderMapTraceCard(canvas: HTMLCanvasElement, { query, factories, title, unconfirmedFeis }: MapTraceCardInput): void {
@@ -288,12 +298,13 @@ export function renderMapTraceCard(canvas: HTMLCanvasElement, { query, factories
   const rows = [...groups].sort(([a, x], [b, y]) => y.total - x.total || a.localeCompare(b));
   const columns = [LEFT, 855, 1270, 1680, 2090];
   ["Country", "Facility/street", "Postal/city", "Unmapped", "Total"].forEach((s, i) => label(s, columns[i]!, 633, i ? 380 : 660));
+  rect(LEFT, 653, WIDTH, 2, INK);
   rows.slice(0, 5).forEach(([name, counts], i) => {
     const y = 706 + 72 * i;
-    const width = text(name, LEFT, y, counts.unconfirmed ? 400 : 680, 44, 670);
-    if (counts.unconfirmed) text(counts.unconfirmed === 1 ? UNCONFIRMED_TAG : `${counts.unconfirmed} unconfirmed links`, LEFT + width + 24, y, 290, 28, 600, MUTED);
+    const width = text(name, LEFT, y, counts.unconfirmed ? 350 : 680, 44, 670);
+    if (counts.unconfirmed) text(counts.unconfirmed === 1 ? UNCONFIRMED_TAG : `${counts.unconfirmed} unconfirmed links`, LEFT + width + 24, y, 340, 28, 600, MUTED);
     [counts.exact, counts.area, counts.unlocated, counts.total].forEach((n, j) => {
-      text(number(n), columns[j + 1]!, y, 185, 44, 650, [INDIGO, SKY, MUTED, INK][j]);
+      text(number(n), columns[j + 1]!, y, 185, 44, 500, j === 3 ? INK : MUTED, MONO);
     });
     rect(LEFT, y + 22, WIDTH, 2, RULE);
   });
@@ -306,7 +317,7 @@ export function renderMapTraceCard(canvas: HTMLCanvasElement, { query, factories
 
 /** Draws a card once its fonts are here. A canvas does not wait for a font, and would draw in another one. */
 export async function drawCard(draw: (canvas: HTMLCanvasElement) => void): Promise<HTMLCanvasElement> {
-  await Promise.allSettled([`800 40px ${SANS}`, `500 40px ${MONO}`].map((font) => document.fonts.load(font)));
+  await Promise.allSettled([`400 88px ${SERIF}`, `500 40px ${SANS}`, `500 40px ${MONO}`].map((font) => document.fonts.load(font)));
   const canvas = document.createElement("canvas");
   draw(canvas);
   return canvas;

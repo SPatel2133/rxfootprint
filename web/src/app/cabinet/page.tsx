@@ -19,7 +19,7 @@ function CabinetPlaceholder() {
         <div className="shell pt-4 pb-4">
           <div role="status">
             <span className="sr-only">Loading the medicine cabinet</span>
-            <Skeleton className="h-13 !rounded-lg" />
+            <Skeleton className="h-13 !rounded-card" />
           </div>
           <SearchScope />
           <Skeleton className="mt-3 h-16 !rounded-card sm:h-[108px]" />
@@ -36,10 +36,10 @@ export default function Page() {
   return (
     <>
       <link rel="preload" href="/data/search_index.json" as="fetch" crossOrigin="anonymous" />
-      <div className="bg-surface">
-        <div className="shell pt-5 sm:pt-8">
-          <h1 className="text-[clamp(26px,7.8vw,28px)] leading-[1.12] font-medium tracking-[-0.022em] sm:text-[44px] sm:leading-[48px]">Check your medicine cabinet</h1>
-          <p className="mt-2 max-w-[80ch] text-[15px] text-ink-2 sm:text-base">
+      <div className="on-obsidian">
+        <div className="shell pt-6 pb-6 sm:pt-10 sm:pb-8">
+          <h1 className="text-[32px] leading-[1.1] sm:text-[46px]">Check your medicine cabinet</h1>
+          <p className="mt-3 max-w-[68ch] text-[15px] text-ink-2 sm:text-base">
             Add the prescriptions you take to see which factories and countries FDA data links them to, and what the public record leaves out.
           </p>
         </div>

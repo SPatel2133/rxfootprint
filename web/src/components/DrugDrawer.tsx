@@ -104,7 +104,7 @@ export function RoleText({ role, labelState, labelRead = true, labelNamesOthers,
 /** Has a point on the factory map. */
 const isPlaced = (f: Factory | undefined): boolean => f?.lat != null && f.geo_precision !== undefined && f.geo_precision !== "unlocated";
 
-const WARNING = "inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[13px] leading-5 font-medium";
+const WARNING = "inline-flex items-center gap-1.5 rounded-card border px-2 py-0.5 text-[13px] leading-5 font-medium";
 
 /** What a reader must see before opening a site: findings on record, and the limits of its certificates. */
 function SiteWarnings({ drug, link, factory, outsideScope, asOf }: { drug?: Drug; link: FactoryLink; factory: Factory | null; outsideScope: boolean; asOf: string }) {
@@ -498,7 +498,7 @@ export function DrugDrawer({ drug, drugs, cabinet, onSelect, onClose }: {
         <div className="min-h-full">
           <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-line bg-surface px-4 py-4 sm:px-6">
             <div className="min-w-0">
-              <h2 ref={title} id="drawer-title" tabIndex={-1} className="text-xl font-semibold outline-none first-letter:uppercase">
+              <h2 ref={title} id="drawer-title" tabIndex={-1} className="text-[26px] outline-none first-letter:uppercase">
                 {drug.generic_name}
               </h2>
               {ownBrandName(drug) && <p data-own-brand className="text-sm font-medium">Sold as {ownBrandName(drug)}</p>}
@@ -587,12 +587,12 @@ export function DrugDrawer({ drug, drugs, cabinet, onSelect, onClose }: {
             <DrugMiniMap drug={drug} factories={factoryMap} loading={factories.state.status === "loading"} />
 
             <section>
-              <h3 className="mb-3 text-lg font-semibold">What public records show</h3>
+              <h3 className="mb-3 text-xl font-serif font-normal">What public records show</h3>
               <EvidenceMatrix drug={drug} factories={factoryMap} spl={splMap} buildMode={buildMode} />
             </section>
 
             <section>
-              <h3 className="text-lg font-semibold">Label declarations</h3>
+              <h3 className="text-xl font-serif font-normal">Label declarations</h3>
               <p className="mt-1 mb-3 text-sm text-ink-2">
                 Operations that the FDA label on DailyMed declares for this product. They are separate from the linked sites below.
               </p>
@@ -614,7 +614,7 @@ export function DrugDrawer({ drug, drugs, cabinet, onSelect, onClose }: {
 
             {drug.is_antibiotic ? (
               <section>
-                <h3 className="mb-3 text-lg font-semibold">
+                <h3 className="mb-3 text-xl font-serif font-normal">
                   Discharge targets (<Term id="pnec">PNEC</Term>)
                 </h3>
                 <PnecTargets drug={drug} table={pnec} buildMode={buildMode} />
@@ -624,7 +624,7 @@ export function DrugDrawer({ drug, drugs, cabinet, onSelect, onClose }: {
             )}
 
             <section>
-              <h3 className="text-lg font-semibold">
+              <h3 className="text-xl font-serif font-normal">
                 {drug.factories.length === 1 ? "Linked factory" : drug.factories.length === 0 ? "Linked factories" : `Linked factories (${drug.factories.length})`}
               </h3>
               {drug.factories.length > 0 && (
@@ -686,7 +686,7 @@ export function DrugDrawer({ drug, drugs, cabinet, onSelect, onClose }: {
 
             {drug.is_antibiotic ? (
               <section>
-                <h3 className="text-lg font-semibold">Equivalents with more public evidence</h3>
+                <h3 className="text-xl font-serif font-normal">Equivalents with more public evidence</h3>
                 <p className="mt-1 mb-3 text-sm text-ink-2">{fdaOnly ? OPTIONS_NOT_COMPARED : DOCUMENTATION_NOTE}</p>
                 {alternatives.length > 0 ? (
                   <>
@@ -703,18 +703,18 @@ export function DrugDrawer({ drug, drugs, cabinet, onSelect, onClose }: {
                 <div className="mt-4">
                   <ChangeChecks drug={drug} meta={meta} />
                 </div>
-                <p className="mt-4 rounded-md border border-line bg-canvas p-3 text-sm">{CLINICAL_NOTE}</p>
+                <p className="mt-4 rounded-card border border-line bg-canvas p-3 text-sm">{CLINICAL_NOTE}</p>
               </section>
             ) : (
               <section>
-                <h3 className="text-lg font-semibold">No independent wastewater standard</h3>
+                <h3 className="text-xl font-serif font-normal">No independent wastewater standard</h3>
                 <div className="card mt-2 border-l-4 border-l-ink p-4 text-sm">
                   <p className="font-medium">{EVERYDAY_OVERSIGHT_NOTE}</p>
                   <p className="mt-1.5 text-ink-2">
                     We do not offer “more-documented” alternatives for non-antibiotic drugs because we found no independent manufacturing effluent certification for them, and antibiotic company disclosures do not cover other medicines.
                   </p>
                 </div>
-                <p className="mt-4 rounded-md border border-line bg-canvas p-3 text-sm">{CLINICAL_NOTE}</p>
+                <p className="mt-4 rounded-card border border-line bg-canvas p-3 text-sm">{CLINICAL_NOTE}</p>
               </section>
             )}
           </div>

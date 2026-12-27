@@ -15,12 +15,12 @@ export function EverydayContextPanel({ genericName }: { genericName: string }) {
   const badge = RIVER_BADGE[ctx.river.status];
   return (
     <section aria-label="Environmental and policy context" className="space-y-3">
-      <h3 className="text-lg font-semibold">Found in rivers &amp; policy context</h3>
+      <h3 className="text-xl font-serif font-normal">Found in rivers &amp; policy context</h3>
       <div className="card space-y-3 p-4 text-sm">
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-semibold">Global river survey (Wilkinson et al. 2022)</p>
-            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[12px] font-medium ${badge.cls}`}>
+            <span className={`inline-flex items-center rounded-card border px-2.5 py-0.5 text-[12px] font-medium ${badge.cls}`}>
               {badge.label}
             </span>
           </div>

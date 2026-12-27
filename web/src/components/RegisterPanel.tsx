@@ -28,8 +28,8 @@ const progressText = ({ evidenced, total }: { evidenced: number; total: number }
 
 function ProgressBar({ evidenced, total }: { evidenced: number; total: number }) {
   return (
-    <span className="block h-1.5 overflow-hidden rounded-full bg-line" aria-hidden="true">
-      <span className="block h-full rounded-full bg-ink" style={{ width: `${total === 0 ? 0 : (evidenced / total) * 100}%` }} />
+    <span className="block h-1.5 overflow-hidden rounded-card bg-line" aria-hidden="true">
+      <span className="block h-full rounded-card bg-ink" style={{ width: `${total === 0 ? 0 : (evidenced / total) * 100}%` }} />
     </span>
   );
 }
@@ -76,7 +76,7 @@ function DomainEditor({ domain: d, entry: e, onChange }: { domain: DomainInfo; e
         </div>
       </div>
       {open && (
-        <div id={id} className="mt-3 grid gap-x-4 gap-y-3 rounded-md bg-canvas p-3 sm:ml-6 sm:grid-cols-2">
+        <div id={id} className="mt-3 grid gap-x-4 gap-y-3 rounded-card bg-canvas p-3 sm:ml-6 sm:grid-cols-2">
           <p className="text-[13px] text-ink-2 sm:col-span-2">{d.ask}</p>
           <label className="block text-sm font-medium">
             Evidence reference
@@ -129,7 +129,7 @@ function RequestEditor({ record: r, replyBy, onChange }: { record: SupplierRecor
     </label>
   );
   return (
-    <fieldset className="mt-4 rounded-md bg-canvas p-3" data-request={r.status}>
+    <fieldset className="mt-4 rounded-card bg-canvas p-3" data-request={r.status}>
       <legend className="sr-only">Request to {r.name}</legend>
       <div className="grid gap-x-4 gap-y-3 sm:grid-cols-3">
         <label className="block text-sm font-medium">
@@ -387,7 +387,7 @@ export function RegisterPanel({ suppliers, selected, onSelect, followUp, market 
             {message && (
               <p
                 role={message.error ? "alert" : "status"}
-                className={`mt-3 text-sm ${message.error ? "rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-rose-900" : "text-ink-2"}`}
+                className={`mt-3 text-sm ${message.error ? "rounded-card border border-rose-200 bg-rose-50 px-3 py-2 text-rose-900" : "text-ink-2"}`}
               >
                 {message.text}
               </p>
@@ -445,7 +445,7 @@ export function RegisterPanel({ suppliers, selected, onSelect, followUp, market 
                     <pre
                       tabIndex={0}
                       aria-label={`Follow-up to ${record.name}`}
-                      className="mt-3 max-h-[60dvh] overflow-y-auto rounded-md border border-line bg-canvas p-3 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap"
+                      className="mt-3 max-h-[60dvh] overflow-y-auto rounded-card border border-line bg-canvas p-3 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap"
                     >
                       {text}
                     </pre>
