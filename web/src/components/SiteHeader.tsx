@@ -15,7 +15,7 @@ const ROUTES = [
 export function SiteHeader() {
   const path = usePathname();
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-surface">
+    <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur-sm">
       <div className="shell flex flex-col sm:h-14 sm:flex-row sm:items-center sm:justify-between">
         <SiteLink href="/" className="flex h-12 items-center gap-2 self-start text-[17px] font-semibold tracking-tight sm:h-auto sm:self-auto">
           <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">

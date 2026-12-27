@@ -24,7 +24,7 @@ export function HeroFinding({ initial }: { initial: HeroCounts | null }) {
   return (
     <>
       <p className="text-lg sm:text-xl">
-        For <strong className="font-semibold">{sharePct(f.apiUnknown, f.linked)}</strong> of the products we traced to a factory, we found no public record.
+        For <strong className="font-bold text-ink underline decoration-amber-400/80 decoration-2 underline-offset-4">{sharePct(f.apiUnknown, f.linked)}</strong> of the products we traced to a factory, we found no public record.
       </p>
       <p className="mt-1.5 text-[13px] text-ink-2">
         That is {number(f.apiUnknown)} of {number(f.linked)} US antibiotic products linked to a factory.
@@ -102,35 +102,55 @@ export function exampleSteps(d: Drug): { step: string; status: EvidenceStatus; t
 export function WorkedExample({ drugs, onOpen }: { drugs: Drug[]; onOpen: (ndc: string) => void }) {
   const drug = EXAMPLES.map((ndc) => drugs.find((d) => d.ndc === ndc)).find((d) => d !== undefined);
   if (!drug) return null;
+  const stepAccent = (status: EvidenceStatus) =>
+    status === "documented"
+      ? "border-emerald-600"
+      : status === "partially_documented"
+        ? "border-amber-500"
+        : status === "compliance_flag"
+          ? "border-rose-500"
+          : "border-dashed border-line-strong";
+  const iconTone = (status: EvidenceStatus) =>
+    status === "documented"
+      ? "text-emerald-700"
+      : status === "partially_documented"
+        ? "text-amber-700"
+        : status === "compliance_flag"
+          ? "text-rose-700"
+          : "text-ink-2";
   return (
     <button
       type="button"
       onClick={() => onOpen(drug.ndc)}
-      className="mb-6 block min-h-[27rem] w-full rounded-card border border-ink bg-surface p-4 text-left hover:bg-canvas sm:p-5 md:min-h-[13.5rem]"
+      className="mb-6 block min-h-[27rem] w-full overflow-hidden rounded-card border border-line-strong bg-surface text-left shadow-[0_1px_2px_rgb(17_24_39/0.05)] transition-colors hover:border-ink md:min-h-[13.5rem]"
     >
-      <span className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <span className="text-base font-semibold">
-          Worked example: {drug.generic_name} {drug.strength}
+      <span className="block border-b border-line bg-canvas/70 px-4 py-3 sm:px-5">
+        <span className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <span className="text-base font-semibold">
+            Worked example: {drug.generic_name} {drug.strength}
+          </span>
+          <span className="font-mono text-[13px] text-ink-2">NDC {drug.ndc}</span>
         </span>
-        <span className="font-mono text-[13px] text-ink-2">NDC {drug.ndc}</span>
+        <span className="mt-0.5 block text-sm text-ink-2">What the public record says at each step, and where it stops.</span>
       </span>
-      <span className="mt-1 block text-sm text-ink-2">What the public record says at each step, and where it stops.</span>
-      <span className="mt-4 grid gap-x-5 gap-y-3 md:grid-cols-4">
-        {exampleSteps(drug).map(({ step, status, text }) => {
-          const Icon = ICON[status];
-          return (
-            <span key={step} className={`block border-l-2 pl-3 md:border-t-2 md:border-l-0 md:pt-2 md:pl-0 ${status === "unresolved" ? "border-dashed border-line-strong" : "border-ink"}`}>
-              <span className="flex items-center gap-1.5 text-sm font-semibold">
-                <Icon className="size-4 shrink-0" aria-hidden="true" />
-                {step}
+      <span className="block p-4 sm:p-5">
+        <span className="grid gap-x-5 gap-y-3 md:grid-cols-4">
+          {exampleSteps(drug).map(({ step, status, text }) => {
+            const Icon = ICON[status];
+            return (
+              <span key={step} className={`block border-l-2 pl-3 md:border-t-2 md:border-l-0 md:pt-2 md:pl-0 ${stepAccent(status)}`}>
+                <span className="flex items-center gap-1.5 text-sm font-semibold">
+                  <Icon className={`size-4 shrink-0 ${iconTone(status)}`} aria-hidden="true" />
+                  {step}
+                </span>
+                <span className={`mt-0.5 block text-sm ${status === "unresolved" ? "text-ink-2" : ""}`}>{text}</span>
               </span>
-              <span className={`mt-0.5 block text-sm ${status === "unresolved" ? "text-ink-2" : ""}`}>{text}</span>
-            </span>
-          );
-        })}
-      </span>
-      <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium underline decoration-zinc-400 underline-offset-[3px]">
-        See the full evidence <ArrowRight className="size-4" aria-hidden="true" />
+            );
+          })}
+        </span>
+        <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium underline decoration-zinc-400 underline-offset-[3px]">
+          See the full evidence <ArrowRight className="size-4" aria-hidden="true" />
+        </span>
       </span>
     </button>
   );

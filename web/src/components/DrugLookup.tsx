@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ChevronRight, Search, X } from "lucide-react";
+import { ArrowRight, BookOpen, ChevronRight, ClipboardList, Compass, Globe, MapPin, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -45,12 +45,16 @@ export function topLabelers(drugs: Drug[], max = LABELER_CHIPS): { labeler: stri
 export function ResultRow({ drug: d, factories, onOpen }: { drug: Drug; factories: FactoryMap | null; onOpen: () => void }) {
   const site = d.factories[0];
   const more = d.factories.length - 1;
+  const placedCount = factories ? d.factories.filter((l) => {
+    const f = factories[l.fei];
+    return f?.lat != null && f.geo_precision !== undefined && f.geo_precision !== "unlocated";
+  }).length : 0;
   return (
     <li>
       <button
         type="button"
         onClick={onOpen}
-        className={`grid w-full items-start gap-x-4 gap-y-2.5 px-4 py-3.5 text-left hover:bg-canvas focus-visible:-outline-offset-2 md:items-center ${COLUMNS}`}
+        className={`grid w-full items-start gap-x-4 gap-y-2.5 px-4 py-3.5 text-left transition-colors duration-100 hover:bg-canvas focus-visible:-outline-offset-2 md:items-center ${COLUMNS}`}
       >
         <span className="min-w-0">
           <span className="block font-semibold first-letter:uppercase">{d.generic_name}</span>
@@ -69,10 +73,13 @@ export function ResultRow({ drug: d, factories, onOpen }: { drug: Drug; factorie
           {site ? (
             <>
               <span className="font-medium">{siteName(site)}</span>
-              <span className="text-ink-2 md:block">
-                <span className="md:hidden">, </span>
-                {place(site)}
-                {more > 0 && `, and ${plural(more, "other site")}`}
+              <span className="flex items-center gap-1 text-ink-2">
+                {placedCount > 0 && <MapPin className="size-3.5 shrink-0 text-ink-2" aria-hidden="true" />}
+                <span className="truncate">
+                  <span className="md:hidden">{placedCount > 0 ? "" : ", "}</span>
+                  {place(site)}
+                  {more > 0 && `, and ${plural(more, "other site")}`}
+                </span>
               </span>
               {isLabelTextLink(site) && <span className="block text-[13px] font-medium text-amber-900">{LABEL_TEXT_TAG}</span>}
             </>
@@ -96,10 +103,10 @@ export function ResultRow({ drug: d, factories, onOpen }: { drug: Drug; factorie
 
 /** Named by what the reader came to do, never by who they are. */
 const TASKS = [
-  { href: "/map", label: "Explore factory map" },
-  { href: "/audit", label: "Check a hospital list" },
-  { href: "/canada", label: "Look up a Canadian drug (DIN)" },
-  { href: "/hotspots#methodology", label: "How we know" },
+  { href: "/map", label: "Explore factory map", icon: Globe, featured: true },
+  { href: "/audit", label: "Check a hospital list", icon: ClipboardList, featured: false },
+  { href: "/canada", label: "Look up a Canadian drug (DIN)", icon: Compass, featured: false },
+  { href: "/hotspots#methodology", label: "How we know", icon: BookOpen, featured: false },
 ];
 
 const filterFrom = (p: { get(name: string): string | null }): Filter => FILTERS.find((f) => f.id === p.get("filter"))?.id ?? "all";
@@ -235,15 +242,24 @@ export function DrugLookup() {
 
           {!searching && (
             <>
-              <nav aria-label="Other tasks" className="mt-2">
-                <ul className="flex flex-wrap gap-x-5 text-sm font-medium">
-                  {TASKS.map((t) => (
-                    <li key={t.href}>
-                      <SiteLink href={t.href} className="link inline-flex min-h-9 items-center">
-                        {t.label}
-                      </SiteLink>
-                    </li>
-                  ))}
+              <nav aria-label="Other tasks" className="mt-2.5">
+                <ul className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                  {TASKS.map((t) => {
+                    const Icon = t.icon;
+                    return (
+                      <li key={t.href}>
+                        <SiteLink
+                          href={t.href}
+                          className={t.featured
+                            ? "inline-flex min-h-9 items-center gap-1.5 rounded-full border border-ink bg-ink px-3 text-white transition-colors hover:bg-zinc-700"
+                            : "inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-canvas px-3 text-ink transition-colors hover:border-line-strong hover:bg-surface"}
+                        >
+                          <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                          {t.label}
+                        </SiteLink>
+                      </li>
+                    );
+                  })}
                 </ul>
               </nav>
               <div className="mt-2 flex flex-wrap items-center gap-2">

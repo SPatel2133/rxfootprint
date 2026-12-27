@@ -1328,15 +1328,56 @@ async function filterMap(page, x) {
 /** ?ndc= shows the sites of one product, and the drawer on the home page leads there. */
 async function followMapLinks(page, x) {
   await page.goto(`/?ndc=${x.product.ndc}`);
+  await page.waitFor("the inline mini-map in the drawer", () => Boolean(document.querySelector("dialog[open] [data-mini-map='ready'] svg circle[data-mini-fei]")));
   await page.click("dialog[open] a", { text: "View sites on map" });
   await page.waitFor("the map for the product", (n) => location.pathname === "/map" && location.search === `?ndc=${n}`, x.product.ndc);
   await mapReady(page);
   await page.waitFor("the sites of the product", (r, n) => document.querySelectorAll(r).length === n, ROW, x.product.feis.length);
   const rows = await page.evaluate((r) => [...document.querySelectorAll(r)].map((el) => el.dataset.row).sort(), ROW);
   check(JSON.stringify(rows) === JSON.stringify([...x.product.feis].sort()), `/map?ndc= lists ${rows}`);
+  await page.waitFor("the drug trace card", (n) => document.querySelector(`[data-drug-trace="${n}"]`) !== null, x.product.ndc);
   await atRest(page);
   await page.clean("Product link");
   await page.picture("ndc-link");
+
+  // Trace a multi-continent drug (vancomycin 63323-284) with callout pins and stepper.
+  await page.goto("/map?ndc=63323-284");
+  await mapReady(page);
+  await page.waitFor("vancomycin trace card", () => document.querySelector('[data-drug-trace="63323-284"]')?.textContent.includes("API site declared") === true);
+  await page.waitFor("vancomycin sites", (r) => document.querySelectorAll(r).length === 5, ROW);
+  await atRest(page);
+  await sleep(300);
+  const pins = await page.evaluate((s) => {
+    const frame = document.querySelector(s).getBoundingClientRect();
+    const visible = [...document.querySelectorAll(".map-trace-pin")].filter((el) => getComputedStyle(el).visibility === "visible");
+    return visible.map((el) => {
+      const b = el.getBoundingClientRect();
+      return { text: el.textContent, fits: b.left >= frame.left && b.right <= frame.right && b.top >= frame.top && b.bottom <= frame.bottom };
+    });
+  }, FRAME);
+  for (const p of pins) check(p.fits, `Trace pin "${p.text}" leaves the map frame`);
+  await page.click(ROW);
+  await page.waitFor("the trace stepper", () => document.querySelector("[data-trace-stepper]")?.textContent.includes("Site 1 of 5"));
+  await page.click("[data-trace-stepper] button", { text: "Next" });
+  await page.waitFor("the next site in the trace", () => document.querySelector("[data-trace-stepper]")?.textContent.includes("Site 2 of 5"));
+  await page.clean("Drug trace stepper");
+
+  // Searching a drug name shows the bottle picker, and picking one isolates that NDC.
+  await page.goto("/map");
+  await mapReady(page);
+  await page.type("#map-q", "amoxicillin");
+  await page.waitFor("the bottle picker", () => document.querySelector("[data-product-picker] button") !== null);
+  await page.click("[data-product-picker] li button");
+  await page.waitFor("an isolated drug trace", () => document.querySelector("[data-drug-trace]") !== null);
+  await page.clean("Bottle picker trace");
+
+  // Clicking Trace beside a linked drug inside SiteInspector switches to that drug's sites.
+  await page.goto(`/map?fei=${x.census.fei}`);
+  await page.waitFor("the products of the site", () => Boolean(document.querySelector("[data-site] button[aria-label^='Trace ']")));
+  await page.click("[data-site] button[aria-label^='Trace ']");
+  await page.waitFor("the list filtered by traced drug", () => document.querySelector("[data-panel=list]:not([hidden])") !== null && document.querySelector("#map-q").value.length > 0);
+  await page.clean("Bidirectional trace from site");
+
   // A link that only label text supports stays marked as unconfirmed.
   await page.goto(`/map?ndc=${x.text}`);
   await page.waitFor("the unconfirmed tag", (r) => { const rows = [...document.querySelectorAll(r)]; return rows.length > 0 && rows.length < 10 && rows.every((el) => el.textContent.includes("Unconfirmed label-text match")); }, ROW);

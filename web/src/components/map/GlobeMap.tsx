@@ -1,5 +1,6 @@
 "use client";
 
+import { Globe } from "lucide-react";
 import {
   Map as MapLibreMap, Marker, setWorkerUrl,
   type ExpressionSpecification, type GeoJSONSource, type LayerSpecification, type MapMouseEvent, type SourceSpecification, type StyleSpecification,
@@ -8,8 +9,8 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef } from "react";
 import { place, plural, siteName } from "@/lib/format";
 import {
-  BASIN_KM, discRing, drawnSites, globalView, GLOBE_MAX_ZOOM, groupByPoint, isExact, MAP_COLORS, mapTier, pickFrom, placedAt, pointOf, precisionText, regionLabel, STREET_MAX_ZOOM, STREET_STYLE, TIER_COLOR, TILE_HOST, uncertaintyKm,
-  uniqueFeis, type View,
+  BASIN_KM, discRing, drawnSites, globalView, GLOBE_MAX_ZOOM, groupByPoint, isExact, MAP_COLORS, mapTier, pickFrom, placedAt, pointOf, precisionText, regionLabel, siteDrugsLine, STREET_MAX_ZOOM, STREET_STYLE, TIER_COLOR, TILE_HOST, uncertaintyKm,
+  uniqueFeis, type SiteDrugsEntry, type View,
 } from "@/lib/map";
 import { tierRank } from "@/lib/tiers";
 import type { Factory, FactoryMap, GeoSummary, Hotspot } from "@/lib/types";
@@ -18,6 +19,14 @@ import type { Factory, FactoryMap, GeoSummary, Hotspot } from "@/lib/types";
 export type StreetState = "off" | "loading" | "ready" | "failed";
 /** A new object starts a new flight. A null view means the whole globe. */
 export interface Flight { view: View | null }
+
+export interface TracedPin {
+  fei: string;
+  index: number;
+  shortLabel: string;
+  tag: string | null;
+  color: string;
+}
 
 export interface GlobeMapProps {
   factories: FactoryMap;
@@ -33,6 +42,11 @@ export interface GlobeMapProps {
   retry: number;
   /** Leaves one finger and the wheel to the page. */
   cooperative: boolean;
+  /** Linked drug names per FEI for hover tooltips. */
+  drugsIndex?: Map<string, SiteDrugsEntry> | null;
+  /** Mapped factories when tracing one specific drug product. */
+  tracedSites?: TracedPin[];
+  onResetGlobe?: () => void;
   onPick: (pick: { feis: string[]; samePoint: boolean }) => void;
   onStreet: (state: StreetState) => void;
   /** WebGL2 could not start after all. */
@@ -66,9 +80,10 @@ const radius = (extra = 0) => {
   return byZoom([1, at(3.2)], [5, at(5)], [9, at(7)], [14, at(9)]);
 };
 const RING = 2;
-const FADED: ExpressionSpecification = ["case", ["get", "on"], 1, 0.15];
+const FADED: ExpressionSpecification = ["case", ["get", "on"], 1, 0.14];
 const AREA: ExpressionSpecification = ["==", ["get", "exact"], false];
 const EXACT: ExpressionSpecification = ["==", ["get", "exact"], true];
+const TRACED: ExpressionSpecification = ["==", ["get", "traced"], true];
 const standingAt = (point: string | null): ExpressionSpecification => ["==", ["get", "at"], point ?? ""];
 const NOBODY = standingAt(null);
 const kind = (...names: string[]) => ["in", ["get", "kind"], ["literal", names]] as ExpressionSpecification;
@@ -94,6 +109,7 @@ const localStyle = (): StyleSpecification => ({
     { id: "basins", type: "line", source: "basins", minzoom: 5, paint: { "line-color": MAP_COLORS.hotspot, "line-width": 1.25, "line-dasharray": [4, 3], "line-opacity": 0.8 } },
     { id: "discs", type: "fill", source: "discs", minzoom: 8, paint: { "fill-color": ["get", "color"], "fill-opacity": 0.05 } },
     { id: "disc-edges", type: "line", source: "discs", minzoom: 8, paint: { "line-color": ["get", "color"], "line-width": 1, "line-opacity": 0.3 } },
+    { id: "traced-halo", type: "circle", source: "sites", filter: TRACED, paint: { "circle-radius": radius(6), "circle-color": ["get", "color"], "circle-opacity": 0.16, "circle-stroke-width": 1.5, "circle-stroke-color": ["get", "color"], "circle-stroke-opacity": 0.45 } },
     { id: "halos", type: "circle", source: "sites", filter: AREA, layout: { "circle-sort-key": ["get", "order"] }, paint: { "circle-radius": radius(1.5), "circle-color": "#ffffff", "circle-opacity": FADED } },
     { id: "rings", type: "circle", source: "sites", filter: AREA, layout: { "circle-sort-key": ["get", "order"] }, paint: {
       "circle-radius": radius(-RING), "circle-color": "#ffffff", "circle-opacity": FADED, "circle-stroke-width": RING, "circle-stroke-color": ["get", "color"], "circle-stroke-opacity": FADED,
@@ -161,7 +177,7 @@ export default function GlobeMap(props: GlobeMapProps) {
   const tip = useRef<HTMLDivElement>(null);
   const latest = useRef(props);
   latest.current = props;
-  const api = useRef<{ sync: () => void; marks: () => void; fly: (f: Flight) => void; retry: () => void; cooperate: () => void; zoomBy: (n: number) => void } | null>(null);
+  const api = useRef<{ sync: () => void; marks: () => void; trace: () => void; fly: (f: Flight) => void; retry: () => void; cooperate: () => void; zoomBy: (n: number) => void } | null>(null);
 
   useEffect(() => {
     const el = box.current!;
@@ -253,21 +269,30 @@ export default function GlobeMap(props: GlobeMapProps) {
     // ---------- what is drawn ----------
     const source = (id: string) => map.getSource(id) as GeoJSONSource;
     const sync = () => {
-      const { sites, shown, geo, hotspots } = latest.current;
+      const { sites, shown, geo, hotspots, tracedSites = [] } = latest.current;
       const groups = groupByPoint(sites);
       const discs = new Map<string, GeoJSON.Feature>();
+      const tracedSet = new Set(tracedSites.map((t) => t.fei));
+      const dimming = tracedSet.size > 0 ? 0.12 : 0.15;
+      if (map.getLayer("dots")) map.setPaintProperty("dots", "circle-opacity", ["case", ["get", "on"], 1, dimming]);
+      if (map.getLayer("rings")) {
+        map.setPaintProperty("rings", "circle-opacity", ["case", ["get", "on"], 1, dimming]);
+        map.setPaintProperty("rings", "circle-stroke-opacity", ["case", ["get", "on"], 1, dimming]);
+      }
+      if (map.getLayer("halos")) map.setPaintProperty("halos", "circle-opacity", ["case", ["get", "on"], 1, dimming]);
       source("sites").setData(collection(drawnSites(groups, shown).flatMap((f) => {
         const at = placedAt(f);
         const point = pointOf(f);
         if (!at || !point) return [];
         const tier = mapTier(f);
         const on = shown.has(f.fei);
+        const traced = tracedSet.has(f.fei);
         const km = uncertaintyKm(f, geo);
         // Sites that share a point share its disc, so it is drawn once and not darker for each.
         if (km !== null && on) discs.set(point, disc(at.lng, at.lat, km, { color: TIER_COLOR[tier] }));
         return [{
           type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [at.lng, at.lat] },
-          properties: { fei: f.fei, at: point, color: TIER_COLOR[tier], exact: isExact(f), on, n: groups.get(point)!.length, order: (on ? 10 : 0) + (tier === "undisclosed" ? 0 : 1 + tierRank(tier)) },
+          properties: { fei: f.fei, at: point, color: TIER_COLOR[tier], exact: isExact(f), on, traced, n: groups.get(point)!.length, order: (traced ? 30 : 0) + (on ? 10 : 0) + (tier === "undisclosed" ? 0 : 1 + tierRank(tier)) },
         }];
       })));
       source("discs").setData(collection([...discs.values()]));
@@ -335,11 +360,21 @@ export default function GlobeMap(props: GlobeMapProps) {
       if (found.length === 0) return;
       const pick = pickFrom(found, factories, groupByPoint(sites));
       const f = factories[pick.feis[0]!]!;
+      const drugsP = t.children[2] as HTMLElement;
       t.children[0]!.textContent = pick.feis.length > 1 ? (pick.samePoint ? `${plural(pick.feis.length, "site")} share this location` : `${plural(pick.feis.length, "site")} close together`) : siteName(f);
-      t.children[1]!.textContent = pick.feis.length > 1 && !pick.samePoint ? "Zoom in, or click to list them" : `${place(f)} · ${precisionText(f).badge}`;
+      if (pick.feis.length > 1) {
+        t.children[1]!.textContent = pick.samePoint ? `${place(f)} · Click to inspect sites & linked drugs` : "Zoom in, or click to list them";
+        drugsP.hidden = true;
+        drugsP.textContent = "";
+      } else {
+        t.children[1]!.textContent = `${place(f)} · ${precisionText(f).badge}`;
+        const line = siteDrugsLine(f.fei, latest.current.drugsIndex ?? null, f, 3);
+        drugsP.hidden = !line;
+        drugsP.textContent = line ? `Linked to: ${line}` : "";
+      }
       const wide = t.offsetWidth;
       const right = e.point.x > el.clientWidth - 260;
-      t.style.transform = `translate(${Math.max(8, Math.min(el.clientWidth - wide - 8, e.point.x + (right ? -12 - wide : 12)))}px, ${e.point.y + 12}px)`;
+      t.style.transform = `translate(${Math.max(8, Math.min(el.clientWidth - wide - 8, e.point.x + (right ? -12 - wide : 12)))}px, ${Math.min(el.clientHeight - t.offsetHeight - 8, Math.max(8, e.point.y + 12))}px)`;
     });
     map.on("mouseout", () => (tip.current!.hidden = true));
     map.on("movestart", () => (tip.current!.hidden = true));
@@ -376,13 +411,102 @@ export default function GlobeMap(props: GlobeMapProps) {
     });
     for (const [name, lng, lat] of COUNTRIES) new Marker({ element: label("map-country", name), opacityWhenCovered: "0" }).setLngLat([lng, lat]).addTo(map);
 
+    // ---------- drug-trace numbered callouts ----------
+    let traceMarkers: { marker: Marker; element: HTMLButtonElement; at: [number, number] }[] = [];
+    const clearTraceMarkers = () => {
+      for (const m of traceMarkers) m.marker.remove();
+      traceMarkers = [];
+    };
+    const placeTracedPins = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      const topSafe = 46;
+      const bottomSafe = 54;
+      const rightSafe = 56;
+      const placedBoxes: { left: number; right: number; top: number; bottom: number }[] = [];
+      for (const m of traceMarkers) {
+        m.element.style.visibility = "hidden";
+        const pt = map.project(m.at);
+        if (pt.x < 12 || pt.x > w - 12 || pt.y < topSafe || pt.y > h - bottomSafe) continue;
+        // Measure intrinsic pill size without modifying layout flow.
+        const pw = m.element.offsetWidth || 120;
+        const ph = m.element.offsetHeight || 26;
+        // Try centered above, right, left, then below the dot inside the safe frame.
+        const candidates = [
+          { dx: 0, dy: -ph - 10 },
+          { dx: pw / 2 + 12, dy: -ph / 2 },
+          { dx: -pw / 2 - 12, dy: -ph / 2 },
+          { dx: 0, dy: 14 },
+        ];
+        const fits = candidates.find(({ dx, dy }) => {
+          const left = pt.x + dx - pw / 2;
+          const right = left + pw;
+          const top = pt.y + dy;
+          const bottom = top + ph;
+          if (left < 8 || right > w - rightSafe || top < topSafe || bottom > h - bottomSafe) return false;
+          return !placedBoxes.some((b) => !(right + 6 < b.left || left - 6 > b.right || bottom + 4 < b.top || top - 4 > b.bottom));
+        });
+        if (!fits) continue;
+        const left = pt.x + fits.dx - pw / 2;
+        const top = pt.y + fits.dy;
+        m.marker.setOffset([fits.dx, fits.dy + ph / 2]);
+        m.element.style.visibility = "visible";
+        placedBoxes.push({ left, right: left + pw, top, bottom: top + ph });
+      }
+    };
+    const renderTraceMarkers = () => {
+      clearTraceMarkers();
+      const { tracedSites = [], factories, sites, onPick } = latest.current;
+      if (tracedSites.length === 0) return;
+      const byPoint = new Map<string, { items: TracedPin[]; at: [number, number] }>();
+      for (const t of tracedSites.slice(0, 10)) {
+        const f = factories[t.fei];
+        const at = f && placedAt(f);
+        const key = pointOf(f);
+        if (!f || !at || !key) continue;
+        const bucket = byPoint.get(key);
+        if (bucket) bucket.items.push(t);
+        else byPoint.set(key, { items: [t], at: [at.lng, at.lat] });
+      }
+      const allGroups = groupByPoint(sites);
+      for (const { items, at } of byPoint.values()) {
+        const first = items[0]!;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "map-trace-pin";
+        button.setAttribute("aria-label", items.length > 1 ? `Sites ${items.map((i) => i.index).join(", ")}: ${first.shortLabel}` : `Site ${first.index}: ${first.shortLabel}`);
+        const badge = document.createElement("span");
+        badge.className = "map-trace-num";
+        badge.style.background = first.color;
+        badge.textContent = items.length > 1 ? `${items[0]!.index}–${items.at(-1)!.index}` : String(first.index);
+        const textSpan = document.createElement("span");
+        textSpan.textContent = first.shortLabel;
+        button.append(badge, textSpan);
+        if (items.length === 1 && first.tag) {
+          const tagSpan = document.createElement("span");
+          tagSpan.className = "map-trace-tag";
+          tagSpan.textContent = first.tag;
+          button.append(tagSpan);
+        }
+        button.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          onPick(items.length > 1 ? pickFrom(items.map((i) => i.fei), factories, allGroups) : { feis: [first.fei], samePoint: true });
+        });
+        const marker = new Marker({ element: button, opacityWhenCovered: "0", anchor: "center" }).setLngLat(at).addTo(map);
+        traceMarkers.push({ marker, element: button, at });
+      }
+      requestAnimationFrame(placeTracedPins);
+    };
+    map.on("move", placeTracedPins);
+    map.on("resize", placeTracedPins);
+
     drawRim();
     settle();
     state.near = String(map.getZoom() >= 3.2);
     placeRegions();
     let drawn = false;
     api.current = {
-      sync: () => void (drawn && sync()), marks: () => void (drawn && marks()), fly: (f) => void fly(f),
+      sync: () => void (drawn && sync()), marks: () => void (drawn && marks()), trace: () => void (drawn && renderTraceMarkers()), fly: (f) => void fly(f),
       retry: () => {
         street = null;
         streetState = "off";
@@ -401,19 +525,22 @@ export default function GlobeMap(props: GlobeMapProps) {
       drawn = true;
       sync();
       marks();
+      renderTraceMarkers();
       map.once("idle", () => (state.ready = "true"));
       const { flight } = latest.current;
       if (flight?.view) void fly(flight);
     });
     return () => {
       gone = true;
+      clearTraceMarkers();
       api.current = null;
       map.remove();
     };
   }, []);
 
-  const { sites, shown, geo, hotspots, selected, hovered, flight, retry, cooperative } = props;
-  useEffect(() => api.current?.sync(), [sites, shown, geo, hotspots]);
+  const { sites, shown, geo, hotspots, selected, hovered, flight, retry, cooperative, tracedSites } = props;
+  useEffect(() => api.current?.sync(), [sites, shown, geo, hotspots, tracedSites]);
+  useEffect(() => api.current?.trace(), [tracedSites]);
   useEffect(() => api.current?.marks(), [selected, hovered]);
   const flown = useRef(flight);
   useEffect(() => {
@@ -430,9 +557,10 @@ export default function GlobeMap(props: GlobeMapProps) {
       {/* Sized by width and height: MapLibre's stylesheet sets position: relative on this element, and inset would then give it no height. */}
       <div ref={box} className="size-full" />
       <div ref={rim} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-map-rim" />
-      <div ref={tip} hidden aria-hidden="true" className="pointer-events-none absolute top-0 left-0 z-10 max-w-60 rounded-md border border-line bg-surface px-2.5 py-1.5 text-[13px] leading-snug shadow-sm">
+      <div ref={tip} hidden aria-hidden="true" className="pointer-events-none absolute top-0 left-0 z-10 max-w-72 rounded-md border border-line bg-surface px-2.5 py-1.5 text-[13px] leading-snug shadow-md">
         <p className="font-medium" />
         <p className="text-ink-2" />
+        <p hidden className="mt-0.5 text-[12px] text-ink-2" />
       </div>
       {/* Out of the tab order: the map itself is one stop and answers to plus and minus. */}
       <div className="absolute right-3 bottom-9 flex flex-col overflow-hidden rounded-md border border-line bg-surface shadow-sm">
@@ -441,6 +569,9 @@ export default function GlobeMap(props: GlobeMapProps) {
             <span aria-hidden="true">{sign}</span>
           </button>
         ))}
+        <button type="button" tabIndex={-1} aria-label="Reset globe view" title="Reset globe view" onClick={() => (latest.current.onResetGlobe ? latest.current.onResetGlobe() : api.current?.fly({ view: null }))} className="grid size-9 place-items-center border-t border-line text-ink-2 hover:bg-canvas hover:text-ink">
+          <Globe className="size-4" aria-hidden="true" />
+        </button>
       </div>
     </div>
   );

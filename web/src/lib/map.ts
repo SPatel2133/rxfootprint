@@ -1,9 +1,10 @@
-import { countryName, number } from "./format";
+import { siteRole } from "./evidence";
+import { countryName, number, plural } from "./format";
 import { wordTable } from "./lookup";
 import { ndcKeys } from "./ndc";
 import { buildSearch, searchDrugs, type SearchEntry } from "./search";
 import { isLabelTextLink, TIERS } from "./tiers";
-import type { Drug, Factory, FactoryMap, GeoPrecision, GeoSource, GeoSummary, Tier } from "./types";
+import type { Drug, Factory, FactoryMap, GeoPrecision, GeoSource, GeoSummary, SplMap, Tier } from "./types";
 
 /** The bundled globe is drawn up to here. Beyond it the map needs street tiles. */
 export const GLOBE_MAX_ZOOM = 5;
@@ -305,6 +306,113 @@ export function drugsAt(fei: string, drugs: Drug[]): { name: string; count: numb
 }
 
 export const UNCONFIRMED_LABEL = { label_text: "Unconfirmed label-text match", address: "Unconfirmed address match" } as const;
+
+export interface SiteDrugsEntry { names: string[]; total: number }
+
+const siteDrugsCache = new WeakMap<Drug[], Map<string, SiteDrugsEntry>>();
+
+/** Generic drug names linked to every FEI, sorted antibiotics-first and by NDC count (matching drugsAt). */
+export function siteDrugsIndex(drugs: Drug[]): Map<string, SiteDrugsEntry> {
+  let cached = siteDrugsCache.get(drugs);
+  if (cached) return cached;
+  const raw = new Map<string, Map<string, { antibiotic: boolean; count: number }>>();
+  for (const d of drugs) {
+    const name = d.generic_name.toLowerCase();
+    const seenFeis = new Set<string>();
+    for (const link of d.factories) {
+      if (seenFeis.has(link.fei)) continue;
+      seenFeis.add(link.fei);
+      let byDrug = raw.get(link.fei);
+      if (!byDrug) {
+        byDrug = new Map();
+        raw.set(link.fei, byDrug);
+      }
+      const prev = byDrug.get(name);
+      if (prev) {
+        prev.count++;
+        prev.antibiotic = prev.antibiotic || d.is_antibiotic;
+      } else {
+        byDrug.set(name, { antibiotic: d.is_antibiotic, count: 1 });
+      }
+    }
+  }
+  cached = new Map();
+  for (const [fei, byDrug] of raw) {
+    const names = [...byDrug.entries()]
+      .sort((a, b) => Number(b[1].antibiotic) - Number(a[1].antibiotic) || b[1].count - a[1].count || a[0].localeCompare(b[0]))
+      .map(([name]) => name);
+    cached.set(fei, { names, total: names.length });
+  }
+  siteDrugsCache.set(drugs, cached);
+  return cached;
+}
+
+/** One-line preview of the drugs linked to a factory. Keeps a stable line while search_index loads. */
+export function siteDrugsLine(fei: string, index: Map<string, SiteDrugsEntry> | null, factory?: Factory, maxNames = 3): string {
+  if (!index) {
+    if (!factory) return "";
+    return factory.antibiotic_ndc_count > 0 ? plural(factory.antibiotic_ndc_count, "linked antibiotic") : plural(factory.ndc_count, "linked product");
+  }
+  const entry = index.get(fei);
+  if (!entry || entry.names.length === 0) {
+    return factory && factory.ndc_count > 0 ? `${plural(factory.ndc_count, "product")} (not in searchable index)` : "No indexed products";
+  }
+  const shown = entry.names.slice(0, maxNames);
+  const first = shown[0]!;
+  shown[0] = first.charAt(0).toUpperCase() + first.slice(1);
+  const rest = entry.total - shown.length;
+  return `${shown.join(", ")}${rest > 0 ? ` (+${number(rest)})` : ""}`;
+}
+
+/** The single Drug being traced when a search narrows to exactly one bottle/NDC. */
+export const focusedProduct = (search: SiteSearch | null): Drug | null =>
+  search !== null && search.products.length === 1 ? (search.products[0] ?? null) : null;
+
+export interface MatchedProduct { drug: Drug; siteCount: number; mappedCount: number }
+
+/** Deduplicated matching products sorted for picking one exact bottle to trace on the globe. */
+export function matchingProducts(search: SiteSearch | null, factories: FactoryMap | null): MatchedProduct[] {
+  if (!search || search.products.length <= 1) return [];
+  return search.products
+    .map((drug) => {
+      const feis = [...new Set(drug.factories.map((l) => l.fei))];
+      const mappedCount = factories ? feis.filter((fei) => factories[fei] && placedAt(factories[fei]) !== null).length : 0;
+      return { drug, siteCount: feis.length, mappedCount };
+    })
+    .sort((a, b) =>
+      Number(b.drug.is_antibiotic) - Number(a.drug.is_antibiotic) ||
+      Number(b.mappedCount > 0) - Number(a.mappedCount > 0) ||
+      b.siteCount - a.siteCount ||
+      (b.drug.medicaid_rx_2025 ?? 0) - (a.drug.medicaid_rx_2025 ?? 0) ||
+      a.drug.ndc.localeCompare(b.drug.ndc),
+    );
+}
+
+export interface SiteRoleBadge {
+  label: string;
+  kind: "api_and_fdf" | "api" | "fdf" | "unconfirmed" | "unspecified";
+}
+
+/** Drug-specific manufacturing role label for a single traced NDC and FEI. */
+export function siteRoleBadge(drug: Drug, fei: string, splMap: SplMap | null): SiteRoleBadge | null {
+  const link = drug.factories.find((l) => l.fei === fei);
+  if (!link) return null;
+  if (isLabelTextLink(link)) return { label: UNCONFIRMED_LABEL.label_text, kind: "unconfirmed" };
+  if (link.unconfirmed_address_match) return { label: UNCONFIRMED_LABEL.address, kind: "unconfirmed" };
+  const r = siteRole(drug, link, splMap);
+  if (r.makesApi && r.makesFdf) return { label: "API & finished-dose maker", kind: "api_and_fdf" };
+  if (r.makesApi) return { label: "API maker", kind: "api" };
+  if (r.makesFdf) return { label: "Finished-dose maker", kind: "fdf" };
+  return { label: "Linked site (role unspecified)", kind: "unspecified" };
+}
+
+/** Real indexed examples for one-click drug-to-factory tracing on /map. */
+export const TRACE_EXAMPLES: readonly { label: string; query: string }[] = [
+  { label: "Vancomycin 1 g", query: "63323-284" },
+  { label: "Ceftriaxone 1 g", query: "67184-1007" },
+  { label: "Amoxicillin", query: "amoxicillin" },
+  { label: "Ciprofloxacin", query: "ciprofloxacin" },
+];
 
 // ---------- links ----------
 

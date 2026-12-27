@@ -3,16 +3,18 @@ import { dirname, join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { DrugMiniMap, miniMapViewBox } from "@/components/DrugMiniMap";
 import FlatMap from "@/components/map/FlatMap";
 import { FactoryMap, STREET_DOWN } from "@/components/map/FactoryMap";
 import { GAP_NOTE, Legend, TILE_NOTE } from "@/components/map/Legend";
 import { SiteInspector } from "@/components/map/SiteInspector";
 import { SiteRow } from "@/components/map/SiteRow";
 import { MapLink } from "@/components/SiteLink";
+import { WORLD } from "../geo/shapes";
 import { validateDataset } from "../datasets";
 import {
-  circleRing, countTiers, discRing, drawnSites, drugsAt, filterSites, geoFrom, globalView, globeZoom, groupByPoint, HUBS, isExact, isNear, kmBetween, mapHref, mapTier, NO_FILTER, parseMapLink, pickFrom, placedAt,
-  placedSummary, pointOf, precisionGroup, precisionText, regionLabel, searchSites, searchView, sharedWith, TIER_COLOR, uncertaintyKm, uniqueFeis, unmappedReason, viewFor, zoomCaps,
+  circleRing, countTiers, discRing, drawnSites, drugsAt, filterSites, focusedProduct, geoFrom, globalView, globeZoom, groupByPoint, HUBS, isExact, isNear, kmBetween, mapHref, mapTier, matchingProducts, NO_FILTER, parseMapLink, pickFrom, placedAt,
+  placedSummary, pointOf, precisionGroup, precisionText, regionLabel, searchSites, searchView, sharedWith, siteDrugsIndex, siteDrugsLine, siteRoleBadge, TIER_COLOR, TRACE_EXAMPLES, uncertaintyKm, uniqueFeis, unmappedReason, viewFor, zoomCaps,
 } from "../map";
 import { TIERS } from "../tiers";
 import type { Factory, GeoPrecision, GeoSource } from "../types";
@@ -326,6 +328,91 @@ describe("what a reader sees", () => {
     expect(html).toContain(`href="/?q=${f.fei}"`);
     expect(text(html)).toContain(`9 in 10 lay within ${geo.source_error_km.geonames_postal!.p90.toFixed(1)} km`);
     expect(text(html)).toContain("Observed sample discrepancy, not a containment guarantee");
+  });
+});
+
+describe("drug-to-factory linkage helpers and mini-map", () => {
+  it("indexes linked drug names antibiotics-first and truncates cleanly", () => {
+    const idx = siteDrugsIndex(drugs);
+    const van = drugs.find((d) => d.ndc === "63323-284")!;
+    const cef = drugs.find((d) => d.ndc === "67184-1007")!;
+    expect(van).toBeDefined();
+    expect(cef).toBeDefined();
+    for (const ex of TRACE_EXAMPLES) {
+      expect(searchSites(ex.query, sites, drugs)!.products.length, ex.query).toBeGreaterThan(0);
+    }
+    const sampleFei = cef.factories[0]!.fei;
+    const entry = idx.get(sampleFei)!;
+    expect(entry.names).toEqual(drugsAt(sampleFei, drugs).map((d) => d.name));
+    expect(siteDrugsLine(sampleFei, idx, factories[sampleFei], 2)).toContain(entry.names[0]!.slice(1));
+    if (entry.total > 2) expect(siteDrugsLine(sampleFei, idx, factories[sampleFei], 2)).toContain(`(+${entry.total - 2})`);
+    expect(siteDrugsLine(sampleFei, null, factories[sampleFei])).toMatch(/linked (antibiotic|product)/);
+    expect(siteDrugsLine("9999999999", idx, factory({ fei: "9999999999", ndc_count: 3 }))).toContain("not in searchable index");
+    expect(siteDrugsLine("9999999999", idx, factory({ fei: "9999999999", ndc_count: 0 }))).toBe("No indexed products");
+  });
+
+  it("isolates a focused product, sorts matching bottles, and classifies drug-specific roles", () => {
+    const single = searchSites("63323-284", sites, drugs)!;
+    const van = focusedProduct(single)!;
+    expect(van.ndc).toBe("63323-284");
+    expect(matchingProducts(single, factories)).toEqual([]);
+
+    const multi = searchSites("amoxicillin", sites, drugs)!;
+    expect(focusedProduct(multi)).toBeNull();
+    const list = matchingProducts(multi, factories);
+    expect(list.length).toBeGreaterThan(1);
+    for (const item of list) {
+      expect(item.siteCount).toBe(new Set(item.drug.factories.map((l) => l.fei)).size);
+      expect(item.mappedCount).toBeLessThanOrEqual(item.siteCount);
+    }
+
+    const base = drug({ ndc: "1111-1111", best_tier: "undisclosed", factories: [
+      site({ fei: "1", tier: "undisclosed", linkage_method: "SPL_PROSE_UNIQUE_FEI" }),
+      site({ fei: "2", tier: "undisclosed", unconfirmed_address_match: true }),
+      site({ fei: "3", tier: "undisclosed", api_mfr: true, product_role_declaration: "api_only_declared" }),
+      site({ fei: "4", tier: "undisclosed", api_mfr: false, product_role_declaration: "unspecified" }),
+    ] });
+    expect(siteRoleBadge(base, "1", null)).toEqual({ label: "Unconfirmed label-text match", kind: "unconfirmed" });
+    expect(siteRoleBadge(base, "2", null)).toEqual({ label: "Unconfirmed address match", kind: "unconfirmed" });
+    expect(siteRoleBadge(base, "3", null)).toEqual({ label: "API maker", kind: "api" });
+    expect(siteRoleBadge(base, "4", null)).toEqual({ label: "Linked site (role unspecified)", kind: "unspecified" });
+    expect(siteRoleBadge(base, "missing", null)).toBeNull();
+  });
+
+  it("renders DrugMiniMap with adaptive framing, zero unlocated pins, and zero MapLibre", () => {
+    const van = drugs.find((d) => d.ndc === "63323-284")!;
+    const cef = drugs.find((d) => d.ndc === "67184-1007")!;
+    const vanHtml = renderToStaticMarkup(createElement(DrugMiniMap, { drug: van, factories, loading: false }));
+    const cefHtml = renderToStaticMarkup(createElement(DrugMiniMap, { drug: cef, factories, loading: false }));
+
+    const vanVb = /viewBox="([^"]+)"/.exec(vanHtml)![1]!;
+    const cefVb = /viewBox="([^"]+)"/.exec(cefHtml)![1]!;
+    expect(vanVb).toBe(`0 0 ${WORLD.width} ${WORLD.height}`);
+    expect(Number(cefVb.split(" ")[2])).toBeLessThan(WORLD.width);
+    expect(vanHtml).toContain("View sites on map");
+    expect(vanHtml).toContain('href="/map?ndc=63323-284"');
+    // Unlocated Melrose Park site (1450022) must never be drawn as a circle.
+    expect(vanHtml).not.toContain('data-mini-fei="1450022"');
+    expect(vanHtml).toContain('data-mini-fei="3001833549"');
+    expect(miniMapViewBox([])).toBe(`0 0 ${WORLD.width} ${WORLD.height}`);
+
+    const drawerSrc = readFileSync("src/components/DrugMiniMap.tsx", "utf8");
+    expect(drawerSrc).not.toMatch(/maplibre-gl|next\/(link|navigation)/);
+  });
+
+  it("renders SiteInspector with a drug trace stepper and per-drug Trace button", () => {
+    const van = drugs.find((d) => d.ndc === "63323-284")!;
+    const f = factories["3001833549"]!;
+    const html = renderToStaticMarkup(createElement(SiteInspector, {
+      factory: f, sharing: [f], geo, drugs, drugsFailed: false, asOf: "2026-12-26", buildMode: "full", backLabel: "All sites",
+      onBack: () => {}, onZoom: () => {}, onShowSharing: () => {},
+      tracedDrug: { drug: van, index: 1, total: 5, roleLabel: "Finished-dose maker", onPrev: () => {}, onNext: () => {}, onShowAll: () => {} },
+      onTraceDrug: () => {},
+    }));
+    expect(text(html)).toContain("Site 2 of 5");
+    expect(text(html)).toContain("Role for this NDC: Finished-dose maker");
+    expect(html).toContain('data-trace-stepper="true"');
+    expect(html).toContain("Trace vancomycin hydrochloride on map");
   });
 });
 

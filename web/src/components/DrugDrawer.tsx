@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ChevronDown, Flag, Link2, MapPin, Scale, X } from "lucide-react";
+import { ArrowRight, ChevronDown, Flag, Link2, Scale, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { applicationText, DOCUMENTATION_NOTE, findAlternatives, OPTIONS_NOT_COMPARED, supplyStatus, type Alternative } from "@/lib/alternatives";
@@ -18,6 +18,7 @@ import {
   CERTIFIED_ELSEWHERE, holdsBsiCertificate, isLabelTextLink, LABEL_TEXT_MEANING, LABEL_TEXT_TAG, outsideBsiScope, PARENT_ONLY_TAG, parentOnlyText, siteTierMeaning,
 } from "@/lib/tiers";
 import type { Company, Drug, Factory, FactoryLink, FactoryMap, Source as DataSource } from "@/lib/types";
+import { DrugMiniMap } from "./DrugMiniMap";
 import { CertificateScope, ChangeChecks, EvidenceMatrix, ExpiryBadge, ExpiryNotice, MixedNotice, OverlapNote, PnecTargets, SharedApplicationBadge, SupplySafeguard } from "./Evidence";
 import { EpaRecord } from "./EpaRecord";
 import { LabelDeclarations, LabelProse, LotNote } from "./LabelDeclarations";
@@ -433,7 +434,6 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
       ? { alternatives: findAlternatives(drug, equivalents), supply: supplyStatus(drug, equivalents), equivalents }
       : { alternatives: [], supply: "not_comparable" as const, equivalents };
   }, [drug, drugs, factoryMap]);
-  const placed = drug?.factories.filter((f) => isPlaced(factoryMap?.[f.fei])).length ?? 0;
   const rows = drug && evidenceMatrix(drug, factoryMap, { spl: splMap, buildMode });
   const verdict = rows && evidenceVerdict(drug, rows, splMap);
   const caveat = drug && linkCaveat(drug);
@@ -538,6 +538,8 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
               </div>
             </section>
 
+            <DrugMiniMap drug={drug} factories={factoryMap} loading={factories.state.status === "loading"} />
+
             <section>
               <h3 className="mb-3 text-lg font-semibold">What public records show</h3>
               <EvidenceMatrix drug={drug} factories={factoryMap} spl={splMap} buildMode={buildMode} />
@@ -584,14 +586,6 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                     : drug.factories.every(isLabelTextLink)
                       ? "An unconfirmed match between the text on a label and one FDA registration. Nothing on that site’s record attaches to this product."
                       : "Links between this product and FDA-registered sites, from ProPublica’s historical data or the current label. Certificates, company reporting and EPA records attach to these sites."}
-                </p>
-              )}
-              {placed > 0 && (
-                <p className="mt-1 text-sm">
-                  <MapLink ndc={drug.ndc} className="link inline-flex min-h-9 items-center gap-1.5 font-medium">
-                    <MapPin className="size-4" aria-hidden="true" /> View sites on map
-                  </MapLink>
-                  {placed < drug.factories.length && <span className="ml-2 text-ink-2">{placed} of {drug.factories.length} have a position</span>}
                 </p>
               )}
               {factories.state.status === "error" && (

@@ -27,7 +27,8 @@ Every record follows one chain: **product label → declared operation → estab
 2. **Explore the factory map (`/map`).** Interactive 3D globe (MapLibre GL JS v6 with bundled Natural Earth 50m geometry at zoom 0–5) that zooms smoothly down to keyless OpenFreeMap street tiles (zoom 5–15) for verified sites.
    - Maps **769 of 995 (77.3%)** US-linked factories across three precision levels: **135** registry-reported facility points (121 US EPA ECHO, 14 historical EU E-PRTR), **171** street-level points (158 US Census, 13 reviewed), and **463** postal or locality approximations (294 GeoNames postal, 77 GeoNames city, 92 reviewed localities). The other **226** sites stay honestly unlocated and are never placed on a country center.
    - Solid dots mark facility-reported and street-level locations (never claiming rooftop accuracy); hollow rings mark postal or city areas, with measured 90th-percentile uncertainty discs at zoom 8+. Shared coordinates open a selectable multi-site list without spiderfying.
-   - Hub shortcuts jump to Patancheru, Baddi, Ahmedabad (20 of 24 sites mapped), Jinan, Northern Italy and New Jersey, and search filters by drug, brand, NDC, labeler or factory.
+   - **Linked both ways (Drug ↔ Factory):** every factory row and hover tooltip previews its linked drugs; searching or picking a drug bottle traces its factories with a pinned drug summary card (`API site declared` vs `API maker unknown`, mapped count, `Fit all sites`), numbered on-globe pin callouts (collision-clamped, zero fake shipping lines), and a Prev/Next site stepper inside the inspector. Every linked drug row inside a site record has a **Trace** button to switch the globe straight to that drug's factories, and every drug drawer on `/` and `/audit` opens with a pure-SVG inline mini-map preview card (zero MapLibre outside `/map`).
+   - Hub shortcuts jump to Patancheru, Baddi, Ahmedabad (20 of 24 sites mapped), Jinan, Northern Italy and New Jersey, and quick-trace chips jump to Vancomycin, Ceftriaxone, Amoxicillin and Ciprofloxacin.
    - **Privacy preserved:** typed searches stay in `#` URL hashes in your browser. Only `/map` allows street-tile requests to `https://tiles.openfreemap.org` once zoomed past zoom 5, using a self-hosted worker (no `blob:`). Every other route keeps a strict `connect-src 'self'; worker-src 'none'` policy, with plain `<a>` links entering and leaving `/map`. Browsers without WebGL2 fall back to an SVG flat world map plus the full searchable site list; blocked or offline tiles cap zoom at 5 with a plain notice. See the [geocoding audit](docs/geocoding-audit.md).
 3. **Audit a formulary (`/audit`).** Paste or upload a list, or load the 25-line hospital sample (16 injectables). Your list stays in the browser. You get:
    - a CSV report and a one-page brief for a P&T committee
@@ -182,7 +183,7 @@ Set `NEXT_PUBLIC_SITE_URL` when you build for a public address. Canonical links,
 
 | Step | What it does |
 |---|---|
-| Unit tests | 179 Python tests and 697 web tests (Vitest) |
+| Unit tests | 179 Python tests and 701 web tests (Vitest) |
 | Property fuzzers | `tests/fuzz_rxfootprint.py` (7,560 × 3) and `web/tests/fuzz_web.mjs` (5,907 × 3), each with seeds 42, 1337 and 99999: 40,401 trials, 0 failures |
 | Type check and production build | Next.js |
 | Browser journey | `npm run test:journey` checks the prerendered HTML and CSP headers, then drives headless Chrome through the production build: 59 steps across HTML/headers, 1280×900 and 390×844 |

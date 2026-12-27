@@ -5,7 +5,7 @@ import { LEVEL_INFO, TIER_INFO, tierInfo } from "@/lib/tiers";
 import { ROW_TIERS, rowTierLabel, type RowTier } from "@/lib/formulary";
 import type { AttributionLevel, Tier } from "@/lib/types";
 
-const BADGE = "inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[13px] leading-5 font-medium";
+const BADGE = "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12.5px] leading-5 font-medium whitespace-nowrap";
 
 export function TierBadge({ tier }: { tier: RowTier }) {
   const mode = useBuildMode();

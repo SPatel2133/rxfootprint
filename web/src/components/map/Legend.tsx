@@ -16,7 +16,7 @@ const Entry = ({ mark, children }: { mark: React.ReactNode; children: React.Reac
 export function Legend({ buildMode, stacked = false }: { buildMode: Mode; stacked?: boolean }) {
   const list = stacked ? "mt-1 grid gap-y-0.5" : "flex flex-wrap gap-x-5";
   return (
-    <div className={`text-[13px] leading-5 ${stacked ? "space-y-3" : "grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1"}`}>
+    <div className={`text-[13px] leading-5 ${stacked ? "space-y-3" : "grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-card border border-line bg-canvas/80 px-4 py-2.5"}`}>
       <div className={stacked ? "" : "contents"}>
         <h2 className="text-[13px] leading-5 font-semibold">On record</h2>
         <ul className={list}>

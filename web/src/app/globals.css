@@ -55,13 +55,13 @@
 
 @layer components {
   .shell { @apply mx-auto w-full max-w-[1200px] px-4 sm:px-6; }
-  .card { @apply rounded-card border border-line bg-surface; }
+  .card { @apply rounded-card border border-line bg-surface shadow-[0_1px_2px_rgb(17_24_39/0.04)]; }
   .btn {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-line bg-surface px-3.5 text-sm font-medium whitespace-nowrap transition-colors hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-line bg-surface px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 hover:border-line-strong hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary { @apply border-ink bg-ink text-white hover:border-zinc-700 hover:bg-zinc-700; }
   .chip {
-    @apply inline-flex min-h-9 items-center rounded-full border border-line bg-surface px-3 text-sm whitespace-nowrap text-ink-2 transition-colors hover:border-line-strong hover:text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white;
+    @apply inline-flex min-h-9 items-center rounded-full border border-line bg-surface px-3 text-sm whitespace-nowrap text-ink-2 transition-colors duration-150 hover:border-line-strong hover:text-ink aria-pressed:border-ink aria-[pressed=true]:bg-ink aria-pressed:text-white;
   }
   .field {
     @apply min-h-10 w-full rounded-md border border-line bg-surface px-3 text-base sm:text-sm hover:border-line-strong;
@@ -122,3 +122,47 @@ html:has([data-map-expanded]) { overflow: hidden; }
 .map-region[data-side="none"] > span { visibility: hidden; }
 .map-country { font-size: 11px; font-weight: 500; letter-spacing: 0.01em; color: #64748b; }
 [data-near="false"] .map-region > span, [data-near="true"] .map-country { display: none; }
+
+/* Numbered site callout pills when tracing a single drug product on the globe. */
+.map-trace-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 210px;
+  padding: 2px 8px 2px 3px;
+  border-radius: 9999px;
+  border: 1px solid var(--color-line-strong);
+  background: rgb(255 255 255 / 0.96);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgb(17 24 39 / 0.12);
+  pointer-events: auto;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.map-trace-pin:hover {
+  border-color: var(--color-ink);
+  box-shadow: 0 3px 10px rgb(17 24 39 / 0.18);
+}
+.map-trace-num {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+.map-trace-tag {
+  padding-left: 5px;
+  border-left: 1px solid var(--color-line);
+  color: var(--color-ink-2);
+  font-size: 11px;
+  font-weight: 500;
+}

@@ -7,15 +7,15 @@ import { replaceUrl } from "@/lib/drawerHistory";
 import { expiryAsOf } from "@/lib/evidence";
 import { number, plural, siteName } from "@/lib/format";
 import {
-  countTiers, filterSites, geoFrom, groupByPoint, HUBS, isNear, mapHref, mapTier, parseMapLink, placedAt, placedSummary, precisionGroup, PRECISION_LABEL, PRECISIONS, searchSites, searchView,
-  sharedWith, viewFor, type PrecisionGroup, type SiteSearch, type View,
+  countTiers, filterSites, focusedProduct, geoFrom, groupByPoint, HUBS, isNear, mapHref, mapTier, matchingProducts, parseMapLink, placedAt, placedSummary, precisionGroup, PRECISION_LABEL, PRECISIONS, searchSites, searchView,
+  sharedWith, siteDrugsIndex, siteDrugsLine, siteRoleBadge, TIER_COLOR, TRACE_EXAMPLES, viewFor, type PrecisionGroup, type SiteSearch, type View,
 } from "@/lib/map";
 import { tierInfo } from "@/lib/tiers";
 import type { Factory, GeoSummary, Tier } from "@/lib/types";
 import { LoadError, Skeleton, TierBadge } from "../ui";
 import type FlatMap from "./FlatMap";
 import type GlobeMap from "./GlobeMap";
-import type { Flight, StreetState } from "./GlobeMap";
+import type { Flight, StreetState, TracedPin } from "./GlobeMap";
 import { Legend } from "./Legend";
 import { SiteInspector } from "./SiteInspector";
 import { SiteRow } from "./SiteRow";
@@ -81,6 +81,8 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
   const [retry, setRetry] = useState(0);
   const [narrow, setNarrow] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [showAllProducts, setShowAllProducts] = useState(false);
 
   const canvas = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
@@ -125,12 +127,17 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
   const fly = (view: View | null) => setFlight({ view });
 
   // ---------- search, filters and what they leave ----------
-  // Only for these, because the product index is by far the largest file.
-  const index = useDataset("search_index", deferredQuery.trim() !== "" || selected !== null);
+  // Warm search_index once factories load so every factory row and tooltip shows its linked drugs.
+  const index = useDataset("search_index", byFei !== null || deferredQuery.trim() !== "" || selected !== null);
   const drugs = dataOf(index.state);
+  const drugsIndex = useMemo(() => (drugs ? siteDrugsIndex(drugs) : null), [drugs]);
   const searching = deferredQuery.trim() !== "";
   const waiting = searching && index.state.status === "loading";
   const search = useMemo(() => (searching && !waiting && sites.length > 0 ? searchSites(deferredQuery, sites, drugs) : null), [searching, waiting, deferredQuery, sites, drugs]);
+  const activeDrug = useMemo(() => focusedProduct(search), [search]);
+  const matchedProducts = useMemo(() => matchingProducts(search, byFei), [search, byFei]);
+  const spl = useDataset("spl_evidence", activeDrug !== null);
+  const splMap = dataOf(spl.state);
   const matching = useMemo(
     () => filterSites(sites, { tiers: tier ? new Set([tier]) : NONE, precisions: precision ? new Set([precision]) : NONE }, search),
     [sites, tier, precision, search],
@@ -139,9 +146,51 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
   const hub = HUBS.find((h) => h.name === hubName) ?? null;
   const listed = useMemo(() => (hub ? matching.filter((f) => isNear(f, hub)) : matching), [matching, hub]);
   const unmapped = listed.filter((f) => !placedAt(f)).length;
+  const mappedListed = listed.length - unmapped;
   const hubEmpty = hub !== null && listed.length === unmapped;
   const site = (selected && byFei?.[selected]) || null;
   const missing = selected !== null && byFei !== null && !site;
+
+  const traceRoleByFei = useMemo(() => {
+    const m = new Map<string, ReturnType<typeof siteRoleBadge>>();
+    if (!activeDrug) return m;
+    for (const f of listed) m.set(f.fei, siteRoleBadge(activeDrug, f.fei, splMap));
+    return m;
+  }, [activeDrug, listed, splMap]);
+
+  const tracedSites = useMemo<TracedPin[]>(() => {
+    if (!activeDrug) return [];
+    const pins: TracedPin[] = [];
+    listed.forEach((f, idx) => {
+      if (!placedAt(f)) return;
+      const t = mapTier(f);
+      const role = traceRoleByFei.get(f.fei);
+      const shortLabel = f.city ? (f.country === "US" && f.region ? `${f.city}, ${f.region}` : f.city) : siteName(f);
+      const tag = t === "epa_flagged"
+        ? "EPA flag"
+        : t === "bsi_certified"
+          ? "BSI certified"
+          : role?.kind === "api_and_fdf"
+            ? "API & FDF"
+            : role?.kind === "api"
+              ? "API"
+              : t === "hotspot_undisclosed"
+                ? "Hotspot"
+                : null;
+      pins.push({ fei: f.fei, index: idx + 1, shortLabel, tag, color: TIER_COLOR[t] });
+    });
+    return pins;
+  }, [activeDrug, listed, traceRoleByFei]);
+
+  const tracedIndex = site && activeDrug ? listed.findIndex((f) => f.fei === site.fei) : -1;
+  const tracedCountryCount = useMemo(() => (activeDrug ? new Set(listed.map((f) => f.country)).size : 0), [activeDrug, listed]);
+  const apiStatus = useMemo(() => {
+    if (!activeDrug) return null;
+    if (activeDrug.api_site_declared === true) return "declared";
+    if ([...traceRoleByFei.values()].some((r) => r?.kind === "api" || r?.kind === "api_and_fdf")) return "declared";
+    if (spl.state.status === "loading") return "checking";
+    return "unknown";
+  }, [activeDrug, traceRoleByFei, spl.state.status]);
 
   // A link to a site goes there once the site is known.
   const linked = useRef(false);
@@ -171,6 +220,7 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
     setSelected(null);
     setPick(null);
     setHub(null);
+    setShowAllProducts(false);
     setLimit(PAGE);
   };
   const goHub = (name: string | null) => {
@@ -245,12 +295,15 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
         </div>
 
         <div className="map-explorer">
-          <div data-behind-map className="[grid-area:search]">
+          <div data-behind-map className="relative [grid-area:search]">
             <form role="search" className="relative" onSubmit={(e) => e.preventDefault()}>
               <label htmlFor="map-q" className="sr-only">Search the map by drug, brand, NDC, factory, facility ID, city or country</label>
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-2" aria-hidden="true" />
               <input
-                id="map-q" type="text" autoComplete="off" spellCheck={false} value={query} onChange={(e) => type(e.target.value)} placeholder="Drug, NDC, factory or country"
+                id="map-q" type="text" autoComplete="off" spellCheck={false} value={query} onChange={(e) => type(e.target.value)}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
+                placeholder="Drug, NDC, factory or country"
                 className="h-11 w-full rounded-md border border-line-strong bg-surface pr-10 pl-9 text-base hover:border-ink-2 sm:text-[15px]"
               />
               {query && (
@@ -259,6 +312,38 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
                 </button>
               )}
             </form>
+            <div className="mt-1.5 hidden flex-nowrap items-center gap-1 lg:flex" aria-label="Quick drug traces">
+              <span className="shrink-0 text-[11px] text-ink-2">Trace:</span>
+              {TRACE_EXAMPLES.map((ex) => (
+                <button
+                  key={ex.query}
+                  type="button"
+                  onClick={() => type(ex.query)}
+                  aria-pressed={query.trim().toLowerCase() === ex.query.toLowerCase()}
+                  className="inline-flex min-h-6 shrink-0 items-center rounded-full border border-line bg-canvas px-1.5 text-[11px] font-medium whitespace-nowrap text-ink-2 transition-colors hover:border-ink hover:text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white"
+                >
+                  {ex.label.replace(/\s+\d+\s*g$/i, "")}
+                </button>
+              ))}
+            </div>
+            {searchFocused && query.trim() === "" && (
+              <div className="absolute inset-x-0 top-12 z-30 rounded-card border border-line-strong bg-surface p-2.5 shadow-md lg:hidden">
+                <p className="mb-1.5 text-[12px] font-medium text-ink-2">Trace a drug’s factories</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {TRACE_EXAMPLES.map((ex) => (
+                    <button
+                      key={ex.query}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => { type(ex.query); setSearchFocused(false); }}
+                      className="chip min-h-8 px-2.5 text-[12.5px]"
+                    >
+                      {ex.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="mt-2 h-[372px] scroll-mt-24 [grid-area:map] lg:mt-0 lg:h-auto">
@@ -269,7 +354,10 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
               {renderer.kind === "globe" && settled ? (
                 <renderer.View
                   factories={byFei} sites={sites} geo={geo} hotspots={dataOf(hotspots.state) ?? []} shown={shown} selected={selected ?? (pick?.samePoint ? pick.feis[0]! : null)} hovered={hovered}
-                  flight={flight} retry={retry} cooperative={narrow && !expanded} onPick={onPick} onStreet={setStreet} onUnavailable={goFlat}
+                  flight={flight} retry={retry} cooperative={narrow && !expanded}
+                  drugsIndex={drugsIndex} tracedSites={tracedSites}
+                  onResetGlobe={() => { setHub(null); setSelected(null); setPick(null); fly(null); }}
+                  onPick={onPick} onStreet={setStreet} onUnavailable={goFlat}
                 />
               ) : renderer.kind === "flat" && byFei ? (
                 <renderer.View factories={byFei} sites={sites} shown={shown} selected={selected ?? (pick?.samePoint ? pick.feis[0]! : null)} onPick={onPick} />
@@ -296,6 +384,20 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
                       ? `No site is drawn near ${hub.name}. ${plural(unmapped, "site has", "sites have")} an address there that did not resolve to one place. The list has ${unmapped === 1 ? "it" : "them"}.`
                       : `No ${searching || filtered ? "matching " : ""}site near ${hub.name}.`}
                   </p>
+                ) : activeDrug && renderer.kind === "globe" ? (
+                  <div className="flex max-w-[calc(100%-110px)] flex-wrap items-center gap-1.5 rounded-full border border-line-strong bg-surface/95 px-3 py-1 text-[12.5px] leading-5 shadow-sm">
+                    <span className="truncate font-medium">
+                      Tracing <span className="inline-block first-letter:uppercase">{activeDrug.generic_name}</span> <span className="font-mono text-[11.5px] text-ink-2">({activeDrug.ndc})</span> · {plural(listed.length, "site")}
+                    </span>
+                    {mappedListed > 0 && (
+                      <button type="button" onClick={() => fly(viewFor(listed, ...size()))} className="link shrink-0 px-1 font-medium">
+                        Fit all
+                      </button>
+                    )}
+                    <button type="button" aria-label="Clear trace" onClick={() => type("")} className="grid size-5 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-canvas hover:text-ink">
+                      <X className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
                 ) : <span />}
                 <button type="button" onClick={() => (expanded ? collapse() : setExpanded(true))} className={`btn min-h-9 shrink-0 gap-1.5 px-2.5 text-[13px] shadow-sm ${expanded ? "" : "lg:hidden"}`}>
                   {expanded ? <X className="size-4" aria-hidden="true" /> : <Maximize2 className="size-3.5" aria-hidden="true" />}
@@ -347,13 +449,86 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
               </select>
             </div>
 
-            <div data-panel="list" hidden={site !== null || pick !== null} className="relative mt-1.5 min-h-0 flex-1 overflow-y-auto rounded-card border border-line">
-              <div className="border-b border-line bg-canvas px-4 py-1.5 text-[13px] leading-5 lg:sticky lg:top-0">
-                <p role="status" aria-live="polite" className="font-medium">{summary}</p>
-                {lines && <p className="text-ink-2">{lines}</p>}
+            <div data-panel="list" hidden={site !== null || pick !== null} className="relative mt-1 min-h-0 flex-1 overflow-y-auto rounded-card border border-line lg:mt-1.5">
+              <div className="border-b border-line bg-canvas px-4 py-1 text-[13px] leading-5 lg:sticky lg:top-0 lg:z-10 lg:py-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p role="status" aria-live="polite" className="font-medium">{summary}</p>
+                  {filtered && (
+                    <button type="button" onClick={() => { setTier(""); setPrecision(""); setLimit(PAGE); }} className="link text-[12px] font-medium">
+                      Reset filters
+                    </button>
+                  )}
+                </div>
+                {lines && !activeDrug && <p className="text-ink-2">{lines}</p>}
                 {hub && !hubEmpty && <p className="text-ink-2">Placed within {hub.km} km, or unmapped with an address there.</p>}
                 {precision === "unlocated" && <p className="text-ink-2">These have no point, so none is on the map. We do not guess a city or country center.</p>}
               </div>
+              {activeDrug && (
+                <section data-drug-trace={activeDrug.ndc} aria-label="Active drug trace" className="border-b border-line bg-surface px-4 py-3 text-sm">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold first-letter:uppercase">
+                        {activeDrug.generic_name}{activeDrug.strength ? ` ${activeDrug.strength}` : ""}
+                      </p>
+                      <p className="text-[12.5px] text-ink-2">
+                        {activeDrug.dosage_form ? `${activeDrug.dosage_form.toLowerCase()} · ` : ""}
+                        <span className="font-mono">{activeDrug.ndc}</span>
+                      </p>
+                      <p className="mt-0.5 text-[12.5px] text-ink-2">Bottle label: {activeDrug.labeler}</p>
+                    </div>
+                    <TierBadge tier={activeDrug.best_tier} />
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-ink-2">
+                    <span>{mappedListed} of {listed.length} mapped{tracedCountryCount > 0 ? ` · ${plural(tracedCountryCount, "country", "countries")}` : ""}</span>
+                    <span className={`rounded-full border px-2 py-0.5 text-[11.5px] font-medium ${apiStatus === "declared" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-line bg-canvas text-ink"}`}>
+                      {apiStatus === "declared" ? "API site declared" : apiStatus === "checking" ? "Checking API declarations…" : "API maker unknown"}
+                    </span>
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    {renderer.kind === "globe" && mappedListed > 0 && (
+                      <button type="button" onClick={() => fly(viewFor(listed, ...size()))} className="btn min-h-8 px-2.5 text-[12.5px]">
+                        Fit all sites
+                      </button>
+                    )}
+                    <a href={`/?ndc=${encodeURIComponent(activeDrug.ndc)}`} className="link inline-flex min-h-8 items-center text-[12.5px] font-medium">
+                      Full drug record →
+                    </a>
+                  </div>
+                </section>
+              )}
+              {!activeDrug && matchedProducts.length > 1 && (
+                <section data-product-picker aria-label="Matching drug bottles" className="border-b border-line bg-surface px-4 py-2.5 text-[13px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-medium">Trace a specific bottle ({number(matchedProducts.length)} matching)</p>
+                    {matchedProducts.length > 3 && (
+                      <button type="button" onClick={() => setShowAllProducts((v) => !v)} className="link text-[12px] font-medium">
+                        {showAllProducts ? "Show fewer" : "Show more"}
+                      </button>
+                    )}
+                  </div>
+                  <ul className="mt-1.5 divide-y divide-line rounded-md border border-line">
+                    {matchedProducts.slice(0, showAllProducts ? 12 : 3).map(({ drug: d, siteCount }) => (
+                      <li key={d.ndc}>
+                        <button
+                          type="button"
+                          onClick={() => type(d.ndc)}
+                          className="flex w-full items-baseline justify-between gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-canvas"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate font-medium first-letter:uppercase">
+                              {d.generic_name}{d.strength ? ` ${d.strength}` : ""}
+                            </span>
+                            <span className="block truncate text-[12px] text-ink-2">
+                              {d.labeler} · <span className="font-mono">{d.ndc}</span>
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-[12px] text-ink-2">{plural(siteCount, "site")}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               {missing && <p role="status" className="border-b border-line px-4 py-3 text-sm">No site here has the FDA facility ID {selected}.</p>}
               {searching && index.state.status === "error" && (
                 <div className="p-3"><LoadError what="the products, so only sites are searched" message={index.state.message} onRetry={index.retry} /></div>
@@ -373,7 +548,19 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
                 </div>
               ) : (
                 <ul className="divide-y divide-line">
-                  {listed.slice(0, limit).map((f) => <SiteRow key={f.fei} factory={f} match={search?.matches.get(f.fei)} buildMode={buildMode} onSelect={select} onHover={setHovered} />)}
+                  {listed.slice(0, limit).map((f, idx) => (
+                    <SiteRow
+                      key={f.fei}
+                      factory={f}
+                      match={search?.matches.get(f.fei)}
+                      buildMode={buildMode}
+                      drugsLine={activeDrug ? null : siteDrugsLine(f.fei, drugsIndex, f, 3)}
+                      traceIndex={activeDrug ? idx + 1 : null}
+                      roleBadge={activeDrug ? (traceRoleByFei.get(f.fei) ?? null) : null}
+                      onSelect={select}
+                      onHover={setHovered}
+                    />
+                  ))}
                 </ul>
               )}
               {listed.length > limit && (
@@ -403,7 +590,17 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
                   )}
                 </div>
                 <ul className="divide-y divide-line">
-                  {picked.map((f) => <SiteRow key={f.fei} factory={f} match={search?.matches.get(f.fei)} buildMode={buildMode} onSelect={select} onHover={setHovered} />)}
+                  {picked.map((f) => (
+                    <SiteRow
+                      key={f.fei}
+                      factory={f}
+                      match={search?.matches.get(f.fei)}
+                      buildMode={buildMode}
+                      drugsLine={siteDrugsLine(f.fei, drugsIndex, f, 3)}
+                      onSelect={select}
+                      onHover={setHovered}
+                    />
+                  ))}
                 </ul>
               </section>
             )}
@@ -415,6 +612,20 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
                   backLabel={pick ? `Back to ${plural(picked.length, "site")}` : "All sites"} onBack={back}
                   onZoom={renderer.kind === "globe" ? (zoom) => { const at = placedAt(site)!; fly({ center: [at.lng, at.lat], zoom }); } : null}
                   onShowSharing={() => { setPick({ feis: sharedWith(site, groups).map((f) => f.fei), samePoint: true }); setSelected(null); }}
+                  tracedDrug={activeDrug && tracedIndex >= 0 ? {
+                    drug: activeDrug,
+                    index: tracedIndex,
+                    total: listed.length,
+                    roleLabel: traceRoleByFei.get(site.fei)?.label ?? null,
+                    onPrev: () => tracedIndex > 0 && select(listed[tracedIndex - 1]!.fei),
+                    onNext: () => tracedIndex < listed.length - 1 && select(listed[tracedIndex + 1]!.fei),
+                    onShowAll: () => {
+                      setSelected(null);
+                      setPick(null);
+                      if (renderer.kind === "globe" && mappedListed > 0) fly(viewFor(listed, ...size()));
+                    },
+                  } : null}
+                  onTraceDrug={(drugName) => type(drugName)}
                 />
               </div>
             )}

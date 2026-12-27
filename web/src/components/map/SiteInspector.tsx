@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, LocateFixed } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, LocateFixed } from "lucide-react";
 import { useMemo } from "react";
 import { number, date, place, plural, siteName, titleCase } from "@/lib/format";
 import { DISC_NOTE, drugsAt, isExact, mapHref, mapTier, placedAt, precisionText, UNCONFIRMED_LABEL, uncertaintyKm, zoomCaps } from "@/lib/map";
@@ -32,8 +32,18 @@ const googleLink = (f: Factory) => {
   return f.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}` : null;
 };
 
+export interface TracedDrugContext {
+  drug: Drug;
+  index: number;
+  total: number;
+  roleLabel: string | null;
+  onPrev: () => void;
+  onNext: () => void;
+  onShowAll: () => void;
+}
+
 /** All that the records hold on one site. Nothing here is about a product, except the list of products itself. */
-export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, asOf, buildMode, backLabel, onBack, onZoom, onShowSharing }: {
+export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, asOf, buildMode, backLabel, onBack, onZoom, onShowSharing, tracedDrug = null, onTraceDrug }: {
   factory: Factory;
   /** Every site at the same point, this one included. */
   sharing: Factory[];
@@ -49,6 +59,8 @@ export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, as
   /** Null for a site with no point, and where there is no map to zoom. */
   onZoom: ((zoom: number) => void) | null;
   onShowSharing: () => void;
+  tracedDrug?: TracedDrugContext | null;
+  onTraceDrug?: (drugName: string) => void;
 }) {
   const tier = mapTier(f);
   const where = precisionText(f);
@@ -70,7 +82,35 @@ export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, as
           <span aria-live="polite">{copied === null ? "Copy link" : copied ? "Copied" : "Copy failed"}</span>
         </button>
       </div>
-      <h2 id="site-name" tabIndex={-1} className="mt-1 text-lg font-semibold outline-none">{siteName(f)}</h2>
+      {tracedDrug && (
+        <div data-trace-stepper className="mt-2 rounded-md border border-line-strong bg-canvas px-3 py-2 text-[13px]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 font-medium">
+              Tracing <span className="inline-block first-letter:uppercase">{tracedDrug.drug.generic_name}</span> <span className="font-mono text-[12px] text-ink-2">({tracedDrug.drug.ndc})</span>
+            </span>
+            <span className="shrink-0 font-medium text-ink-2">
+              Site {tracedDrug.index + 1} of {tracedDrug.total}
+            </span>
+          </div>
+          {tracedDrug.roleLabel && (
+            <p className="mt-1 text-[12.5px] text-ink-2">
+              Role for this NDC: <span className="font-medium text-ink">{tracedDrug.roleLabel}</span>
+            </p>
+          )}
+          <div className="mt-2 flex items-center gap-1.5">
+            <button type="button" onClick={tracedDrug.onPrev} disabled={tracedDrug.total <= 1 || tracedDrug.index <= 0} className="btn min-h-8 gap-1 px-2 text-[12px]">
+              <ChevronLeft className="size-3.5" aria-hidden="true" /> Prev
+            </button>
+            <button type="button" onClick={tracedDrug.onNext} disabled={tracedDrug.total <= 1 || tracedDrug.index >= tracedDrug.total - 1} className="btn min-h-8 gap-1 px-2 text-[12px]">
+              Next <ChevronRight className="size-3.5" aria-hidden="true" />
+            </button>
+            <button type="button" onClick={tracedDrug.onShowAll} className="link ml-auto min-h-8 px-1 text-[12px] font-medium">
+              All {tracedDrug.total}
+            </button>
+          </div>
+        </div>
+      )}
+      <h2 id="site-name" tabIndex={-1} className="mt-2 text-lg font-semibold outline-none">{siteName(f)}</h2>
       <p className="text-sm text-ink-2">{place(f)}</p>
       <p className="mt-2.5">
         <TierBadge tier={tier} />
@@ -143,14 +183,24 @@ export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, as
           <>
             <ul className="mt-2 divide-y divide-line border-y border-line text-sm">
               {linked.slice(0, DRUGS_SHOWN).map((d) => (
-                <li key={d.name}>
-                  <a href={`/?q=${encodeURIComponent(`${d.name} ${f.fei}`)}`} className="flex min-h-10 items-baseline justify-between gap-3 py-2 hover:bg-canvas">
-                    <span>
-                      <span className="link block first-letter:uppercase">{d.name}</span>
-                      {d.unconfirmed && <span className="mt-0.5 block text-[13px] font-medium text-amber-900">{UNCONFIRMED_LABEL[d.unconfirmed]}</span>}
+                <li key={d.name} className="flex items-center gap-2 py-1.5">
+                  <a href={`/?q=${encodeURIComponent(`${d.name} ${f.fei}`)}`} className="flex min-h-9 min-w-0 flex-1 items-baseline justify-between gap-2 rounded px-1 py-1 hover:bg-canvas">
+                    <span className="min-w-0">
+                      <span className="link block truncate first-letter:uppercase">{d.name}</span>
+                      {d.unconfirmed && <span className="mt-0.5 block text-[12px] font-medium text-amber-900">{UNCONFIRMED_LABEL[d.unconfirmed]}</span>}
                     </span>
-                    <span className="shrink-0 text-[13px] text-ink-2">{plural(d.count, "NDC")}</span>
+                    <span className="shrink-0 text-[12.5px] text-ink-2">{plural(d.count, "NDC")}</span>
                   </a>
+                  {onTraceDrug && (
+                    <button
+                      type="button"
+                      onClick={() => onTraceDrug(d.name)}
+                      aria-label={`Trace ${d.name} on map`}
+                      className="inline-flex min-h-8 shrink-0 items-center rounded-full border border-line bg-surface px-2.5 text-[12px] font-medium text-ink-2 transition-colors hover:border-ink hover:text-ink"
+                    >
+                      Trace
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
