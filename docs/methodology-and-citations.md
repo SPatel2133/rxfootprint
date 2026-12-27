@@ -6,7 +6,7 @@ RxFootprint follows one chain of evidence for each US drug product code:
 
 It reports what each record establishes and what it leaves open. It holds no antibiotic discharge measurements for any factory, and it does not score pollution.
 
-**Data snapshot:** sources retrieved 25 and 26 December 2026. [`meta.json`](../web/public/data/meta.json) is the authority on counts, and holds SHA-256 values for the bulk downloads. If a number here disagrees with it, trust `meta.json`. This page describes **version 8.0.2**. Sections 1 to 12 cover the US data, [Section 13](#13-canada-methodology-and-sources) covers Canada, and [Section 14](#14-falsifiability-and-empirical-validation-agenda) says how the project could be proved wrong. How well the data repeats its sources is tested in the [accuracy audit](accuracy-audit.md). Build rules are in the [pipeline README](../pipeline/README.md).
+**Data snapshot:** sources retrieved 25 and 26 December 2026. [`meta.json`](../web/public/data/meta.json) is the authority on counts, and holds SHA-256 values for the bulk downloads. If a number here disagrees with it, trust `meta.json`. This page describes **version 9.0.0**. Sections 1 to 12 cover the US data, [Section 13](#13-canada-methodology-and-sources) covers Canada, [Section 14](#14-falsifiability-and-empirical-validation-agenda) says how the project could be proved wrong, and [Section 15](#15-factory-coordinates-and-map-precision) documents factory geocoding and `/map`. How well the data repeats its sources is tested in the [accuracy audit](accuracy-audit.md) and [geocoding audit](geocoding-audit.md). Build rules are in the [pipeline README](../pipeline/README.md).
 
 ## Contents
 
@@ -24,6 +24,7 @@ It reports what each record establishes and what it leaves open. It holds no ant
 12. [Medicaid volume](#12-medicaid-volume)
 13. [Canada methodology and sources](#13-canada-methodology-and-sources)
 14. [Falsifiability and empirical validation agenda](#14-falsifiability-and-empirical-validation-agenda)
+15. [Factory coordinates and map precision](#15-factory-coordinates-and-map-precision)
 
 ## 1. Evidence and attribution rules
 
@@ -722,7 +723,7 @@ Checked on 25 December 2026. Four entries are easy to overstate. **India's draft
 - **EPA flags are an editorial screen.** A flag means formal action in five years, current significant noncompliance, or at least three of twelve quarters in noncompliance under one water or waste program. These thresholds are ours.
 - **Hand-reviewed evidence ages.** Certificates, Indian orders and company reports were checked on 25 and 26 December 2026. Rebuilding the bulk data does not recheck them, and a certificate can expire or be withdrawn in between.
 - **Name and address matching can miss or misjoin** companies and sites.
-- **Regional markers are approximate.** No factory coordinates are inferred.
+- **Regional markers and factory coordinates are approximate.** Only 135 of 995 factories have registry-reported coordinates (121 EPA ECHO, 14 historical EU E-PRTR); 634 use street, postal or locality proxies and 226 stay unlocated. No human field verification took place. See [Section 15](#15-factory-coordinates-and-map-precision) and the [geocoding audit](geocoding-audit.md).
 - **No external practitioner has validated the tool yet.** See the [validation protocol](practitioner-validation-protocol.md).
 
 ### Licensing
@@ -731,7 +732,12 @@ Checked on 25 December 2026. Four entries are easy to overstate. **India's draft
 
 | Source | Terms | Commercial use |
 |---|---|---|
-| FDA, DailyMed, EPA and CMS | US government works, generally public domain. Label text may carry separate rights | Generally yes |
+| FDA, DailyMed, EPA, US Census and CMS | US government works, generally public domain. Label text may carry separate rights | Generally yes |
+| Natural Earth (`web/public/geo/world-50m.json`) | Public domain | Yes |
+| GeoNames (`cities1000`, postal codes) | [CC BY 4.0](https://www.geonames.org/): attribute GeoNames. Selected places and postal means | Yes, with attribution |
+| OpenStreetMap & OpenFreeMap | [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Selected reviewed locations and runtime street tiles on `/map` | Under ODbL 1.0 |
+| India Post GIS PIN boundaries & offices | Sourced from `data.gov.in` via DataMeet and [Purushottam Mohanty](https://github.com/purushottammohanty/indiapost-gis). Mirror specifies no separate licence | Check upstream terms |
+| Ordnance Survey Ireland 2024 boundary via geoBoundaries | [CC BY 4.0](https://www.geoboundaries.org/api/current/gbOpen/IRL/ADM0/). Used to check two coastal Irish coordinates | Yes, with attribution |
 | ProPublica `rx-inspector-data` | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): credit ProPublica, link to [Rx Inspector](https://projects.propublica.org/rx-inspector/), and note changes | No |
 | WHO 2024 guidance, Annex 1 | [CC BY-NC-SA 3.0 IGO](https://creativecommons.org/licenses/by-nc-sa/3.0/igo/): attribution, and share adaptations alike. WHO has not endorsed this work | No |
 | AMRIA PNEC table | **All rights reserved.** Referenced for noncommercial research, with a link | Needs AMRIA's permission, and so does redistribution |
@@ -752,7 +758,7 @@ Checked on 25 December 2026. Four entries are easy to overstate. **India's draft
 
 ### A build without ProPublica, WHO, AMRIA or BSI data
 
-`python3 pipeline/build_data.py --fda-only --out <DIR>` writes a separate dataset from FDA, DailyMed, EPA and CMS Medicaid inputs only. It never opens the ProPublica file. Factory links come from label declarations instead.
+`python3 pipeline/build_data.py --fda-only --out <DIR>` writes a separate dataset from FDA, DailyMed, EPA, US Census (coordinates) and CMS Medicaid inputs only. It never opens the ProPublica file, and leaves out GeoNames and OpenStreetMap coordinates (38 FEIs absent from the full snapshot stay unlocated). Factory links come from label declarations instead.
 
 | | Main dataset | `--fda-only` |
 |---|---:|---:|
@@ -802,6 +808,12 @@ All were retrieved or reviewed on **25 December 2026**. "Edition" is the source'
 | [Ministry affidavit in NGT O.A. 24/2023](https://www.greentribunal.gov.in/sites/default/files/news_updates/OA%20No.%2024%20of%202023%20Additional%20Affidavit%20of%20R-1.pdf) | 5 November 2025 | Unit addresses, and that the later case was still being heard then |
 | [Supreme Court of India, Diary No. 25732/2022](https://api.sci.gov.in/supremecourt/2022/25732/25732_2022_7_9_39015_Order_17-Oct-2022.pdf) | 17 October 2022 | Stay of the tribunal's draft-limit order |
 | [ClinCalc DrugStats](https://clincalc.com/DrugStats/Top300Drugs.aspx) | 2024 MEPS | Choosing common comparison drugs |
+| [US Census Batch Geocoder](https://geocoding.geo.census.gov/geocoder/locations/addressbatch) & [2022 state polygons](https://github.com/uscensusbureau/citysdk/blob/master/v2/GeoJSON/500k/2022/state.json) | `Public_AR_Current` / 2022 500k | 158 US street interpolations and US/PR polygon validation |
+| [GeoNames](https://www.geonames.org/) (`cities1000`, postal files) | Retrieved 26 December 2026 (CC BY 4.0) | 294 postal means, 77 city centroids and reviewed locality lookups |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) & [OpenFreeMap](https://openfreemap.org/) | Reviewed 26 December 2026 (ODbL 1.0) | Selected reviewed facility/locality points and runtime Positron street tiles on `/map` |
+| [Natural Earth](https://www.naturalearthdata.com/) (`1:10m` & `1:50m`) | Public domain | Country validation polygons (`1:10m`) and bundled `/map` globe geometry (`1:50m`) |
+| [India Post PIN boundaries & offices](https://www.data.gov.in/catalog/all-india-pincode-boundary-geo-json) ([cleaned GIS mirror](https://github.com/purushottammohanty/indiapost-gis/tree/main/_clean)) | Retrieved 26 December 2026 | Indian PIN polygon corroboration and reviewed post-office locality proxies |
+| [Ordnance Survey Ireland 2024 via geoBoundaries](https://www.geoboundaries.org/api/current/gbOpen/IRL/ADM0/) | 2024 (CC BY 4.0) | Coastal boundary check for two Ringaskiddy, Ireland registrations |
 
 ### Standards, targets and procurement
 
@@ -1028,3 +1040,41 @@ Set these before the first sample. Each has a consequence.
 These thresholds are our proposal. An independent statistician and an environmental chemist should challenge them before registration. A null or adverse result is published on the same terms as a positive one.
 
 **Smaller tests that need no site access** come first. Measure how often labelers answer the letters with a checkable document, using the register's statuses. Have a second person repeat the 100-label review. The AI pass on version 8.0.0 does not count as one. Run the [practitioner test](practitioner-validation-protocol.md). Failing any of these would also change the product.
+
+## 15. Factory coordinates and map precision
+
+Version 9.0.0 adds an interactive factory globe and street map at `/map` backed by [`pipeline/factory_coords.json`](../pipeline/factory_coords.json). Full rules, polygon screens and per-site audit tables are in the [geocoding audit](geocoding-audit.md).
+
+### Precision hierarchy and coverage
+
+Of **995** FDA-linked registrations, **769 (77.3%)** have a published coordinate and **226** stay `unlocated` (`lat: null, lng: null, geo_source: null` — never placed on a country centroid):
+
+| Published precision | Factories | Sources | What the map can show |
+|---|---:|---|---|
+| `facility_reported` | 135 | 121 US EPA ECHO FRS (`FacLat`/`FacLong`) + 14 historical EU E-PRTR (2007–2019 archive; live EEA services still returned HTTP 503 on 26 Dec 2026 18:12 UTC) | Solid dot; auto-zoom 14, cap 15. A registry point can represent a large complex |
+| `street` | 171 | 158 US Census `Public_AR_Current` (153 exact + 5 locked non-exact in `census_review.json`) + 13 reviewed street/campus points | Solid dot; auto-zoom 14, cap 15. Street interpolation or campus center, never rooftop |
+| `postal_or_city` | 463 | 294 GeoNames postal means + 77 GeoNames cities + 92 reviewed localities (hotspot, BSI, NGT sites and 28 shared Indian industrial localities in `HUBS` covering 55 registrations) | Hollow ring + measured p90 uncertainty disc at zoom 8+; auto-zoom 9, cap 11 (postal) or 9 (city/locality) |
+| `unlocated` | 226 | 46 inactive registrations with no address + 180 active registrations with unresolved, conflicting or uncorroborated locations | Listed in the rail, never pinned on the map |
+
+### Safeguards and Indian industrial districts
+
+- **Address fingerprint invalidation:** every entry in `pipeline/factory_coords.json` is pinned to the SHA-256 of the compact UTF-8 JSON array `[name, registered_address, country]`. An expired registration or changed address suppresses the point and increments `stale_count` or `missing_count`.
+- **Boundary and India Post PIN corroboration:** every point passes its country or US/Puerto Rico state polygon (`Natural Earth 1:10m`, `US Census 2022 500k`, plus `Ordnance Survey Ireland 2024` via geoBoundaries for two coastal Ringaskiddy sites). Every Indian point must also fall inside its registered India Post PIN polygon (or within 5 km of a boundary vertex).
+- **Indian district names and `HUBS`:** FDA registrations often put the district name (such as Ahmedabad) in the city field while industrial estates sit 18–44 km outside downtown, and several GeoNames Indian postal records are displaced 18–43 km outside their own PIN polygons. When a compact Indian postal cluster falls strictly inside its registered PIN polygon, a district town >25 km away no longer rejects it; merged Daman Union Territory names are normalized; and 28 reviewed Indian localities (`HUBS` in `pipeline/geocode.py`) cover 55 registrations after GeoNames fails, requiring matching locality name, PIN and state. This maps **20 of 24** Ahmedabad registrations while leaving four honestly unlocated (`3003157498`, `3013353854`, `3008449456`, `3005029956`).
+
+### Accuracy audit (AI-assisted desk check)
+
+An AI-assisted desk audit compared **60 mapped factories** (including 27 Indian registrations) against independent references (`pipeline/geocode_audit.json`, details in [geocoding-audit.md](geocoding-audit.md)):
+
+| Method group | n | Median discrepancy | 90th percentile (p90) |
+|---|---:|---:|---:|
+| `facility_reported` | 16 | 0.128 km | 0.438 km |
+| `street` | 12 | 0.155 km | 0.410 km |
+| `postal` | 16 | 2.778 km | 7.480 km |
+| `city` | 16 | 2.211 km | 6.214 km |
+
+A separate 15-site desk consistency check of the newly added reviewed Indian industrial localities found a median discrepancy of **1.29 km** (max **2.14 km**). That check is separate from the 60-site sample. **No human field verification took place**, and a coordinate never identifies an outfall or establishes environmental exposure.
+
+### Privacy and CSP isolation on `/map`
+
+`/map` renders a 3D globe at zoom `0–5` from bundled local Natural Earth 50m geometry (`/geo/world-50m.json`), making zero third-party network requests until the reader zooms past zoom 5. Past zoom 5, MapLibre GL JS `6.23.1` requests keyless Positron vector street tiles from `https://tiles.openfreemap.org` using a self-hosted CSP worker (`/maplibre-gl-csp-worker.js`, zero `blob:` workers). Typed search filters use `#` URL hashes and stay in the browser; OpenFreeMap receives viewport tile coordinates only. To keep RxFootprint's browser-only privacy guarantee intact on `/audit` and every other route, `web/next.config.ts` scopes `connect-src 'self' https://tiles.openfreemap.org; worker-src 'self'` strictly to `/map` and its worker script, while all other routes keep `connect-src 'self'; worker-src 'none'`, and links entering or leaving `/map` use plain `<a>` navigation so browser policies switch cleanly.

@@ -1,0 +1,201 @@
+"use client";
+
+import { ArrowLeft, LocateFixed } from "lucide-react";
+import { useMemo } from "react";
+import { number, date, place, plural, siteName, titleCase } from "@/lib/format";
+import { DISC_NOTE, drugsAt, isExact, mapHref, mapTier, placedAt, precisionText, UNCONFIRMED_LABEL, uncertaintyKm, zoomCaps } from "@/lib/map";
+import { certificatesOf } from "@/lib/evidence";
+import { siteTierMeaning } from "@/lib/tiers";
+import type { Drug, Factory, FactoryLink, GeoSummary } from "@/lib/types";
+import type { Mode } from "@/lib/buildMode";
+import { useCopy } from "@/lib/useCopy";
+import { EpaRecord } from "../EpaRecord";
+import { CertificateScope } from "../Evidence";
+import { RegulatoryOrders, WastewaterDestination } from "../Orders";
+import { EprtrArchive } from "../SiteRecords";
+import { Fact, LevelTag, Skeleton, Source, TierBadge } from "../ui";
+import { SiteMark } from "./SiteMark";
+
+const DRUGS_SHOWN = 8;
+
+const Block = ({ children }: { children: React.ReactNode }) => <div className="mt-4 border-t border-line pt-4">{children}</div>;
+
+/** Coordinates to the detail we can stand behind: a street to about 10 m, an area to about 1 km. */
+const osmLink = (f: Factory) => {
+  const at = placedAt(f)!;
+  const zoom = isExact(f) ? 16 : 11;
+  return `https://www.openstreetmap.org/${isExact(f) ? `?mlat=${at.lat}&mlon=${at.lng}` : ""}#map=${zoom}/${at.lat}/${at.lng}`;
+};
+/** By the registered address, not by our point, which for most sites is only an area. */
+const googleLink = (f: Factory) => {
+  const address = f.registered_address ?? [f.address, f.city, f.region, f.country].filter(Boolean).join(", ");
+  return f.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}` : null;
+};
+
+/** All that the records hold on one site. Nothing here is about a product, except the list of products itself. */
+export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, asOf, buildMode, backLabel, onBack, onZoom, onShowSharing }: {
+  factory: Factory;
+  /** Every site at the same point, this one included. */
+  sharing: Factory[];
+  geo: GeoSummary | null;
+  /** Null while the index loads. */
+  drugs: Drug[] | null;
+  drugsFailed: boolean;
+  asOf: string;
+  buildMode: Mode;
+  /** Names the list that the reader came from. */
+  backLabel: string;
+  onBack: () => void;
+  /** Null for a site with no point, and where there is no map to zoom. */
+  onZoom: ((zoom: number) => void) | null;
+  onShowSharing: () => void;
+}) {
+  const tier = mapTier(f);
+  const where = precisionText(f);
+  const caps = zoomCaps(f);
+  const km = uncertaintyKm(f, geo);
+  const sample = placedAt(f) && geo?.source_error_km[placedAt(f)!.source];
+  const linked = useMemo(() => (drugs ? drugsAt(f.fei, drugs) : null), [drugs, f.fei]);
+  const google = googleLink(f);
+  const echo = f.epa_echo;
+  const evidence = f.evidence.filter((e) => e.source_url !== echo?.source_url && !(certificatesOf(f).length > 0 && e.level === "facility_verified"));
+  const { copied, copy } = useCopy(typeof window === "undefined" ? "" : window.location.origin + mapHref({ fei: f.fei }));
+  return (
+    <article aria-labelledby="site-name" data-site={f.fei} className="px-4 pt-2 pb-8">
+      <div className="-mx-2 flex items-center justify-between">
+        <button type="button" onClick={onBack} className="inline-flex min-h-9 items-center gap-1.5 rounded px-2 text-sm font-medium text-ink-2 hover:text-ink">
+          <ArrowLeft className="size-4" aria-hidden="true" /> {backLabel}
+        </button>
+        <button type="button" onClick={() => void copy()} className="inline-flex min-h-9 items-center rounded px-2 text-sm font-medium text-ink-2 hover:text-ink">
+          <span aria-live="polite">{copied === null ? "Copy link" : copied ? "Copied" : "Copy failed"}</span>
+        </button>
+      </div>
+      <h2 id="site-name" tabIndex={-1} className="mt-1 text-lg font-semibold outline-none">{siteName(f)}</h2>
+      <p className="text-sm text-ink-2">{place(f)}</p>
+      <p className="mt-2.5">
+        <TierBadge tier={tier} />
+      </p>
+      <p className="mt-2 text-sm text-ink-2">
+        {tier === "bsi_certified" ? "BSI certified this site for the antibiotics its certificates name. They do not cover everything made here." : siteTierMeaning(tier, f, buildMode)}
+      </p>
+
+      <Block>
+        <h3 className="flex items-center gap-2 text-sm font-semibold">
+          <span style={{ color: "#52525b" }} className="contents"><SiteMark factory={f} plain /></span>
+          {where.badge}
+        </h3>
+        <p className="mt-1 text-sm">{where.caveat.replace(/\.$/, "")}.</p>
+        {where.source && (
+          <p className="mt-1 text-[13px] text-ink-2">
+            Point from {where.source}.{" "}
+            {km !== null && sample && (
+              <>
+                In a check of {sample.n} points from this source, 9 in 10 lay within {km.toFixed(1)} km. The disc on the map shows that distance. {DISC_NOTE}.
+              </>
+            )}
+          </p>
+        )}
+        <dl className="mt-2">
+          <Fact term="Address">{f.registered_address ?? (f.address ? [f.address, f.city, f.region].filter(Boolean).join(", ") : <span className="text-ink-2">None in FDA’s current file</span>)}</Fact>
+          <Fact term="FDA facility ID"><span className="font-mono text-[13px]">{f.fei}</span></Fact>
+          <Fact term="Registration">
+            {f.registration_active === false ? "Not in FDA’s current file" : f.registration_expiration_date ? `Active, expires ${date(f.registration_expiration_date)}` : "Active"}
+            {(f.registered_operations?.length ?? 0) > 0 && (
+              <span className="block text-[13px] text-ink-2">Registered for: {f.registered_operations!.map((o) => titleCase(o).replace(/\bApi\b/g, "API")).join(", ")}</span>
+            )}
+          </Fact>
+          <WastewaterDestination factory={f} />
+        </dl>
+        {sharing.length > 1 && (
+          <button type="button" onClick={onShowSharing} className="link mt-1 inline-flex min-h-8 items-center text-sm font-medium">
+            {plural(sharing.length, "site")} share this location
+          </button>
+        )}
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          {caps && onZoom && (
+            <button type="button" className="btn min-h-9 px-3" onClick={() => onZoom(caps.auto)}>
+              <LocateFixed className="size-4" aria-hidden="true" /> Zoom to site
+            </button>
+          )}
+          {caps && onZoom && caps.max > caps.auto && !isExact(f) && (
+            <button type="button" className="link min-h-9" onClick={() => onZoom(caps.max)}>Closer</button>
+          )}
+          {placedAt(f) && <Source href={osmLink(f)}>OpenStreetMap</Source>}
+          {google && <Source href={google}>Google Maps</Source>}
+          {echo && <Source href={echo.source_url}>EPA ECHO</Source>}
+        </div>
+      </Block>
+
+      <Block>
+        <h3 className="text-sm font-semibold">Products linked to this site</h3>
+        <p className="mt-1 text-sm text-ink-2">
+          {plural(f.ndc_count, "product")} in the dataset, {number(f.antibiotic_ndc_count)} of them antibiotics.
+        </p>
+        {linked === null && !drugsFailed && (
+          <div role="status" className="mt-2 space-y-2">
+            <span className="sr-only">Loading the products</span>
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-4 w-1/2" />
+          </div>
+        )}
+        {drugsFailed && <p className="mt-2 text-sm">The product list did not load. <a href={`/?q=${f.fei}`} className="link">Look the site up instead</a>.</p>}
+        {linked && linked.length > 0 && (
+          <>
+            <ul className="mt-2 divide-y divide-line border-y border-line text-sm">
+              {linked.slice(0, DRUGS_SHOWN).map((d) => (
+                <li key={d.name}>
+                  <a href={`/?q=${encodeURIComponent(`${d.name} ${f.fei}`)}`} className="flex min-h-10 items-baseline justify-between gap-3 py-2 hover:bg-canvas">
+                    <span>
+                      <span className="link block first-letter:uppercase">{d.name}</span>
+                      {d.unconfirmed && <span className="mt-0.5 block text-[13px] font-medium text-amber-900">{UNCONFIRMED_LABEL[d.unconfirmed]}</span>}
+                    </span>
+                    <span className="shrink-0 text-[13px] text-ink-2">{plural(d.count, "NDC")}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <a href={`/?q=${f.fei}`} className="link mt-1 inline-flex min-h-9 items-center text-sm font-medium">
+              {linked.length > DRUGS_SHOWN ? `See all ${number(linked.length)} drugs in the lookup` : "Open in the drug lookup"}
+            </a>
+          </>
+        )}
+        {linked?.length === 0 && <p className="mt-1 text-sm text-ink-2">None of them is in the searchable index, which holds antibiotics and common generics.</p>}
+      </Block>
+
+      <CertificateScope link={{ fei: f.fei } as FactoryLink} factory={f} asOf={asOf} />
+
+      {evidence.length > 0 && (
+        <Block>
+          <h3 className="text-sm font-semibold">Evidence</h3>
+          <ul className="mt-2 space-y-4">
+            {evidence.map((e, i) => (
+              <li key={i} className="text-sm">
+                <LevelTag level={e.level} />
+                <p className="mt-1 font-medium">{e.title}</p>
+                <p className="mt-0.5 text-ink-2">{e.summary}</p>
+                <p className="mt-1">
+                  <Source href={e.source_url}>{e.source_name}</Source>
+                  <span className="text-ink-2">, checked {date(e.retrieved_at)}</span>
+                </p>
+              </li>
+            ))}
+          </ul>
+        </Block>
+      )}
+      {echo && (
+        <Block>
+          <EpaRecord echo={echo} flagged={tier === "epa_flagged"} checked={f.evidence.find((e) => e.source_url === echo.source_url)?.retrieved_at} />
+        </Block>
+      )}
+      {(f.regulatory_orders?.length ?? 0) > 0 && <Block><RegulatoryOrders factory={f} /></Block>}
+      {f.eprtr_archive && <Block><EprtrArchive archive={f.eprtr_archive} /></Block>}
+      {f.hotspot_id && (
+        <Block>
+          <p className="text-sm">
+            <a href={`/hotspots#${f.hotspot_id}`} className="link">See the regional studies for this area</a>
+          </p>
+        </Block>
+      )}
+    </article>
+  );
+}

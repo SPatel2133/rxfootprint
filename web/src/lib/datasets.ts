@@ -1,5 +1,5 @@
 import { TIERS } from "./tiers";
-import type { Company, Drug, FactoryMap, Hotspot, Meta, Pnec, SplMap } from "./types";
+import type { Company, Drug, FactoryMap, GeoPrecision, GeoSource, GeoSummary, Hotspot, Meta, Pnec, SplMap } from "./types";
 
 export interface Datasets {
   meta: Meta;
@@ -40,7 +40,39 @@ const BENCHMARK: Shape = {
   report_100pct_own_and_supplier: amount, report_who_stringent_prerelease: amount,
 };
 const MEDICAID: Shape = { year: amount, total_antibiotic_rx: amount, undisclosed_rx_share_pct: amount, api_documented_rx_share_pct: amount };
-const META: Shape = { supply_note: optional(text), anda_leads_note: optional(text), clinical_notice: optional(text), data_licensing: optional((v) => isObject(v) && Object.values(v).every(text)), benchmark_2026_context: optional(shaped(BENCHMARK)), medicaid_summary: optional(shaped(MEDICAID)), generated_at: text, counts: isObject, sources: listOf(shaped(SOURCE)) };
+/** Which source may stand behind which precision. A city's centre must never pass as a street address. */
+const GEO_SOURCES: Record<GeoPrecision, GeoSource[]> = {
+  facility_reported: ["epa_echo", "eea_eprtr"], street: ["us_census", "reviewed_site"], postal_or_city: ["geonames_postal", "geonames_city", "reviewed_site"], unlocated: [],
+};
+const everyValue = (check: Check): Check => (v) => isObject(v) && Object.values(v).every(check);
+const distance: Check = (v) => amount(v) && (v as number) >= 0;
+const count: Check = (v) => Number.isInteger(v) && (v as number) >= 0;
+const within = (limit: number): Check => (v) => amount(v) && Math.abs(v as number) <= limit;
+const latitude = within(90);
+const longitude = within(180);
+/** An error with no checked point behind it is no error, and would still draw a disc. */
+const SAMPLE: Shape = { n: (v) => count(v) && v !== 0, median: distance, p90: distance };
+const GEO: Shape = {
+  total_factories: count, mapped_count: count, unlocated_count: count, by_precision: shaped(Object.fromEntries(Object.keys(GEO_SOURCES).map((k) => [k, count]))),
+  by_source: everyValue(count), source_error_km: everyValue(shaped(SAMPLE)), method_error_km: optional(everyValue(shaped(SAMPLE))),
+};
+/** The counts must add up, because the page prints them beside each other. */
+const geoSummary: Check = (v) => {
+  if (!shaped(GEO)(v)) return false;
+  const g = v as GeoSummary;
+  const from = Object.entries(g.by_source) as [GeoSource, number][];
+  const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
+  // A reviewed site may stand behind two precisions. Every other source gives one, so it sets how many sites that one holds at least.
+  const fits = (p: GeoPrecision) => {
+    const all = from.filter(([s]) => GEO_SOURCES[p].includes(s));
+    const own = sum(all.filter(([s]) => s !== "reviewed_site").map(([, n]) => n));
+    return g.by_precision[p] >= own && g.by_precision[p] <= sum(all.map(([, n]) => n));
+  };
+  return g.mapped_count + g.unlocated_count === g.total_factories && g.by_precision.unlocated === g.unlocated_count &&
+    g.by_precision.facility_reported + g.by_precision.street + g.by_precision.postal_or_city === g.mapped_count && sum(from.map(([, n]) => n)) === g.mapped_count &&
+    from.every(([s]) => Object.values(GEO_SOURCES).some((list) => list.includes(s))) && fits("facility_reported") && fits("street") && fits("postal_or_city");
+};
+const META: Shape = { geo_summary: optional(geoSummary), supply_note: optional(text), anda_leads_note: optional(text), clinical_notice: optional(text), data_licensing: optional((v) => isObject(v) && Object.values(v).every(text)), benchmark_2026_context: optional(shaped(BENCHMARK)), medicaid_summary: optional(shaped(MEDICAID)), generated_at: text, counts: isObject, sources: listOf(shaped(SOURCE)) };
 // Registrant names can be missing in FDA data. The pages fall back to the FEI.
 const LINK: Shape = { fei: id, name: optional(text), tier, site_registered_operations: optional(listOf(text)), prose_via_source_ndc: optional(text) };
 const DRUG: Shape = {
@@ -79,6 +111,16 @@ const FACTORY: Shape = {
     water_releases: listOf(shaped(EPRTR_AMOUNT)), wastewater_transfers: listOf(shaped(EPRTR_AMOUNT)),
   })),
 };
+/** The field at fault, or null. Builds before version 9 say nothing about precision, and then must hold no point either. */
+function badPoint(f: Record<string, unknown>): string | null {
+  const { lat, lng, geo_precision: precision, geo_source: source } = f;
+  if (precision === undefined && source === undefined) return lat == null && lng == null ? null : "geo_precision";
+  if (typeof precision !== "string" || !Object.hasOwn(GEO_SOURCES, precision)) return "geo_precision";
+  if (precision === "unlocated") return source !== null ? "geo_source" : lat !== null ? "lat" : lng !== null ? "lng" : null;
+  if (!GEO_SOURCES[precision as GeoPrecision].includes(source as GeoSource)) return "geo_source";
+  if (!latitude(lat)) return "lat";
+  return longitude(lng) ? null : "lng";
+}
 const COMPANY: Shape = {
   slug: id, name: text, total_ndcs: amount, antibiotic_ndcs: amount, total_factories: amount, bsi_certified_factories: amount,
   hotspot_factories: amount, epa_flagged_factories: amount, who_pqp_products: amount, disclosure_gap_pct: optional(amount), registered_factories: optional(amount),
@@ -86,7 +128,7 @@ const COMPANY: Shape = {
   verification_quote: optional(shaped({ text, source_url: text })),
 };
 const HOTSPOT: Shape = {
-  id, name: text, region: text, lat: amount, lng: amount, factory_count: optional(amount), ndc_count: optional(amount), antibiotic_ndc_count: optional(amount),
+  id, name: text, region: text, lat: latitude, lng: longitude, factory_count: optional(amount), ndc_count: optional(amount), antibiotic_ndc_count: optional(amount),
   key_contaminants: listOf(text), studies: listOf(shaped({ measured_ng_l: optional(amount) })),
 };
 const PNEC: Shape = {
@@ -121,7 +163,12 @@ export function validateDataset<K extends DatasetName>(name: K, payload: unknown
   if (name === "meta") check(payload, META, "the file");
   else if (name === "factories") {
     if (!isObject(payload)) fail("expected factories keyed by FEI");
-    else for (const [fei, record] of Object.entries(payload)) check(record, FACTORY, `factory ${fei}`);
+    else for (const [fei, record] of Object.entries(payload)) {
+      check(record, FACTORY, `factory ${fei}`);
+      // The pages look a site up by its key and link to it by its record, so both have to name the same one.
+      const field = (record as Record<string, unknown>).fei !== fei ? "fei" : badPoint(record as Record<string, unknown>);
+      if (field) fail(`factory ${fei} has a missing or invalid "${field}"`);
+    }
   } else if (name === "spl_evidence") {
     if (!isObject(payload)) fail("expected label records keyed by NDC");
     else for (const [ndc, record] of Object.entries(payload)) check(record, SPL, `label ${ndc}`);

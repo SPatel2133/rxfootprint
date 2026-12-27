@@ -19,6 +19,7 @@ import { DrugDrawer } from "./DrugDrawer";
 import { MixedTag } from "./Evidence";
 import { FindingsStrip, WorkedExample } from "./Findings";
 import { NdcHelp, NdcHelpToggle } from "./NdcHelp";
+import { SiteLink } from "./SiteLink";
 import { Term } from "./Term";
 import { LoadError, ScopeNote, Skeleton, SkeletonRows, TierBadge, TierBar } from "./ui";
 
@@ -95,6 +96,7 @@ export function ResultRow({ drug: d, factories, onOpen }: { drug: Drug; factorie
 
 /** Named by what the reader came to do, never by who they are. */
 const TASKS = [
+  { href: "/map", label: "Explore factory map" },
   { href: "/audit", label: "Check a hospital list" },
   { href: "/canada", label: "Look up a Canadian drug (DIN)" },
   { href: "/hotspots#methodology", label: "How we know" },
@@ -237,9 +239,9 @@ export function DrugLookup() {
                 <ul className="flex flex-wrap gap-x-5 text-sm font-medium">
                   {TASKS.map((t) => (
                     <li key={t.href}>
-                      <Link href={t.href} className="link inline-flex min-h-9 items-center">
+                      <SiteLink href={t.href} className="link inline-flex min-h-9 items-center">
                         {t.label}
-                      </Link>
+                      </SiteLink>
                     </li>
                   ))}
                 </ul>

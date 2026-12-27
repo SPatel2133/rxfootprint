@@ -12,7 +12,7 @@ from xml.etree import ElementTree
 from xml.etree.ElementTree import ParseError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pipeline import equivalence, label_prose, medicaid, sources, spl
+from pipeline import equivalence, geocode, label_prose, medicaid, sources, spl
 from pipeline import who_rules as who
 
 ROUNDS = 400
@@ -371,6 +371,127 @@ def prose(case):
         check(found and found["role"] == role and name in found["text"], (found, name))
 
 
+GOVERNMENT = {"epa_echo", "us_census"}
+GEO_PAIRS = {(geocode.precision(level), source) for source, levels in geocode.LEVELS.items() for level in levels}
+
+
+def located(fields):
+    """Check one published coordinate block and say whether it has a point."""
+    check(set(fields) == set(geocode.EMPTY), fields)
+    if fields["geo_precision"] == "unlocated":
+        check(fields == geocode.EMPTY, fields)
+        return False
+    check((fields["geo_precision"], fields["geo_source"]) in GEO_PAIRS, fields)
+    for key, limit in (("lat", 90), ("lng", 180)):
+        check(type(fields[key]) is float and -limit <= fields[key] <= limit, fields)
+    return True
+
+
+def coordinates(case):
+    """Published points survive only while the registration and the evidence still agree."""
+    site, row, field, corrupt = case
+    fei = site["fei"]
+    fields, stale = geocode.lookup(site, {fei: row})
+    check(not stale and fields == {k: site[k] for k in geocode.EMPTY}, fields)
+    mapped = located(fields)
+    public, _ = geocode.lookup(site, {fei: row}, True)
+    check(public == (fields if fields["geo_source"] in GOVERNMENT else geocode.EMPTY), public)
+    check(geocode.lookup(site, {})[0] == geocode.EMPTY, "missing row kept a point")
+    check(geocode.lookup(dict(site, registration_active=False), {fei: row}) == (geocode.EMPTY, False), "inactive")
+    if site["registered_address"]:
+        changed = dict(site, **{field: (site[field] or "") + "x"})
+        check(geocode.fingerprint(changed) != row["address_sha256"], field)
+        check(geocode.lookup(changed, {fei: row}) == (geocode.EMPTY, True), "stale point kept")
+        check(changed["registered_address"] or not mapped, "point without an address")
+    if mapped:
+        check(geocode.lookup(site, {fei: {**row, **corrupt}}) == (geocode.EMPTY, True), corrupt)
+
+
+def india_proof(case):
+    """No Indian point, reviewed or automatic, is published without its own PIN evidence."""
+    site, row, delta = case
+    code = geocode.postal_code(site)
+    check(code and row["geo_precision"] == "postal_or_city" and geocode.verified_pin(site, row), row)
+    proof = row["pin_check"]
+    if "interval" in proof:
+        name, lat, west, east = proof["interval"]
+        broken = [[name, lat + delta, west, east], [name, lat, east + delta, east + 2 * delta], ["000000", lat, west, east], []]
+        broken = [{"interval": edge} for edge in broken]
+    else:
+        lat, lng = proof["vertex"]
+        broken = [dict(proof, pin="000000"), dict(proof, vertex=[lat + 1, lng]), dict(proof, vertex=[lat]), {"vertex": [lat, lng]}]
+    for bad in (None, {}, "yes", *broken):
+        result = geocode.lookup(site, {site["fei"]: dict(row, pin_check=bad)})
+        check(result == (geocode.EMPTY, True), (bad, result))
+
+
+def hubs(case):
+    """A reviewed locality needs its own name, PIN and state in the registration."""
+    site, name, wrong = case
+    pins, _state, _words, xy, level, url, _note = geocode.HUBS[name]
+    row = geocode.hub(site)
+    check(row and row["hub"] == name and geocode.point(row) == tuple(round(x, 6) for x in xy), row)
+    check((row["geo_precision"], row["geo_source"], row["source_id"]) == ("postal_or_city", "reviewed_site", url), row)
+    check(level in {"village", "city"} and geocode.postal_code(site) in pins.split(), name)
+    code = geocode.postal_code(site)
+    # FDA sometimes writes the PIN with a space, so only its last three digits are swapped.
+    head, tail = site["registered_address"].rsplit(code[3:], 1)
+    for changed in (
+        dict(site, registered_address=head + wrong + tail),
+        dict(site, region="Assam"),
+        dict(site, country="US"),
+        dict(site, registered_address=f"Plot 1, Elsewhere, {code}, India (IND)"),
+    ):
+        check(geocode.hub(changed) is None, changed)
+
+
+def square(center, half):
+    lat, lng = center
+    ring = [[lng + x * half, lat + y * half] for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))]
+    return (-90, 90, [ring])
+
+
+def district(case):
+    """The PIN polygon can overrule a district town. It never excuses a dispersed or conflicting cluster."""
+    center, offsets, away, inside, state = case
+    site = {
+        "fei": "1", "name": "A", "country": "IN", "region": "Gujarat", "city": "Anytown",
+        "address": "Plot 1", "registered_address": "Plot 1, Anytown, Gujarat 382213, India (IND)",
+    }
+    points = [(center[0] + a, center[1] + b) for a, b in offsets]
+    # Worked out here rather than with geocode.cluster, so a looser limit there fails.
+    middle = tuple(sum(axis) / len(points) for axis in zip(*points))
+    compact = all(geocode.distance(p, middle) <= 25 for p in points)
+    town = (center[0] + away, center[1])
+    pins = {"382213": [square(center if inside else (center[0] - 3, center[1]), 1)]}
+    cities = {("IN", "anytown"): [("9", "gujarat", town)]}
+    row = geocode.resolve(site, cities, {("IN", "382213"): [(state, p) for p in points]}, pins)
+    if state != "gujarat":
+        check(row["lat"] is None and "state conflicts" in row["review_note"], row)
+    elif not compact:
+        check(row["geo_source"] != "geonames_postal", row)
+    elif inside or geocode.distance(middle, town) <= 25:
+        check(row["geo_source"] == "geonames_postal" and row["geo_precision"] == "postal_or_city", row)
+    else:
+        check(row["lat"] is None and "disagree" in row["review_note"], row)
+
+
+def polygon(case):
+    """Saved PIN evidence validates offline exactly when the point is inside or within 5 km."""
+    center, half, xy = case
+    xy = tuple(round(x, 6) for x in xy)
+    areas = {"382213": [square(center, half)]}
+    proof = geocode.pin_evidence(areas, "382213", xy)
+    within = all(abs(a - b) < half for a, b in zip(center, xy))
+    corners = [(center[0] + y * half, center[1] + x * half) for x in (-1, 1) for y in (-1, 1)]
+    near = min(geocode.distance(xy, p) for p in corners) <= 5
+    check(bool(proof) == (within or near), (proof, within, near))
+    site = {"country": "IN", "registered_address": "Plot 1, District, Gujarat 382213, India (IND)"}
+    row = {"lat": xy[0], "lng": xy[1], "pin_check": proof}
+    check(geocode.verified_pin(site, row) == bool(proof), proof)
+    check(not geocode.verified_pin(dict(site, registered_address="Plot 1, District, Gujarat 382214, India (IND)"), row), proof)
+
+
 def main(seed):
     rng = random.Random(seed)
     counts, failures = Counter(), Counter()
@@ -404,7 +525,37 @@ def main(seed):
         "method": "ECA",
         "loq_ng_l": 1,
     }
+    factories, snapshot = geocode.read(geocode.DATA / "factories.json"), geocode.read(geocode.SNAPSHOT)
+    feis = sorted(factories)
+    indian = [k for k in feis if factories[k]["country"] == "IN" and factories[k]["geo_source"]]
+    reviewed = [k for k in feis if snapshot[k].get("hub")]
+    corruptions = [
+        *({key: value} for key in ("lat", "lng") for value in (float("nan"), float("inf"), 181.0, -181.0, "1.0", None, 0)),
+        {"lat": 90.5},
+        {"geo_precision": "rooftop"},
+        {"geo_precision": "unlocated"},
+        {"geo_source": "nominatim"},
+        {"locality_level": "rooftop"},
+        {"locality_level": None},
+        {"land_interval": None},
+        {"land_interval": ["ZZ", 0.0, -180, 180]},
+    ]
     for i in range(ROUNDS):
+        fei = rng.choice(feis)
+        field = rng.choice(["name", "registered_address", "country"])
+        run("coordinates", (factories[fei], snapshot[fei], field, rng.choice(corruptions)), coordinates)
+        fei = rng.choice(indian)
+        run("India PIN", (factories[fei], snapshot[fei], rng.uniform(0.01, 2)), india_proof)
+        fei = rng.choice(reviewed)
+        run("India hub", (factories[fei], snapshot[fei]["hub"], str(rng.randrange(900, 999))), hubs)
+        center = rng.uniform(9, 33), rng.uniform(70, 92)
+        spread = rng.choice([0, 0.05, 0.6])
+        offsets = [(rng.uniform(-spread, spread), rng.uniform(-spread, spread)) for _ in range(rng.randint(1, 8))]
+        state = rng.choice(["gujarat", "gujarat", "gujarat", "maharashtra"])
+        run("India district", (center, offsets, rng.uniform(-0.9, 0.9), rng.random() < 0.5, state), district)
+        half = rng.uniform(0.02, 0.5)
+        xy = tuple(x + rng.uniform(-1.4, 1.4) * half for x in center)
+        run("PIN polygon", (center, half, xy), polygon)
         name = rng.choice(names)
         res = who.WHO_PNEC[name][0] or 50
         treatment = rng.choice(["in_house", "industrial_cetp", "municipal"])

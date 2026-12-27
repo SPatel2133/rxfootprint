@@ -1,8 +1,8 @@
 import { isFdaOnly } from "./buildMode";
 import type { Meta } from "./types";
 
-/** The parts of meta.json that a citation needs. Read at build time, so any of it may be missing. */
-export type CitedMeta = Partial<Pick<Meta, "generated_at" | "build_mode" | "sources" | "data_licensing">>;
+/** The parts of meta.json that a citation or a prerendered page needs. Read at build time, so any of it may be missing. */
+export type CitedMeta = Partial<Pick<Meta, "generated_at" | "build_mode" | "sources" | "data_licensing" | "geo_summary">>;
 
 /** The title that CITATION.cff and datapackage.json use. */
 const NAME = "RxFootprint: antibiotic products, factories and environmental evidence";
@@ -24,7 +24,7 @@ export function bibtex(m: CitedMeta, url: string | null): string {
 
 const FILES: [string, string][] = [
   ["search_index.json", "Products with labelers, linked factories and evidence status"],
-  ["factories.json", "Factories with registrations, certificates and EPA records"],
+  ["factories.json", "Factories with registrations, map points, certificates and EPA records"],
   ["companies.json", "Company reporting and certificate counts"],
   ["hotspots.json", "Regional water studies"],
   ["pnec_table.json", "WHO and AMR Industry Alliance discharge targets"],

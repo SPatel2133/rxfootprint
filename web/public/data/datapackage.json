@@ -4,7 +4,7 @@
  "name": "rxfootprint",
  "title": "RxFootprint: antibiotic products, factories and environmental evidence",
  "description": "Links US drug products to manufacturing sites and to public evidence on antibiotic discharge. The canada/ files list Canadian DINs, for which no factory is public. Each resource lists the licenses of its inputs. Where several apply, meet all of them.",
- "version": "8.0.2",
+ "version": "9.0.0",
  "created": "2026-12-26T00:00:00Z",
  "keywords": [
   "antimicrobial resistance",
@@ -26,7 +26,7 @@
   {
    "name": "other-pd",
    "path": "https://www.usa.gov/government-works",
-   "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
+   "title": "US government data (FDA, DailyMed, EPA, Census, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
   },
   {
    "name": "CC-BY-NC-4.0",
@@ -56,7 +56,22 @@
   {
    "name": "CC-BY-4.0",
    "path": "https://www.eea.europa.eu/en/legal-notice",
-   "title": "Creative Commons Attribution 4.0. European Environment Agency, Industrial Reporting (E-PRTR) version 4, March 2021, from an archived copy. Extract for 14 sites."
+   "title": "Creative Commons Attribution 4.0. European Environment Agency, Industrial Reporting (E-PRTR) version 4, March 2021, from an archived copy. Includes 14 historical facility coordinates."
+  },
+  {
+   "name": "CC-BY-4.0",
+   "path": "https://www.geonames.org/",
+   "title": "GeoNames CC BY 4.0. Selected localities and aggregated postal coordinates."
+  },
+  {
+   "name": "ODbL-1.0",
+   "path": "https://www.openstreetmap.org/copyright",
+   "title": "© OpenStreetMap contributors. Selected site, street and locality points."
+  },
+  {
+   "name": "India-Post-GIS",
+   "path": "https://github.com/purushottammohanty/indiapost-gis",
+   "title": "India Post GIS via DataMeet and Purushottam Mohanty. Check upstream reuse terms."
   },
   {
    "name": "OGL-Canada-2.0",
@@ -164,6 +179,26 @@
    "path": "https://xzspj.sjz.gov.cn/attachments/1/202507/08/%E7%9F%B3%E8%8D%AF%E6%AC%A7%E6%84%8F108%E5%BE%AE%E4%B8%B8%E6%89%A9%E4%BA%A7%E9%A1%B9%E7%9B%AE%E7%8E%AF%E8%AF%8420250708091025979.pdf"
   },
   {
+   "title": "EPA ECHO FRS facility coordinates",
+   "path": "https://echodata.epa.gov/echo/echo_rest_services.get_facilities"
+  },
+  {
+   "title": "US Census Batch Geocoder",
+   "path": "https://geocoding.geo.census.gov/geocoder/locations/addressbatch"
+  },
+  {
+   "title": "GeoNames",
+   "path": "https://www.geonames.org/"
+  },
+  {
+   "title": "© OpenStreetMap contributors",
+   "path": "https://www.openstreetmap.org/copyright"
+  },
+  {
+   "title": "India Post GIS via DataMeet and Purushottam Mohanty",
+   "path": "https://github.com/purushottammohanty/indiapost-gis"
+  },
+  {
    "title": "Health Canada Drug Product Database extract",
    "path": "https://www.canada.ca/content/dam/hc-sc/documents/services/drug-product-database/allfiles.zip"
   },
@@ -185,13 +220,18 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 32419,
-   "hash": "sha256:dab0e9db71e62104fed467594e591a769f5050e03a0d5d2acf05795f34591577",
+   "bytes": 34722,
+   "hash": "sha256:40f28bbb239665c7da49f22adf8b40e6aa158a93dcc78d45fc67c7631545c693",
    "layout": "object",
    "record_count": 1,
    "schema": {
     "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
     "fields": [
+     {
+      "name": "geo_summary",
+      "type": "object",
+      "description": "Factory counts and audit distances in km. Sample reference discrepancies are not confidence radii."
+     },
      {
       "name": "generated_at",
       "type": "string"
@@ -301,7 +341,7 @@
     {
      "name": "other-pd",
      "path": "https://www.usa.gov/government-works",
-     "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
+     "title": "US government data (FDA, DailyMed, EPA, Census, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
     },
     {
      "name": "CC-BY-NC-4.0",
@@ -417,6 +457,26 @@
     {
      "title": "Environmental impact report hosted by the Shijiazhuang approval bureau, July 2025",
      "path": "https://xzspj.sjz.gov.cn/attachments/1/202507/08/%E7%9F%B3%E8%8D%AF%E6%AC%A7%E6%84%8F108%E5%BE%AE%E4%B8%B8%E6%89%A9%E4%BA%A7%E9%A1%B9%E7%9B%AE%E7%8E%AF%E8%AF%8420250708091025979.pdf"
+    },
+    {
+     "title": "EPA ECHO FRS facility coordinates",
+     "path": "https://echodata.epa.gov/echo/echo_rest_services.get_facilities"
+    },
+    {
+     "title": "US Census Batch Geocoder",
+     "path": "https://geocoding.geo.census.gov/geocoder/locations/addressbatch"
+    },
+    {
+     "title": "GeoNames",
+     "path": "https://www.geonames.org/"
+    },
+    {
+     "title": "© OpenStreetMap contributors",
+     "path": "https://www.openstreetmap.org/copyright"
+    },
+    {
+     "title": "India Post GIS via DataMeet and Purushottam Mohanty",
+     "path": "https://github.com/purushottammohanty/indiapost-gis"
     }
    ]
   },
@@ -616,7 +676,7 @@
     {
      "name": "other-pd",
      "path": "https://www.usa.gov/government-works",
-     "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
+     "title": "US government data (FDA, DailyMed, EPA, Census, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
     },
     {
      "name": "CC-BY-NC-4.0",
@@ -683,12 +743,12 @@
    "name": "factories",
    "path": "factories.json",
    "title": "Factories",
-   "description": "Establishments keyed by FDA Establishment Identifier (FEI), with registration status, EPA, BSI and regional evidence, Indian pollution board orders, reviewed wastewater routing and the EU pollutant register's archive (2007–2019).",
+   "description": "Establishments keyed by FDA Establishment Identifier (FEI), with registration status, EPA, BSI and regional evidence, Indian pollution board orders, reviewed wastewater routing and the EU pollutant register's archive (2007–2019). Coordinates range from reported facilities to locality proxies.",
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 1180108,
-   "hash": "sha256:79b19bbed456e125244371e39517de2cee644e23bd0fb87166a59fd4e8e0e2d7",
+   "bytes": 1243049,
+   "hash": "sha256:081962a5453a83d88503ecedb894d288f6aada7ef53c83a5bb2c2be177c89b8f",
    "layout": "keyed by fei",
    "record_count": 995,
    "schema": {
@@ -747,11 +807,23 @@
      },
      {
       "name": "lat",
-      "type": "any"
+      "type": "number",
+      "description": "WGS84 latitude in degrees, null when unlocated. Always read geo_precision."
      },
      {
       "name": "lng",
-      "type": "any"
+      "type": "number",
+      "description": "WGS84 longitude in degrees, null when unlocated."
+     },
+     {
+      "name": "geo_precision",
+      "type": "string",
+      "description": "facility_reported (registry), street (approximate), postal_or_city (area only) or unlocated."
+     },
+     {
+      "name": "geo_source",
+      "type": "string",
+      "description": "Source of the selected point. Null for absent, stale or rejected coordinates."
      },
      {
       "name": "tier",
@@ -841,7 +913,7 @@
     {
      "name": "other-pd",
      "path": "https://www.usa.gov/government-works",
-     "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
+     "title": "US government data (FDA, DailyMed, EPA, Census, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
     },
     {
      "name": "CC-BY-NC-4.0",
@@ -871,7 +943,22 @@
     {
      "name": "CC-BY-4.0",
      "path": "https://www.eea.europa.eu/en/legal-notice",
-     "title": "Creative Commons Attribution 4.0. European Environment Agency, Industrial Reporting (E-PRTR) version 4, March 2021, from an archived copy. Extract for 14 sites."
+     "title": "Creative Commons Attribution 4.0. European Environment Agency, Industrial Reporting (E-PRTR) version 4, March 2021, from an archived copy. Includes 14 historical facility coordinates."
+    },
+    {
+     "name": "CC-BY-4.0",
+     "path": "https://www.geonames.org/",
+     "title": "GeoNames CC BY 4.0. Selected localities and aggregated postal coordinates."
+    },
+    {
+     "name": "ODbL-1.0",
+     "path": "https://www.openstreetmap.org/copyright",
+     "title": "© OpenStreetMap contributors. Selected site, street and locality points."
+    },
+    {
+     "name": "India-Post-GIS",
+     "path": "https://github.com/purushottammohanty/indiapost-gis",
+     "title": "India Post GIS via DataMeet and Purushottam Mohanty. Check upstream reuse terms."
     }
    ],
    "sources": [
@@ -914,6 +1001,26 @@
     {
      "title": "Environmental impact report hosted by the Shijiazhuang approval bureau, July 2025",
      "path": "https://xzspj.sjz.gov.cn/attachments/1/202507/08/%E7%9F%B3%E8%8D%AF%E6%AC%A7%E6%84%8F108%E5%BE%AE%E4%B8%B8%E6%89%A9%E4%BA%A7%E9%A1%B9%E7%9B%AE%E7%8E%AF%E8%AF%8420250708091025979.pdf"
+    },
+    {
+     "title": "EPA ECHO FRS facility coordinates",
+     "path": "https://echodata.epa.gov/echo/echo_rest_services.get_facilities"
+    },
+    {
+     "title": "US Census Batch Geocoder",
+     "path": "https://geocoding.geo.census.gov/geocoder/locations/addressbatch"
+    },
+    {
+     "title": "GeoNames",
+     "path": "https://www.geonames.org/"
+    },
+    {
+     "title": "© OpenStreetMap contributors",
+     "path": "https://www.openstreetmap.org/copyright"
+    },
+    {
+     "title": "India Post GIS via DataMeet and Purushottam Mohanty",
+     "path": "https://github.com/purushottammohanty/indiapost-gis"
     }
    ]
   },
@@ -1031,7 +1138,7 @@
     {
      "name": "other-pd",
      "path": "https://www.usa.gov/government-works",
-     "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
+     "title": "US government data (FDA, DailyMed, EPA, Census, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
     }
    ],
    "sources": [
@@ -1249,7 +1356,7 @@
     {
      "name": "other-pd",
      "path": "https://www.usa.gov/government-works",
-     "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
+     "title": "US government data (FDA, DailyMed, EPA, Census, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
     },
     {
      "name": "ATMF-terms",
@@ -1329,11 +1436,13 @@
      },
      {
       "name": "lat",
-      "type": "number"
+      "type": "number",
+      "description": "WGS84 latitude in degrees, null when unlocated. Always read geo_precision."
      },
      {
       "name": "lng",
-      "type": "number"
+      "type": "number",
+      "description": "WGS84 longitude in degrees, null when unlocated."
      },
      {
       "name": "factory_count",
@@ -1486,6 +1595,26 @@
     {
      "title": "Environmental impact report hosted by the Shijiazhuang approval bureau, July 2025",
      "path": "https://xzspj.sjz.gov.cn/attachments/1/202507/08/%E7%9F%B3%E8%8D%AF%E6%AC%A7%E6%84%8F108%E5%BE%AE%E4%B8%B8%E6%89%A9%E4%BA%A7%E9%A1%B9%E7%9B%AE%E7%8E%AF%E8%AF%8420250708091025979.pdf"
+    },
+    {
+     "title": "EPA ECHO FRS facility coordinates",
+     "path": "https://echodata.epa.gov/echo/echo_rest_services.get_facilities"
+    },
+    {
+     "title": "US Census Batch Geocoder",
+     "path": "https://geocoding.geo.census.gov/geocoder/locations/addressbatch"
+    },
+    {
+     "title": "GeoNames",
+     "path": "https://www.geonames.org/"
+    },
+    {
+     "title": "© OpenStreetMap contributors",
+     "path": "https://www.openstreetmap.org/copyright"
+    },
+    {
+     "title": "India Post GIS via DataMeet and Purushottam Mohanty",
+     "path": "https://github.com/purushottammohanty/indiapost-gis"
     }
    ]
   },
@@ -1650,7 +1779,7 @@
     {
      "name": "other-pd",
      "path": "https://www.usa.gov/government-works",
-     "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
+     "title": "US government data (FDA, DailyMed, EPA, Census, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
     },
     {
      "name": "CC-BY-NC-4.0",
@@ -1844,7 +1973,7 @@
    "mediatype": "application/json",
    "encoding": "utf-8",
    "bytes": 4188,
-   "hash": "sha256:e1341a498a29bfafaa555760db6597dee7a164a8a8b7ab07d8510b18f014ab7c",
+   "hash": "sha256:228c71f77920416c4ce2523c64a3f2f653d2b6950c88644d8d00fa6c5bedd168",
    "layout": "object",
    "record_count": 1,
    "schema": {

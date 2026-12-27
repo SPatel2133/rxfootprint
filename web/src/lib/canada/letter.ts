@@ -1,5 +1,6 @@
 import { toCsv } from "../csv";
 import { oneLine } from "../format";
+import { wordTable } from "../lookup";
 import { AMRIA_PNEC_URL, WHO_GUIDANCE_URL } from "../pnec";
 import type { IngredientPnec, Pnec } from "../types";
 import type { CanadaRow } from "./audit";
@@ -73,7 +74,7 @@ export interface CanadaLetterOptions {
 
 // ---------- French ----------
 
-const FRENCH: Record<string, string> = {
+const FRENCH = wordTable({
   "clavulanic acid": "acide clavulanique", "fusidic acid": "acide fusidique", "fusidate sodium": "fusidate de sodium", nitrofurantoin: "nitrofurantoïne", trimethoprim: "triméthoprime",
   sulfamethoxazole: "sulfaméthoxazole", metronidazole: "métronidazole", linezolid: "linézolide", isoniazid: "isoniazide", rifampin: "rifampine", rifampicin: "rifampicine", tigecycline: "tigécycline",
   tetracycline: "tétracycline", ertapenem: "ertapénem", imipenem: "imipénem", meropenem: "méropénem", aztreonam: "aztréonam", cephalexin: "céphalexine", cefazolin: "céfazoline",
@@ -82,7 +83,7 @@ const FRENCH: Record<string, string> = {
   "polymyxin b sulfate": "sulfate de polymyxine B", cilastatin: "cilastatine", "penicillin g": "pénicilline G", "penicillin g benzathine": "pénicilline G benzathine", "penicillin v potassium": "pénicilline V potassique",
   benzylpenicillin: "benzylpénicilline", phenoxymethylpenicillin: "phénoxyméthylpénicilline", erythromycin: "érythromycine", neomycin: "néomycine", "ethambutol hydrochloride": "chlorhydrate d’éthambutol",
   "tetracycline hydrochloride": "chlorhydrate de tétracycline", chloramphenicol: "chloramphénicol", framycetine: "framycétine", "framycetin sulfate": "sulfate de framycétine",
-};
+});
 /** Most antibiotic names only gain an "e". Anything not listed or covered stays as Health Canada writes it in English. */
 const frenchName = (name: string) => FRENCH[name.toLowerCase()] ?? name.replace(/(cillin|mycin|micin|floxacin)$/i, "$1e");
 const frenchList = (names: string) => names.split(" and ").map(frenchName).join(" et ");

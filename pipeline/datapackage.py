@@ -7,7 +7,7 @@ import re
 
 PROFILE = "https://datapackage.org/profiles/2.0/datapackage.json"
 TABLE_SCHEMA = "https://datapackage.org/profiles/2.0/tableschema.json"
-VERSION = "8.0.2"
+VERSION = "9.0.0"
 KNEIS_SOURCE = "Kneis et al. (2025), ISME Journal"
 KNEIS_URL = "https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/"
 FILENAME = "datapackage.json"
@@ -15,7 +15,7 @@ FILENAME = "datapackage.json"
 GOVERNMENT = {
     "name": "other-pd",
     "path": "https://www.usa.gov/government-works",
-    "title": "US government data (FDA, DailyMed, EPA, CMS), generally US public domain. "
+    "title": "US government data (FDA, DailyMed, EPA, Census, CMS), generally US public domain. "
     "Label text written by manufacturers may carry separate rights.",
 }
 PROPUBLICA = {
@@ -62,7 +62,7 @@ EEA = {
     "name": "CC-BY-4.0",
     "path": "https://www.eea.europa.eu/en/legal-notice",
     "title": "Creative Commons Attribution 4.0. European Environment Agency, Industrial Reporting (E-PRTR) version 4, March "
-    "2021, from an archived copy. Extract for 14 sites.",
+    "2021, from an archived copy. Includes 14 historical facility coordinates.",
 }
 KNEIS = {
     "name": "CC-BY-4.0",
@@ -77,6 +77,15 @@ LICENSES = {
     "bsi": BSI,
     "atmf": ATMF,
     "eea": EEA,
+    "geonames": {"name": "CC-BY-4.0", "path": "https://www.geonames.org/",
+                 "title": "GeoNames CC BY 4.0. Selected localities and aggregated postal coordinates."},
+    "osm": {"name": "ODbL-1.0", "path": "https://www.openstreetmap.org/copyright",
+            "title": "© OpenStreetMap contributors. Selected site, street and locality points."},
+    "india_post": {
+        "name": "India-Post-GIS",
+        "path": "https://github.com/purushottammohanty/indiapost-gis",
+        "title": "India Post GIS via DataMeet and Purushottam Mohanty. Check upstream reuse terms.",
+    },
     "canada": CANADA,
     "canada_web": CANADA_WEB,
     "kneis": KNEIS,
@@ -96,6 +105,11 @@ THIRD_PARTY_TERMS = {
     "linked, not redistributed.",
     "company_reports": "Company sustainability reports: rights reserved by each company. Short factual summaries, and a few "
     "short quotations with links.",
+    "geonames": "GeoNames, https://www.geonames.org/ (CC BY 4.0). Selected places and postal means.",
+    "osm": "© OpenStreetMap contributors, ODbL 1.0. https://www.openstreetmap.org/copyright",
+    "india_post": "India Post GIS offices and PIN boundaries via DataMeet and Purushottam Mohanty. "
+    "The mirror specifies no separate licence. Check upstream terms before reuse. "
+    "https://github.com/purushottammohanty/indiapost-gis",
     "eea_eprtr": "European Environment Agency, Industrial Reporting (E-PRTR) version 4, March 2021, archived copy. CC BY 4.0. "
     "Attribute the EEA. The figures are historical (2007–2019).",
     "kneis_2025": "Kneis et al. (2025), The ISME Journal, doi:10.1093/ismejo/wraf172. CC BY 4.0. Used in canada/drugs.json only.",
@@ -128,12 +142,13 @@ FILES = {
         "Factories",
         (
             "Establishments keyed by FDA Establishment Identifier (FEI), with registration status, EPA, BSI and regional evidence, "
-            "Indian pollution board orders, reviewed wastewater routing and the EU pollutant register's archive (2007–2019)."
+            "Indian pollution board orders, reviewed wastewater routing and the EU pollutant register's archive (2007–2019). Coordinates range from reported facilities to locality proxies."
         ),
         "keyed by fei",
-        ("government", "propublica", "bsi", "atmf", "who", "amria", "eea"),
+        ("government", "propublica", "bsi", "atmf", "who", "amria", "eea", "geonames", "osm", "india_post"),
         (
             "fda_decrs", "propublica_rx_inspector", "dailymed_spl", "epa_echo", "bsi_directory", "ngt_oa_24_2023", "eea_eprtr",
+            "us_census", "epa_frs", "geonames", "osm", "india_post",
             "wastewater_3005430968", "wastewater_3003802432", "wastewater_3009831352", "wastewater_2000021110",
         ),
     ),
@@ -243,6 +258,11 @@ DESCRIPTIONS = {
     "verification_quote": "Text copied word for word from the company's report. Null where only a summary exists",
     "parent_disclosure_unconfirmed": "The parent publishes results, but nothing read shows they cover this site, so it gets "
     "no company tier. Missing means not applicable",
+    "lat": "WGS84 latitude in degrees, null when unlocated. Always read geo_precision.",
+    "lng": "WGS84 longitude in degrees, null when unlocated.",
+    "geo_precision": "facility_reported (registry), street (approximate), postal_or_city (area only) or unlocated.",
+    "geo_source": "Source of the selected point. Null for absent, stale or rejected coordinates.",
+    "geo_summary": "Factory counts and audit distances in km. Sample reference discrepancies are not confidence radii.",
     "eprtr_archive": "EU pollutant register archive, 2007–2019. General industrial pollutants only, no antibiotics. Sets no "
     "tier or flag",
     "epa_echo": "EPA compliance record. epa_caveat_note explains matches that need care. The programs do not measure "

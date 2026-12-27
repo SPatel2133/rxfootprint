@@ -69,7 +69,32 @@ export interface Meta {
   clinical_notice?: string | null;
   /** How far a same-application lead can be trusted. */
   anda_leads_note?: string | null;
+  /** How factory points were found and checked. Missing before version 9. */
+  geo_summary?: GeoSummary | null;
   sources: Source[];
+}
+
+/** How closely a factory's point is known. "unlocated" has no point, and must never be drawn at a country's centre. */
+export type GeoPrecision = "facility_reported" | "street" | "postal_or_city" | "unlocated";
+export type GeoSource = "epa_echo" | "eea_eprtr" | "us_census" | "geonames_postal" | "geonames_city" | "reviewed_site";
+
+/** Distance between our point and an independent one, over a sample of `n`. */
+export interface GeoError {
+  n: number;
+  median: number;
+  p90: number;
+}
+
+export interface GeoSummary {
+  total_factories: number;
+  mapped_count: number;
+  unlocated_count: number;
+  by_precision: Record<GeoPrecision, number>;
+  by_source: Partial<Record<GeoSource, number>>;
+  stale_count?: number;
+  missing_count?: number;
+  method_error_km?: Record<string, GeoError>;
+  source_error_km: Partial<Record<GeoSource, GeoError>>;
 }
 
 /** National CMS Medicaid outpatient volume behind the indexed antibiotics. Spend is before rebates. */
@@ -453,8 +478,14 @@ export interface Factory {
   city: string | null;
   region: string | null;
   country: string;
+  /** FDA's address line word for word, with city, region and country. */
+  registered_address?: string | null;
   lat: number | null;
   lng: number | null;
+  /** Missing before version 9, which held no points. */
+  geo_precision?: GeoPrecision;
+  /** Null for an unlocated site. */
+  geo_source?: GeoSource | null;
   ndc_count: number;
   antibiotic_ndc_count: number;
   api_mfr_count: number;

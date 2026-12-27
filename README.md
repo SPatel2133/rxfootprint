@@ -4,9 +4,13 @@
 
 Manufacturers are held accountable for drug quality, not the pollution generated from it. RxFootprint shows where the public record on that pollution stops. It holds no antibiotic discharge measurements for any factory and gives no pollution score.
 
-![RxFootprint v8.0.2 home screen showing the active-ingredient finding (96.9%), how many products have no factory on record, task shortcuts, search, and the worked ceftriaxone 67184-1007 chain.](docs/images/drug-lookup.png)
+![RxFootprint v9.0.0 home screen showing the active-ingredient finding (96.9%), how many products have no factory on record, task shortcuts, search, and the worked ceftriaxone 67184-1007 chain.](docs/images/drug-lookup.png)
 
-*Live screenshot from version 8.0.2.*
+*Live screenshot from version 9.0.0.*
+
+![RxFootprint v9.0.0 interactive factory globe showing 769 of 995 US-linked drug factories, accountability tiers, precision rings, and search rail.](docs/images/factory-globe.png)
+
+*Live screenshot from version 9.0.0.*
 
 Every record follows one chain: **product label → declared operation → establishment → certificate or regulatory record → what is still left to ask.**
 
@@ -20,13 +24,18 @@ Every record follows one chain: **product label → declared operation → estab
    - Labels that share one FDA application are marked. Several names on the box can be one source.
    - Weak evidence is named as such. A maker known only from text on the label is an **unconfirmed label-text match**, and a site named by another label under the same application is a **lead, not a link**. Neither brings any site record with it.
    - Fourteen European sites show the EU pollutant register's archive (2007–2019). It covers general industrial pollutants and no antibiotic.
-2. **Audit a formulary (`/audit`).** Paste or upload a list, or load the 25-line hospital sample (16 injectables). Your list stays in the browser. You get:
+2. **Explore the factory map (`/map`).** Interactive 3D globe (MapLibre GL JS v6 with bundled Natural Earth 50m geometry at zoom 0–5) that zooms smoothly down to keyless OpenFreeMap street tiles (zoom 5–15) for verified sites.
+   - Maps **769 of 995 (77.3%)** US-linked factories across three precision levels: **135** registry-reported facility points (121 US EPA ECHO, 14 historical EU E-PRTR), **171** street-level points (158 US Census, 13 reviewed), and **463** postal or locality approximations (294 GeoNames postal, 77 GeoNames city, 92 reviewed localities). The other **226** sites stay honestly unlocated and are never placed on a country center.
+   - Solid dots mark facility-reported and street-level locations (never claiming rooftop accuracy); hollow rings mark postal or city areas, with measured 90th-percentile uncertainty discs at zoom 8+. Shared coordinates open a selectable multi-site list without spiderfying.
+   - Hub shortcuts jump to Patancheru, Baddi, Ahmedabad (20 of 24 sites mapped), Jinan, Northern Italy and New Jersey, and search filters by drug, brand, NDC, labeler or factory.
+   - **Privacy preserved:** typed searches stay in `#` URL hashes in your browser. Only `/map` allows street-tile requests to `https://tiles.openfreemap.org` once zoomed past zoom 5, using a self-hosted worker (no `blob:`). Every other route keeps a strict `connect-src 'self'; worker-src 'none'` policy, with plain `<a>` links entering and leaving `/map`. Browsers without WebGL2 fall back to an SVG flat world map plus the full searchable site list; blocked or offline tiles cap zoom at 5 with a plain notice. See the [geocoding audit](docs/geocoding-audit.md).
+3. **Audit a formulary (`/audit`).** Paste or upload a list, or load the 25-line hospital sample (16 injectables). Your list stays in the browser. You get:
    - a CSV report and a one-page brief for a P&T committee
    - **letters to the labelers you buy from.** Every labeler with an evidence gap gets one, including the labelers of products with no linked factory. A toggle groups the letters by linked factory instead. Each comes with a technical annex and a product schedule (CSV)
    - **optional contract columns:** `contract_number`, `award_tier`, `contract_expiry`, `unit_price` and `unit_of_measure`. Contracts that end within 180 days are marked and their letters come first. Cartons are never added to vials
    - a **Follow-Up Register** kept in this browser's local storage, with CSV and JSON export. It tells a firm that `refused` or `claimed_confidential` from one that was never asked
-3. **Company openness (`/leaderboard`).** Shows 44 companies: 14 reviewed against the AMR Benchmark (Lupin and Dr. Reddy's only in its 2018 edition) and 30 judged on their own reports. **None of those 30 publishes results against antibiotic limits** in what we read. 23 publish general environmental reports only, which has its own filter. Each entry gives the company's reporting, which sites its claims leave out, its linked sites, how many FDA registers today, and its BSI certificates worldwide. For example, 11 of Teva's 20 linked sites have a current FDA registration. The page also gives the 2026 AMR Benchmark's 17 companies in context: 10 report on their own sites, 8 on suppliers, and none reports meeting WHO's Stringent level before release.
-4. **Read the studies and methods (`/hotspots`).** Covers published water studies around Patancheru–Bollaram and Baddi, India, and the Pearl River Delta, China. No finding is attributed to a particular factory. The page also has a pathway diagram, WHO's Good and Stringent rules side by side, a policy timeline, a glossary, license terms by source and a citation box.
+4. **Company openness (`/leaderboard`).** Shows 44 companies: 14 reviewed against the AMR Benchmark (Lupin and Dr. Reddy's only in its 2018 edition) and 30 judged on their own reports. **None of those 30 publishes results against antibiotic limits** in what we read. 23 publish general environmental reports only, which has its own filter. Each entry gives the company's reporting, which sites its claims leave out, its linked sites, how many FDA registers today, and its BSI certificates worldwide. For example, 11 of Teva's 20 linked sites have a current FDA registration. The page also gives the 2026 AMR Benchmark's 17 companies in context: 10 report on their own sites, 8 on suppliers, and none reports meeting WHO's Stringent level before release.
+5. **Read the studies and methods (`/hotspots`).** Covers published water studies around Patancheru–Bollaram and Baddi, India, and the Pearl River Delta, China. No finding is attributed to a particular factory. The page also has a pathway diagram, WHO's Good and Stringent rules side by side, a policy timeline, a glossary, license terms by source and a citation box.
 
 **Certificate expiry warnings.** A certificate with 30 days or fewer left is marked `expiring_soon`, and one past its date `expired`. The browser rechecks the date on the day you look. Two certificates at Mylan's Waluj site, KM 788566 and KM 814095, expire on 9 January 2027. Neither credits a product in the index.
 
@@ -63,7 +72,7 @@ Rebuild with `python3 -m pipeline.canada`. Add `--refresh` to download the sourc
 
 ## What the US data covers
 
-Version 8.0.2, built 26 December 2026 (UTC). Counts come from [`meta.json`](web/public/data/meta.json) and the files beside it.
+Version 9.0.0, built 26 December 2026 (UTC). Counts come from [`meta.json`](web/public/data/meta.json) and the files beside it.
 
 **No public record names the maker of the active ingredient for 96.9% of US-linked antibiotics** (3,710 of 3,829). The share rose from 96.6% in version 7 because 304 more products now have a site, and none of the new links says who made the ingredient. One application can sit behind many product codes, so the gap is also given by application:
 
@@ -83,6 +92,7 @@ Version 8.0.2, built 26 December 2026 (UTC). Counts come from [`meta.json`](web/
 | Product–factory links | 48,725 (47,703 from ProPublica, 409 from the product's own label, 425 from a verified source label, 18 of them two steps away, and 188 from label text) |
 | Links known only from an address match | 987 among searchable products, each marked unconfirmed |
 | Factories | 995 (949 with a current FDA registration) |
+| Factories with a map point | 769 of 995 (77.3%): 135 registry-reported, 171 street, 463 postal/city; 226 unlocated |
 | BSI certificates in our reviewed set | 57, at 16 US-linked sites |
 | Products that earn certificate credit | 79 (36 at Qilu Antibiotics, 18 at Sandoz, 14 at ACS Dobfar, 9 at Pfizer Ireland, 2 at Wyeth Lederle, Catania) |
 | Products with a more-documented AB- or AP-rated option | 876 (648 antibiotics) |
@@ -146,6 +156,8 @@ Products with no linked site are included. A labeler's reporting does not show w
 
 The two site sources are not independent. The AI reviewer approved 188 of the 194 label-text matches in version 8.0.0, and the other 6 are gone. No person has checked them against a second source. The audit also logs what versions 3 to 8 got wrong.
 
+**[Read the geocoding audit](docs/geocoding-audit.md).** An AI-assisted desk check compared 60 mapped factories (including 27 Indian registrations) against independent references: median / 90th-percentile discrepancy was `0.128 / 0.438 km` for registry-reported points, `0.155 / 0.410 km` for street points, `2.778 / 7.480 km` for postal means and `2.211 / 6.214 km` for cities/reviewed localities. A separate 15-site desk check of newly added Indian industrial localities had a median discrepancy of `1.29 km` (max `2.14 km`). No human field verification took place.
+
 ## Quick start
 
 Needs Python 3.9 or later and Node 22.12 or later.
@@ -170,13 +182,13 @@ Set `NEXT_PUBLIC_SITE_URL` when you build for a public address. Canonical links,
 
 | Step | What it does |
 |---|---|
-| Unit tests | 167 Python tests and 655 web tests (Vitest) |
-| Property fuzzers | `tests/fuzz_rxfootprint.py` and `web/tests/fuzz_web.mjs`, each with seeds 42, 1337 and 99999: 28,638 trials, 0 failures |
+| Unit tests | 179 Python tests and 697 web tests (Vitest) |
+| Property fuzzers | `tests/fuzz_rxfootprint.py` (7,560 × 3) and `web/tests/fuzz_web.mjs` (5,907 × 3), each with seeds 42, 1337 and 99999: 40,401 trials, 0 failures |
 | Type check and production build | Next.js |
-| Browser journey | `npm run test:journey` checks the prerendered HTML and headers, then drives headless Chrome through the production build: 39 steps, one for the HTML and 19 each at 1280×900 and 390×844 |
+| Browser journey | `npm run test:journey` checks the prerendered HTML and CSP headers, then drives headless Chrome through the production build: 59 steps across HTML/headers, 1280×900 and 390×844 |
 
 - The journey **skips** if Chrome is not installed. Run `npm run test:journey -- --require-browser` to make that a failure.
-- Two of the 39 steps test the expiry warning. They run only while a certificate is near or past its end date.
+- Two of the 59 steps test the expiry warning. They run only while a certificate is near or past its end date.
 - Lint is skipped if Ruff is not installed.
 - GitHub CI runs the Python tests on 3.9 and 3.12, the web tests, both fuzzers, lint, type check and build. It does not run the browser journey.
 
@@ -188,12 +200,13 @@ What the fuzzers first broke, and what changed, is in the [break report](docs/br
 python3 pipeline/build_data.py --fda-only --out <DIR>
 ```
 
-This writes a separate dataset from FDA, DailyMed, EPA and CMS Medicaid inputs, with no ProPublica rows, no WHO, AMRIA or BSI data and no Indian orders. A version 8.0.2 run on 26 December 2026, with 3,039 of the 3,040 label sets it asks for already in the cache, gave 3,707 searchable antibiotics. Of those, 2,989 link to a site, 133 of them only by unconfirmed label text, through 4,421 links to 268 sites. It is meant for commercial reuse but is not legal clearance.
+This writes a separate dataset from FDA, DailyMed, EPA, US Census and CMS Medicaid inputs, with no ProPublica rows, no WHO, AMRIA, BSI, GeoNames or OSM data and no Indian orders. A version 8.0.2 run on 26 December 2026, with 3,039 of the 3,040 label sets it asks for already in the cache, gave 3,707 searchable antibiotics. Of those, 2,989 link to a site, 133 of them only by unconfirmed label text, through 4,421 links to 268 sites. In version 9.0.0, it retains EPA and US Census coordinates only (38 FEIs absent from the full snapshot stay unlocated). It is meant for commercial reuse but is not legal clearance.
 
 The web app recognizes this build. A banner on every page says which sources are missing, and the lookup, audit, brief, CSV and supplier letters say "not checked" where a full build would report a search result. The letters ask the supplier for its certificates and discharge targets directly. See the [methodology](docs/methodology-and-citations.md#licensing).
 
 ## Limits
 
+- **Factory map coordinates are approximate, not discharge points.** Only 135 of 995 sites have registry-reported coordinates (121 EPA ECHO, 14 historical EU E-PRTR). Another 634 use street interpolations, postal means or locality proxies, and 226 stay unlocated. No human field verification took place. Zooming past zoom 5 on `/map` loads street tiles from OpenFreeMap, while typed searches stay in the browser.
 - **No external practitioner has tested this yet.** The [test protocol](docs/practitioner-validation-protocol.md) is written, and no one has completed it.
 - **Missing evidence is not evidence of pollution.** "Undisclosed" means we found no public disclosure or certificate. A "more-documented" option has more public paperwork, not proven lower emissions.
 - **A label is not a batch record.** It lists the sites declared for a product, not the one that made your bottle. Listing is not FDA approval (21 CFR 207.77).
@@ -214,7 +227,12 @@ The web app recognizes this build. A banner on every page says which sources are
 
 | Source | Terms |
 |---|---|
-| FDA, DailyMed, EPA and CMS | Generally US public domain. Label text may carry separate rights |
+| FDA, DailyMed, EPA, US Census and CMS | Generally US public domain. Label text may carry separate rights |
+| Natural Earth (`web/public/geo/world-50m.json`) | Public domain |
+| GeoNames (`cities1000`, postal codes) | [CC BY 4.0](https://www.geonames.org/). Selected places and postal means |
+| OpenStreetMap & OpenFreeMap | [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Selected reviewed locations and runtime street tiles on `/map` |
+| India Post GIS PIN boundaries & offices | Via DataMeet and [Purushottam Mohanty](https://github.com/purushottammohanty/indiapost-gis) (sourced from `data.gov.in`). Mirror specifies no separate licence; check upstream terms before reuse |
+| Ordnance Survey Ireland 2024 boundary via geoBoundaries | [CC BY 4.0](https://www.geoboundaries.org/api/current/gbOpen/IRL/ADM0/). Used to check two coastal Irish coordinates |
 | ProPublica [`rx-inspector-data`](https://github.com/propublica/rx-inspector-data) | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) |
 | WHO 2024 guidance, Annex 1 | [CC BY-NC-SA 3.0 IGO](https://creativecommons.org/licenses/by-nc-sa/3.0/igo/). WHO has not endorsed this work |
 | AMRIA PNEC table | All rights reserved. Redistribution needs AMRIA's permission |
@@ -234,8 +252,8 @@ The web app recognizes this build. A banner on every page says which sources are
 - [tests/](tests/): Python tests, offline fixtures and the pipeline fuzzer
 - [web/](web/): Next.js app, with unit tests in `src/lib/__tests__/` and the fuzzer and browser journey in `tests/`
 - `web/public/data/`: the prebuilt dataset
-- [docs/](docs/): [methodology and sources](docs/methodology-and-citations.md), [practitioner test protocol](docs/practitioner-validation-protocol.md), [outreach playbook](docs/outreach-playbook.md), [accuracy audit](docs/accuracy-audit.md) and [break report](docs/break-report.md)
-- [SPEC.md](SPEC.md): version 8.0.2 design and data contracts
+- [docs/](docs/): [methodology and sources](docs/methodology-and-citations.md), [practitioner test protocol](docs/practitioner-validation-protocol.md), [outreach playbook](docs/outreach-playbook.md), [accuracy audit](docs/accuracy-audit.md), [geocoding audit](docs/geocoding-audit.md) and [break report](docs/break-report.md)
+- [SPEC.md](SPEC.md): version 9.0.0 design and data contracts
 - [LICENSE](LICENSE): MIT for the code, and the third-party data notice
 - [CITATION.cff](CITATION.cff) and [`datapackage.json`](web/public/data/datapackage.json): how to cite the data, and each file's fields, sources and licenses
 - [.github/workflows/](.github/workflows/): CI, and a quarterly data refresh that opens a pull request

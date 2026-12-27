@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ChevronDown, Flag, Link2, Scale, X } from "lucide-react";
+import { ArrowRight, ChevronDown, Flag, Link2, MapPin, Scale, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { applicationText, DOCUMENTATION_NOTE, findAlternatives, OPTIONS_NOT_COMPARED, supplyStatus, type Alternative } from "@/lib/alternatives";
@@ -22,6 +22,7 @@ import { CertificateScope, ChangeChecks, EvidenceMatrix, ExpiryBadge, ExpiryNoti
 import { EpaRecord } from "./EpaRecord";
 import { LabelDeclarations, LabelProse, LotNote } from "./LabelDeclarations";
 import { RegulatoryOrders, WastewaterDestination } from "./Orders";
+import { MapLink } from "./SiteLink";
 import { AndaLead, EprtrArchive } from "./SiteRecords";
 import { Term } from "./Term";
 import { CLINICAL_NOTE, Fact, LevelTag, LoadError, ScopeNote, Skeleton, Source, TierBadge } from "./ui";
@@ -89,6 +90,9 @@ export function RoleText({ role, labelState, labelRead = true, labelNamesOthers,
     </>
   );
 }
+
+/** Has a point on the factory map. */
+const isPlaced = (f: Factory | undefined): boolean => f?.lat != null && f.geo_precision !== undefined && f.geo_precision !== "unlocated";
 
 const WARNING = "inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[13px] leading-5 font-medium";
 
@@ -201,7 +205,12 @@ export function SitePanel({
           )}
 
           <dl className="mt-3 border-t border-line pt-2">
-            {site?.address && <Fact term="Address">{[site.address, site.city, site.region].filter((x) => x !== null).map(titleCase).join(", ")}</Fact>}
+            {site?.address && (
+              <Fact term="Address">
+                {[site.address, site.city, site.region].filter((x) => x !== null).map(titleCase).join(", ")}
+                {isPlaced(site) && <MapLink fei={site.fei} className="link block w-fit">Show on map</MapLink>}
+              </Fact>
+            )}
             <Fact term={<Term id="fei">FDA facility ID</Term>}>
               <span className="font-mono text-[13px]">{link.fei}</span>
             </Fact>
@@ -424,6 +433,7 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
       ? { alternatives: findAlternatives(drug, equivalents), supply: supplyStatus(drug, equivalents), equivalents }
       : { alternatives: [], supply: "not_comparable" as const, equivalents };
   }, [drug, drugs, factoryMap]);
+  const placed = drug?.factories.filter((f) => isPlaced(factoryMap?.[f.fei])).length ?? 0;
   const rows = drug && evidenceMatrix(drug, factoryMap, { spl: splMap, buildMode });
   const verdict = rows && evidenceVerdict(drug, rows, splMap);
   const caveat = drug && linkCaveat(drug);
@@ -574,6 +584,14 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
                     : drug.factories.every(isLabelTextLink)
                       ? "An unconfirmed match between the text on a label and one FDA registration. Nothing on that site’s record attaches to this product."
                       : "Links between this product and FDA-registered sites, from ProPublica’s historical data or the current label. Certificates, company reporting and EPA records attach to these sites."}
+                </p>
+              )}
+              {placed > 0 && (
+                <p className="mt-1 text-sm">
+                  <MapLink ndc={drug.ndc} className="link inline-flex min-h-9 items-center gap-1.5 font-medium">
+                    <MapPin className="size-4" aria-hidden="true" /> View sites on map
+                  </MapLink>
+                  {placed < drug.factories.length && <span className="ml-2 text-ink-2">{placed} of {drug.factories.length} have a position</span>}
                 </p>
               )}
               {factories.state.status === "error" && (

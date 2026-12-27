@@ -14,6 +14,7 @@ if __package__:
     from . import (
         datapackage,
         equivalence,
+        geocode,
         indian_orders,
         label_prose,
         medicaid,
@@ -30,6 +31,7 @@ if __package__:
 else:
     import datapackage
     import equivalence
+    import geocode
     import indian_orders
     import label_prose
     import medicaid
@@ -519,8 +521,7 @@ def factory(row, registration, echo, build_date=None, fda_only=False, expires=No
         registration_active=bool(raw) and (expires or "9999") >= (build_date or utc_today()).isoformat(),
         registration_expiration_date=expires,
         country=country,
-        lat=None,
-        lng=None,
+        **geocode.EMPTY,
         tier=tier,
         bsi_amr=certified,
         epa_echo=epa,
@@ -1262,13 +1263,17 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
         sources.append(dict(cms, coverage=medicaid.SCOPE_NOTE))
     if not fda_only:
         sources.extend([*summaries.reviewed_sources(hot), indian_orders.source(), *reviewed_sites.sources()])
+    snapshot = geocode.read(geocode.SNAPSHOT)
+    geo_summary = geocode.summarize(factories, snapshot, fda_only)
+    sources.extend(geocode.attribution(snapshot, fda_only))
     meta = {
+        "geo_summary": geo_summary,
         "generated_at": build_date.isoformat() + "T00:00:00Z",
         "build_mode": "fda_only" if fda_only else "full",
         "spl_coverage": spl_coverage,
         "search_index_source": src.provenance("ndc.zip", "PRODUCT_NDC"),
         "data_licensing": {
-            "fda_epa": "US government data (FDA, DailyMed, EPA, CMS) generally in the public domain. Third-party label content may have separate rights.",
+            "fda_epa": "US government data (FDA, DailyMed, EPA, Census, CMS) generally in the public domain. Third-party label content may have separate rights.",
         },
         "counts": counts,
         "sources": sources,

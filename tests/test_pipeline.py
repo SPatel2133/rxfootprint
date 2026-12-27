@@ -201,7 +201,7 @@ class EchoTests(unittest.TestCase):
             meta = json.loads((out / "meta.json").read_bytes())
             self.assertEqual(
                 {s["id"] for s in meta["sources"]},
-                {"openfda_ndc", "fda_decrs", "orange_book", "epa_echo", "dailymed_spl", medicaid.SOURCE_ID},
+                {"openfda_ndc", "fda_decrs", "orange_book", "epa_echo", "epa_frs", "us_census", "dailymed_spl", medicaid.SOURCE_ID},
             )
             self.assertNotIn("medicaid_summary", meta)
             self.assertNotIn("quality_metrics", meta)
@@ -558,8 +558,8 @@ class PipelineTests(unittest.TestCase):
                 self.assertFalse(
                     any(f[k] for k in ("city", "address", "region", "hotspot_id", "epa_echo", "bsi_amr"))
                 )
-            self.assertIsNone(f["lat"])
-            self.assertIsNone(f["lng"])
+            for field in ("lat", "lng", "geo_source"):
+                self.assertEqual(f[field] is None, f["geo_precision"] == "unlocated")
             for e in f["evidence"]:
                 self.provenance(e)
                 self.assertIn(
@@ -1596,7 +1596,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(licenses["pnec-table"], {"CC-BY-NC-SA-3.0-IGO", "AMRIA-all-rights-reserved"})
         pnec = next(r for r in package["resources"] if r["name"] == "pnec-table")
         self.assertIn("permission required for redistribution", pnec["description"])
-        self.assertEqual(package["version"], "8.0.2")
+        self.assertEqual(package["version"], "9.0.0")
         citation = (etl.OUT.parents[2] / "CITATION.cff").read_text(encoding="utf-8")
         self.assertIn(f"\nversion: {datapackage.VERSION}\n", citation)
         self.assertLessEqual(

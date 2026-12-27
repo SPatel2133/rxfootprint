@@ -2,6 +2,7 @@ import { isFdaOnly, type Mode } from "./buildMode";
 import { BRANDS, DOUBLE_STRENGTH_MG, isDoubleStrength, joinBrandSpellings, NAME_SYNONYMS } from "./brands";
 import { comparableDoses, doseMatches, readDoses, recordDoses, type Dose } from "./doses";
 import { FORMS, SALTS } from "./drugNames";
+import { wordTable } from "./lookup";
 import { cleanNdc, isPartialNdc, ndcKeys, restoredZeroKeys } from "./ndc";
 import { stripPackSize } from "./packSize";
 import { hasBsiSite, hasEpaFlag, hasHotspotSite } from "./tiers";
@@ -90,11 +91,11 @@ export function matchesFilter(d: Drug, filter: Filter, hasAlternative: (d: Drug)
 }
 
 /** A form or route by its usual shorthand. Any one of the listed texts is enough. */
-const SHORTHAND: Record<string, string[]> = {
+const SHORTHAND = wordTable({
   ...Object.fromEntries(Object.entries(FORMS).flatMap(([w, f]) => (f ? [[w, [f]]] : []))),
   pill: ["TABLET", "CAPSULE"], pills: ["TABLET", "CAPSULE"], liquid: ["LIQUID", "SUSPENSION", "SOLUTION"], syrup: ["SUSPENSION", "SOLUTION", "SYRUP"],
   drops: ["DROPS"], chewable: ["CHEWABLE"], iv: ["INTRAVENOUS"], im: ["INTRAMUSCULAR"], po: ["ORAL"], eye: ["OPHTHALMIC"], ear: ["OTIC"],
-};
+});
 
 const FILLER = new Set("and with for of the a in mg mcg ug g ml m mc iu unit units usp generic strength medicine ds".split(" "));
 

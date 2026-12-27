@@ -1,5 +1,4 @@
 import { CalendarClock, Check, ChevronDown, CircleDashed, CircleHelp, CircleSlash, ClipboardCheck, Flag, Layers } from "lucide-react";
-import Link from "next/link";
 import {
   CERTIFIED_SITE, changeChecks, optionsOverlap, OVERLAP_NOTICE, overlapSummary, sharedApplicationText, supplyReason,
   type Alternative, type EquivalenceIndex, type SupplyStatus,
@@ -13,6 +12,7 @@ import {
 import { date, number, plural, siteName } from "@/lib/format";
 import { AMRIA_PNEC_URL, frameworksDiverge, ingredientPnecs, ngl, pnecNotes, strictest, WHO_GUIDANCE_URL } from "@/lib/pnec";
 import type { BsiCertificate, Drug, EvidenceStatus, Factory, FactoryLink, FactoryMap, IngredientPnec, LifecycleStatus, Meta, Pnec, SplMap } from "@/lib/types";
+import { SiteLink } from "./SiteLink";
 import { Source } from "./ui";
 
 const STATUS_STYLE: Record<EvidenceStatus, { icon: typeof Check; style: string }> = {
@@ -378,9 +378,9 @@ export function SupplySafeguard({ drug, status, index = null }: { drug: Drug; st
       <p className="mt-2 text-ink-2">
         Do not drop or restrict this product over missing wastewater evidence. Ask for the evidence at contract renewal, or
         through your group purchasing organization. Reuse of this data has{" "}
-        <Link href="/hotspots#reuse" className="link">
+        <SiteLink href="/hotspots#reuse" className="link">
           licensing terms
-        </Link>
+        </SiteLink>
         , and some sources allow noncommercial use only.{" "}
         <Source href={WHO_GUIDANCE_URL}>WHO 2024, Section 6</Source> tells buyers to weigh whether new criteria could
         disturb supply or raise prices.

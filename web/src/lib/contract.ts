@@ -1,4 +1,5 @@
 import { isoDay } from "./format";
+import { wordTable } from "./lookup";
 
 /** What a group purchasing contract says about one line of a list. Every part is optional, and all of it stays in the browser. */
 export interface ContractTerms {
@@ -65,11 +66,11 @@ export function renewalStatus(expiry: string | null | undefined, today = isoDay(
   return days < 0 ? "expired" : days < RENEWAL_WINDOW_DAYS ? "renewal_window" : "later";
 }
 
-const UNIT_NAMES: Record<string, string> = {
+const UNIT_NAMES = wordTable({
   ea: "each", each: "each", vl: "vial", vial: "vial", btl: "bottle", bt: "bottle", bo: "bottle", bottle: "bottle", ctn: "carton", ct: "carton", carton: "carton", cs: "case", ca: "case", case: "case",
   bx: "box", box: "box", boxe: "box", bg: "bag", bag: "bag", pk: "pack", pkg: "pack", package: "pack", pack: "pack", tab: "tablet", tablet: "tablet", cap: "capsule", capsule: "capsule",
   syr: "syringe", syringe: "syringe", amp: "ampule", ampul: "ampule", ampule: "ampule", ampoule: "ampule",
-};
+});
 
 /** "EA", "Each" and "each" are one unit. Null when the cell is blank. */
 export function unitName(written: string | null | undefined): string | null {

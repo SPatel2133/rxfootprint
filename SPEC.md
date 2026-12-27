@@ -1,10 +1,10 @@
-# RxFootprint v8.0.2: design and data contracts
+# RxFootprint v9.0.0: design and data contracts
 
 ## Mission
 
 Every record follows one chain: **product label → declared operation → establishment → certificate or regulatory record → what is still left to ask.**
 
-Five routes (`/`, `/audit`, `/leaderboard`, `/hotspots`, `/canada`), static JSON, no backend and no accounts. A formulary pasted into `/audit` or `/canada` stays in the browser. There is no pollution score.
+Six routes (`/`, `/map`, `/audit`, `/leaderboard`, `/hotspots`, `/canada`), static JSON, no backend and no accounts. A formulary pasted into `/audit` or `/canada` stays in the browser. There is no pollution score.
 
 ## Evidence rules
 
@@ -47,6 +47,7 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 | `equivalence.py` | Orange Book groups (`ob_group_id`), more-documented options and labelers per application |
 | `label_prose.py`, `prose_sites.py` | The maker named in label text (`label_prose_maker`), and the reviewed rules that match one to a single registration |
 | `reviewed_sites.py` | Hand-reviewed EPA matches (41), the E-PRTR archive (14 sites) and wastewater routing, each pinned to one FDA registration |
+| `geocode.py` | Geocodes FDA registrations to `factory_coords.json` (offline replay and `--refresh`), checks `address_sha256`, India Post PIN polygons and land slices, and evaluates the 60-site control ledger (`geocode_audit.json`) and locked non-exact Census matches (`census_review.json`) |
 | `company_reports.py` | Public reporting by the 30 companies outside the Benchmark review |
 | `medicaid.py` | CMS State Drug Utilization Data 2025, national rows only |
 | `indian_orders.py` | Five hand-matched Polepally orders and where each unit sends its wastewater |
@@ -62,17 +63,17 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 
 ## Data contracts (`web/public/data/`)
 
-`datapackage.json` is a [Data Package v2](https://datapackage.org) descriptor at version 8.0.2. It lists each published file, `canada/` included, with its fields, size, SHA-256, licenses and sources. [`CITATION.cff`](CITATION.cff) says how to cite the dataset.
+`datapackage.json` is a [Data Package v2](https://datapackage.org) descriptor at version 9.0.0. It lists each published file, `canada/` included, with its fields, size, SHA-256, licenses and sources. [`CITATION.cff`](CITATION.cff) says how to cite the dataset.
 
 | File | Contents |
 |---|---|
 | `search_index.json` | Array of products keyed by `ndc`, with `factories[]`, `best_tier`, `evidence_summary`, `evidence_flags`, `spl_status`, `te_code`, `route`, `more_documented_alternatives` and the fields below. The build fails above 7,000,000 bytes. It now holds 6,925,146 |
-| `factories.json` | Sites by FEI: address, `registered_operations`, `registration_active`, `bsi_amr.certificates[]`, `epa_echo.dmr_summary`, `hotspot_id`, `evidence[]`, `regulatory_orders[]`, `wastewater_destination`, `eprtr_archive` and `parent_disclosure_unconfirmed` |
+| `factories.json` | Sites by FEI: address, `registered_address`, `lat`, `lng`, `geo_precision`, `geo_source`, `registered_operations`, `registration_active`, `bsi_amr.certificates[]`, `epa_echo.dmr_summary`, `hotspot_id`, `evidence[]`, `regulatory_orders[]`, `wastewater_destination`, `eprtr_archive` and `parent_disclosure_unconfirmed` |
 | `spl_evidence.json` | Label records by NDC: `direct_declarations`, `source_declarations`, `source_traversal_status`, `source_discrepancy_note`, `source_chain`, `repack_operation_declared`, `label_sets`, `label_prose_maker` and `prose_site_match` |
 | `companies.json` | 44 companies: site counts, current registrations, reporting channel, Benchmark review or own report, and company-level BSI counts |
 | `hotspots.json` | Three study regions and their studies |
 | `pnec_table.json` | 134 targets (125 WHO, 126 AMRIA) in ng/L |
-| `meta.json` | Build mode, counts, sources, `data_licensing`, `spl_coverage`, `application_counts`, `bsi_certificate_review`, `global_context_studies`, `medicaid_summary` and `quality_metrics` |
+| `meta.json` | Build mode, counts, sources, `geo_summary`, `data_licensing`, `spl_coverage`, `application_counts`, `bsi_certificate_review`, `global_context_studies`, `medicaid_summary` and `quality_metrics` |
 | `sample_formulary.csv` | 25 real NDCs, 16 of them injectables, with made-up quantities |
 
 `registered_operations` lists the union of operations across active DECRS rows for the FEI. The name, address and expiration come from one row. The last manufacturing or API manufacturing row wins, unless the last active row already matches an EPA record. Without a manufacturing row, the last active row wins. An operation can belong to another building under the same FEI.
@@ -80,6 +81,18 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 The ProPublica coverage note in `meta.json` counts rows and distinct NDCs in the raw CSV before any filtering or label additions.
 
 `spl_status` is `direct_declared`, `source_linked`, `repack_only`, `no_operations` or `not_fetched`. Product equivalence uses `ob_group_id` alone.
+
+### Fields added in version 9
+
+| Field | Where | Meaning |
+|---|---|---|
+| `lat`, `lng` | Factory | WGS84 decimal coordinates, or `null` when `geo_precision` is `unlocated`. Never substituted with a country centroid |
+| `geo_precision` | Factory | `facility_reported` (135), `street` (171), `postal_or_city` (463) or `unlocated` (226) |
+| `geo_source` | Factory | `epa_echo` (121), `eea_eprtr` (14), `us_census` (158), `reviewed_site` (105), `geonames_postal` (294), `geonames_city` (77), or `null` when `unlocated` |
+| `registered_address` | Factory | Verbatim FDA DECRS address string with city, region and country, hashed in `pipeline/factory_coords.json` to invalidate stale points automatically |
+| `geo_summary` | `meta.json` | Strict integer totals (`total_factories`, `mapped_count`, `unlocated_count`, `by_precision`, `by_source`, `stale_count`, `missing_count`) plus `method_error_km` and `source_error_km` (`{ n, median, p90 }` with positive-integer `n`) from the 60-site control ledger |
+
+Web dataset validation (`web/src/lib/dataset.ts`) enforces strict FEI key agreement on `factories.json`, `±90° / ±180°` bounds on factory and hotspot coordinates, exact integer equality across `geo_summary` breakdowns, and positive-integer sample sizes `n`.
 
 ### Fields added in version 8
 
@@ -164,6 +177,7 @@ Read a missing flag as false. Read missing Medicaid volume as unknown, not zero,
 - **Company-level BSI:** `bsi_company_certificate_count`, `bsi_company_has_certified_sites` and `bsi_company_sites_note` describe a company. They never certify a site or product.
 - **O.A. 24/2023:** listed for final hearing on 19 August 2026. No later final order, stay or dismissal was found through 24 December 2026.
 - **Certificate expiry:** `lifecycle_status` is `expiring_soon` at 30 days or fewer and `expired` after the date. The browser rechecks on the day.
+- **Factory coordinates (v9):** 769 of 995 (77.3%) factories have a map point (`135` `facility_reported`, `171` `street`, `463` `postal_or_city`) and 226 stay `unlocated` (46 inactive with no address + 180 unresolved/conflicting), with `0` stale and `0` missing snapshot entries. See [docs/geocoding-audit.md](docs/geocoding-audit.md).
 - **Regions:** Patancheru–Bollaram, Baddi–Barotiwala–Nalagarh and the Pearl River Delta. Global context studies change no tier.
 
 ## Licensing contract
@@ -198,11 +212,17 @@ The `--fda-only` build and its descriptor leave Canada out. The quarterly refres
 
 ## US government-only build (`--fda-only`)
 
-Reads the FDA NDC Directory, DailyMed, DECRS, the Orange Book, EPA ECHO and CMS Medicaid data. It loads no ProPublica rows, WHO product export, Indian orders, BSI, company, region, E-PRTR or PNEC data. It leaves out `medicaid_summary` and `quality_metrics`, and sets `meta.build_mode` to `fda_only`. The web app then shows a banner and says "not checked" wherever a source is missing. It removes the noncommercial sources but is not legal clearance.
+Reads the FDA NDC Directory, DailyMed, DECRS, the Orange Book, EPA ECHO, US Census coordinates (for EPA/Census sites in the full snapshot) and CMS Medicaid data. It loads no ProPublica rows, WHO product export, Indian orders, BSI, company, region, E-PRTR, GeoNames, OpenStreetMap or PNEC data. It leaves out `medicaid_summary` and `quality_metrics`, and sets `meta.build_mode` to `fda_only`. The web app then shows a banner and says "not checked" wherever a source is missing. It removes the noncommercial sources but is not legal clearance.
 
 ## Web app (`web/`)
 
 - **`/`:** search by name, brand or NDC, including drug strings pasted from an EHR or wholesaler export, such as `CEFAZOLIN SOD 1GM VL 25`. Shows headline findings, evidence matrix, label declarations, labels that share an application, EPA numeric exceedances, overdue reports and action levels, certificate warnings, Indian orders and more-documented AB- and AP-rated options. Unconfirmed label-text matches, same-application leads, EPA notes and the EU register archive each carry their own limit.
+- **`/map`:** interactive 3D factory globe and street map using MapLibre GL JS `6.23.1` (WebGL2).
+  - **Bundled globe → street tiles:** zoom `0–5` renders bundled local Natural Earth 50m geometry (`web/public/geo/world-50m.json`, built by `web/scripts/build-geo.mjs`). Zooming past zoom `5` loads keyless OpenFreeMap Positron light vector tiles (`https://tiles.openfreemap.org/styles/positron`) up to zoom `15`.
+  - **Route-scoped CSP & worker isolation:** in `web/next.config.ts`, `/`, `/audit`, `/leaderboard`, `/hotspots` and `/canada` enforce `connect-src 'self'; worker-src 'none'`. Only `/map` and `/maplibre-gl-csp-worker.js` (synced from `maplibre-gl` by `web/scripts/sync-map-worker.mjs`, zero `blob:` workers) allow `connect-src 'self' https://tiles.openfreemap.org; worker-src 'self'`. Every link into or out of `/map` uses a plain `<a>` via `SiteLink.tsx` so browser CSP switches cleanly in both directions.
+  - **Build hygiene:** `web/scripts/maplibre-loader.cjs` prevents Turbopack from copying ~5 MB of unused MapLibre files into `.next/static` (trimming `.next/static` from ~7.8 MB to ~2.8 MB). MapLibre loads only on `/map`, never in initial scripts for any other route.
+  - **Honest visual grammar & fallbacks:** solid dots for `facility_reported` and `street` points (auto-zoom 14, cap 15, never claiming rooftop); hollow rings plus p90 uncertainty discs at zoom `8+` (`discRing`, with polar cap handling) for `postal_or_city` points (auto-zoom 9, cap 11 for postal / 9 for city/locality). Shared coordinates (with antimeridian `±180°` / `-0` normalization) open a selectable multi-site picker instead of spiderfying. `unlocated` sites are listed in the rail and never placed on a country center. Zero-WebGL2 browsers fall back to the SVG `FlatMap` plus the full searchable list; blocked or offline tiles cap zoom at `5` with a plain notice.
+  - **Client-side search safety:** typed queries stay in `#` URL hash fragments, never sent to any server. All word-lookup tables across US and Canada search (`web/src/lib/lookup.ts`) use `wordTable()` (`Object.create(null)`) so prototype keys such as `"constructor"` or `"toString"` cannot throw or match.
 - **`/audit`:** column mapping, five optional contract columns (`contract_number`, `award_tier`, `contract_expiry`, `unit_price`, `unit_of_measure`), a CSV report and a P&T brief.
   - A contract with fewer than 180 days left is in its renewal window, and its letter comes first. Quantities in different units are never added.
   - Letters go to the **awarded labeler** by default, and a toggle groups them by **linked factory**. Labeler mode also covers products with no linked factory. In the full index that is all 642 unlinked antibiotics, 188 of them injectables.
@@ -217,4 +237,4 @@ The audit's "Hotspot-linked" count and its `hotspot_linked` CSV column use a fac
 
 ## Verification
 
-`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. At version 8.0.2 that is 167 Python tests, 655 web tests, 28,638 fuzzer trials over three seeds with 0 failures, and 39 browser journey steps. CI omits the journey, and runs the Python tests on 3.9 and 3.12. A quarterly workflow refreshes the data and opens a pull request.
+`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. At version 9.0.0 that is 179 Python tests, 697 web tests, 40,401 fuzzer trials over three seeds with 0 failures (`7,560 × 3` Python + `5,907 × 3` web), and 59 browser journey steps. CI omits the journey, and runs the Python tests on 3.9 and 3.12. A quarterly workflow refreshes the data and opens a pull request.

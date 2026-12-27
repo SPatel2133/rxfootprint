@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { GLOSSARY, glossaryAnchor } from "@/lib/glossary";
+import { SiteLink } from "./SiteLink";
 
 /** Matches w-80 and the max-width on the note. The width is in CSS so that the first measurement already has the right height. */
 const WIDTH = 320;
@@ -110,9 +110,9 @@ export function Term({ id, children }: { id: string; children: React.ReactNode }
                 <span className="sr-only"> (opens in a new tab)</span>
               </a>
             ) : (
-              <Link href={`/hotspots${hash}`} className={link}>
+              <SiteLink href={`/hotspots${hash}`} className={link}>
                 {more}
-              </Link>
+              </SiteLink>
             )}
           </span>
         </span>

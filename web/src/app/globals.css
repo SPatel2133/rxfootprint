@@ -15,6 +15,13 @@
   --color-ink-2: #52525b;
 
   --radius-card: 8px;
+
+  /* The factory map. lib/map.ts repeats the ones that MapLibre draws, because a canvas cannot read these. */
+  --color-map-backdrop: #eef2f6;
+  --color-map-rim: #b8c4d0;
+  --color-map-ocean: #dce5ee;
+  --color-map-coast: #9aa7b6;
+  --color-map-hotspot: #b45309;
 }
 
 @layer base {
@@ -81,3 +88,37 @@ dialog.drawer::backdrop { background: rgb(17 24 39 / 0.35); }
     from { transform: translateX(24px); opacity: 0; }
   }
 }
+
+/* A site mark, as on the map: a dot where the place is known closely, a ring where it stands for an area. */
+.site-mark { flex: none; width: 12px; height: 12px; border-radius: 9999px; background: currentColor; }
+.site-mark[data-mark="area"] { background: #fff; border: 2.5px solid currentColor; }
+.site-mark[data-mark="unlocated"] { background: none; border: 1.5px dashed currentColor; }
+
+@layer components {
+  /* Phone: search, map, then the list, in reading order. Desktop: a rail of the same height beside the map. */
+  .map-explorer { @apply flex flex-col; }
+  @media (width >= 64rem) {
+    .map-explorer {
+      display: grid;
+      grid-template: "search map" auto "rail map" minmax(0, 1fr) / 352px minmax(0, 1fr);
+      column-gap: 24px;
+      height: clamp(520px, 100dvh - 240px, 760px);
+    }
+  }
+}
+html:has([data-map-expanded]) { overflow: hidden; }
+
+/* Names on the map. Plain HTML, so they stay when the street map's fonts do not load. */
+.map-region, .map-country { pointer-events: none; font-family: var(--font-sans); white-space: nowrap; text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 1px 3px #fff; }
+.map-region { width: 18px; height: 18px; font-size: 12px; font-weight: 600; line-height: 14px; color: #92400e; }
+.map-region::before { content: ""; display: block; width: 18px; height: 18px; border: 1.5px dashed var(--color-map-hotspot); border-radius: 9999px; }
+/* GlobeMap picks the side and the place, so that the edge of the map never cuts a name. */
+.map-region > span { position: absolute; top: 2px; left: 24px; }
+.map-region > span > span { display: inline-block; }
+.map-region:is([data-side="beside"], [data-side="below"], [data-side="above"]) > span { white-space: normal; overflow-wrap: anywhere; text-align: center; }
+.map-region[data-side="beside"] > span { top: -5px; text-align: left; }
+.map-region[data-side="below"] > span { top: calc(100% + 4px); }
+.map-region[data-side="above"] > span { top: auto; bottom: calc(100% + 4px); }
+.map-region[data-side="none"] > span { visibility: hidden; }
+.map-country { font-size: 11px; font-weight: 500; letter-spacing: 0.01em; color: #64748b; }
+[data-near="false"] .map-region > span, [data-near="true"] .map-country { display: none; }

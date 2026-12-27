@@ -1,3 +1,5 @@
+import { wordTable } from "./lookup";
+
 /**
  * Reads drug strengths with their units, so that 5 mg, 5 mL and 250 mg/5 mL are
  * three different things.
@@ -21,8 +23,8 @@ export interface Dose {
   fillWeight?: boolean;
 }
 
-const MG: Record<string, number> = { kg: 1e6, g: 1000, gm: 1000, gram: 1000, grams: 1000, mg: 1, mcg: 1e-3, ug: 1e-3, "µg": 1e-3, "μg": 1e-3, ng: 1e-6 };
-const ML: Record<string, number> = { ml: 1, cc: 1, l: 1000 };
+const MG = wordTable({ kg: 1e6, g: 1000, gm: 1000, gram: 1000, grams: 1000, mg: 1, mcg: 1e-3, ug: 1e-3, "µg": 1e-3, "μg": 1e-3, ng: 1e-6 });
+const ML = wordTable({ ml: 1, cc: 1, l: 1000 });
 
 function dose(n: string, unit: string | undefined, perN?: string, perUnit?: string): Dose {
   const raw = Number(n);

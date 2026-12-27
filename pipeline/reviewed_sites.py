@@ -77,7 +77,7 @@ def eprtr(fei, name, address):
     return {
         "eprtr_archive": {
             "source": EPRTR_SOURCE,
-            **{k: v for k, v in row.items() if k not in {"fei", "fda_name", "fda_address", "site_note"}},
+            **{k: v for k, v in row.items() if k not in {"fei", "fda_name", "fda_address", "site_note", "lat", "lng"}},
             "antibiotic_apis_reported": False,
             "archive_url": EPRTR_ARCHIVE_URL,
             "caveat": EPRTR_CAVEAT,

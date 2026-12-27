@@ -22,8 +22,8 @@ interface Known extends LicenseTerms {
 
 const KNOWN: Known[] = [
   {
-    id: "fda_epa", keys: ["fda_epa", "government"], names: /public domain/i, fdaOnly: true, source: "FDA, DailyMed, EPA and CMS", license: "Generally US public domain",
-    terms: "US government data, generally in the public domain. Label text written by manufacturers may carry separate rights.", url: "https://www.usa.gov/government-works",
+    id: "fda_epa", keys: ["fda_epa", "government"], names: /public domain/i, fdaOnly: true, source: "FDA, DailyMed, EPA, Census Bureau and CMS", license: "Generally US public domain",
+    terms: "US government data, generally in the public domain, including street positions from the Census geocoder. Label text written by manufacturers may carry separate rights.", url: "https://www.usa.gov/government-works",
   },
   {
     id: "propublica", keys: ["propublica"], names: /CC BY-NC 4\.0/i, source: "ProPublica Rx Inspector", license: "CC BY-NC 4.0",
@@ -62,6 +62,18 @@ const KNOWN: Known[] = [
     id: "eea_eprtr", keys: ["eea_eprtr"], names: /CC BY 4\.0/i, source: "European Environment Agency, E-PRTR v4 archive", license: "CC BY 4.0",
     terms: "Industrial Reporting (E-PRTR) version 4, March 2021, from an archived copy: CC BY 4.0. Attribute the EEA. The figures are historical (2007–2019), and we show an extract for a few sites.",
     url: "https://www.eea.europa.eu/en/legal-notice",
+  },
+  {
+    id: "geonames", keys: ["geonames"], names: /CC BY 4\.0/i, source: "GeoNames", license: "CC BY 4.0",
+    terms: "Postal code and city points for the factory map: CC BY 4.0. Attribute GeoNames.", url: "https://www.geonames.org/",
+  },
+  {
+    id: "osm", keys: ["osm"], names: /ODbL/i, source: "OpenStreetMap contributors", license: "ODbL 1.0",
+    terms: "© OpenStreetMap contributors, ODbL 1.0. Some reviewed site points, and the data behind the street map.", url: "https://www.openstreetmap.org/copyright",
+  },
+  {
+    id: "openfreemap", keys: ["openfreemap"], names: /openmaptiles/i, source: "OpenFreeMap street tiles", license: "© OpenMapTiles, data from OpenStreetMap",
+    terms: "The factory map loads street tiles from OpenFreeMap once a reader zooms in. OpenFreeMap then sees the reader’s IP address and the area on screen. The tiles are not part of this dataset.", url: "https://openfreemap.org/",
   },
   {
     id: "kneis_2025", keys: ["kneis_2025"], names: /CC BY 4\.0/i, source: "Kneis et al. (2025), The ISME Journal", license: "CC BY 4.0",

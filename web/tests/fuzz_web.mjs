@@ -1,7 +1,10 @@
 // Run from the repository root with node web/tests/fuzz_web.mjs 42.
 // jiti is already locked by the web project. No dev server or network required.
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { createJiti } from "jiti";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 if (process.argv.length !== 3 || !/^[+-]?\d+$/.test(process.argv[2])) {
   console.error("Usage: node web/tests/fuzz_web.mjs <integer seed>");
@@ -15,7 +18,9 @@ function int(n) {
 }
 const pick = (xs) => xs[int(xs.length)];
 const digits = (n) => Array.from({ length: n }, () => int(10)).join("");
-const loader = createJiti(import.meta.url, { fsCache: false });
+const loader = createJiti(import.meta.url, {
+  fsCache: false, jsx: { runtime: "automatic" }, alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) },
+});
 const lib = (name) => loader.import(`../src/lib/${name}.ts`);
 const { CsvError, parseCsv, toCsv } = await lib("csv");
 const { ndcKeys, isNdc } = await lib("ndc");
@@ -27,6 +32,15 @@ const { buildExecutiveBrief } = await lib("brief");
 const { auditFormulary, parseFormulary, summarise } = await lib("formulary");
 const { indexesFor } = await lib("indexes");
 const { drug, site } = await lib("__tests__/fixtures");
+const { validateDataset } = await lib("datasets");
+const { circleRing, discRing, drawnSites, geoFrom, groupByPoint, kmBetween, mapHref, parseMapLink, pickFrom,
+  placedAt, pointOf, precisionText, regionLabel, searchSites, searchView, sharedWith, uncertaintyKm, uniqueFeis,
+  viewFor, zoomCaps } = await lib("map");
+const { buildSearch, searchDrugs, suggestQueries } = await lib("search");
+const { canadaIndex, searchCanada } = await lib("canada/search");
+const { DRUGS: canadianDrugs } = await lib("__tests__/canadaFixtures");
+const { unitName } = await lib("contract");
+const { SiteInspector } = await loader.import("../src/components/map/SiteInspector.tsx");
 const today = "2026-12-25";
 const options = { date: today, organization: "Pharmacy", contact: "Buyer", replyBy: "2027-01-20" };
 const counts = {}, failures = {};
@@ -36,7 +50,8 @@ function run(group, input, test) {
     test(input);
   } catch (error) {
     failures[group] = (failures[group] ?? 0) + 1;
-    console.log(JSON.stringify({ seed, group, trial: counts[group], input, error: String(error) }));
+    console.log(JSON.stringify({ seed, group, trial: counts[group], input, error: String(error) },
+      (_, v) => typeof v === "number" && !Number.isFinite(v) ? String(v) : v));
   }
 }
 
@@ -254,6 +269,311 @@ for (let i = 0; i < 480; i++) {
     name: pick(supplierNames), tier: tiers[(i + j) % tiers.length],
   }));
   run("audit", { makers, mode: pick(["unconfirmed", "contract_supplier", "repackager"]) }, audit);
+}
+// Keep the original trial sequence stable. These cases need no pipeline output.
+const sources = {
+  facility_reported: ["epa_echo", "eea_eprtr"], street: ["us_census", "reviewed_site"],
+  postal_or_city: ["geonames_city", "geonames_postal", "reviewed_site"],
+};
+const factory = (fei, overrides = {}) => ({
+  ...site({ fei, tier: "undisclosed" }), evidence: [], ndc_count: 1, antibiotic_ndc_count: 0,
+  lat: 0, lng: 0, geo_precision: "postal_or_city", geo_source: "geonames_city", ...overrides,
+});
+const absent = { lat: null, lng: null, geo_precision: "unlocated", geo_source: null };
+const indexOfSites = (sites) => Object.fromEntries(sites.map((f) => [f.fei, f]));
+const prototypeKeys = ["constructor", "toString", "__proto__"];
+const invalidPoint = (fields) =>
+  assert.throws(() => validateDataset("factories", { 1: factory("1", fields) }), /factory 1/);
+for (const geo_precision of [...Object.keys(sources), ...prototypeKeys, null, "", "unlocated"]) {
+  for (const geo_source of [...new Set(Object.values(sources).flat()), ...prototypeKeys, null, "", {}]) {
+    const at = { geo_precision, geo_source };
+    if (!Object.hasOwn(sources, geo_precision) || !sources[geo_precision].includes(geo_source)) {
+      run("map source", at, invalidPoint);
+    }
+  }
+}
+for (const key of ["lat", "lng"]) {
+  const limit = key === "lat" ? 90 : 180;
+  for (const v of [NaN, Infinity, -Infinity, "0", null, false, [], {}, limit + 1, -limit - 1]) {
+    run("map coordinate", { [key]: v }, invalidPoint);
+  }
+  for (const v of [0, 1, "0", NaN]) run("map unlocated", { ...absent, [key]: v }, invalidPoint);
+}
+run("map unlocated", { ...absent, geo_source: "reviewed_site" }, invalidPoint);
+for (const field of ["geo_precision", "geo_source", "lat", "lng"]) {
+  run("map missing field", field, (key) => {
+    const f = factory("1");
+    delete f[key];
+    assert.throws(() => validateDataset("factories", { 1: f }), /factory 1/);
+  });
+}
+run("map legacy", "pre-v9", () => {
+  const f = factory("1");
+  for (const key of Object.keys(absent)) delete f[key];
+  validateDataset("factories", { 1: f });
+  assert.equal(placedAt(f), null);
+  assert.equal(groupByPoint([f]).size, 0);
+});
+run("map FEI keys", { 1: factory("1"), 2: factory("1") }, (records) => {
+  assert.throws(() => validateDataset("factories", records), /factory 2/);
+});
+const hotspot = { id: "1", name: "Region", region: "A", lat: 0, lng: 0, studies: [], key_contaminants: [] };
+run("map valid hotspot", hotspot, (h) => validateDataset("hotspots", [h]));
+for (const bad of [{ lat: 91 }, { lng: -181 }]) {
+  run("map hotspot", bad, (fields) => assert.throws(() => validateDataset("hotspots", [{ ...hotspot, ...fields }]), /record 1/));
+}
+
+const summary = geoFrom([factory("1")]);
+const meta = (geo_summary) => validateDataset("meta", { generated_at: today, counts: {}, sources: [], geo_summary });
+const sample = (p90, n = 5) => ({ geonames_city: { n, median: 0, p90 } });
+for (const geo of [null, undefined, summary]) {
+  run("map absent sample", geo ?? null, () => assert.equal(uncertaintyKm(factory("1"), meta(geo).geo_summary), null));
+}
+for (const bad of [{}, { ...summary, mapped_count: 2 }, { ...summary, by_precision: null },
+  { ...summary, by_source: { geonames_city: 2 } },
+  { ...summary, source_error_km: sample(1, 0) }, { ...summary, source_error_km: sample(1, 0.5) },
+  ...[null, [], ...[NaN, Infinity, -Infinity, -1, "0"].map((v) => sample(v))].map((source_error_km) => ({ ...summary, source_error_km })),
+]) run("map summary", bad, (geo) => assert.throws(() => meta(geo), /geo_summary/));
+
+function checkMapPoint({ at, width, height, km }) {
+  const f = factory("1", at);
+  validateDataset("factories", { 1: f });
+  const area = at.geo_precision === "postal_or_city";
+  const auto = area ? 9 : 14;
+  assert.deepEqual(zoomCaps(f), { auto, max: !area ? 15 : at.geo_source === "geonames_postal" ? 11 : 9 });
+  if (area) assert.doesNotMatch(precisionText(f).badge + " " + precisionText(f).caveat, /\b(street|rooftop)\b/i);
+  const view = viewFor([f], width, height);
+  assert.equal(view.zoom, auto);
+  assert.ok(kmBetween(view.center, [at.lng, at.lat]) < 1e-4);
+  const mixed = [f, factory("2"), factory("3", absent)];
+  assert.ok(viewFor(mixed, width, height).zoom <= 9);
+  assert.ok(searchView(mixed, width, height).zoom < 4.75);
+  const geo = meta({ ...geoFrom([f]), source_error_km: { [at.geo_source]: { n: 10, median: km / 2, p90: km } } }).geo_summary;
+  const radius = uncertaintyKm(f, geo);
+  assert.equal(radius, area ? km : null);
+  if (radius === null) return;
+  assert.ok(Number.isFinite(radius) && radius >= 0);
+  const ring = circleRing(at.lng, at.lat, radius);
+  assert.deepEqual(ring[0], ring.at(-1));
+  for (const p of ring) {
+    assert.ok(p.every(Number.isFinite) && Math.abs(p[1]) <= 90);
+    assert.ok(Math.abs(kmBetween(p, [at.lng, at.lat]) - radius) < 1e-5);
+  }
+}
+function checkSharing({ lat, lng, count, visible }) {
+  const here = Array.from({ length: count }, (_, i) => factory(String(i + 1), { lat, lng }));
+  const missing = [factory("80", absent), factory("81", absent)];
+  const other = factory("90", { lat: lat > 0 ? -1 : 1, lng });
+  const all = [...here, other, ...missing];
+  const byId = validateDataset("factories", indexOfSites(all));
+  const groups = groupByPoint(all);
+  assert.equal(groups.size, 2);
+  for (const f of missing) {
+    assert.deepEqual([placedAt(f), pointOf(f), zoomCaps(f), sharedWith(f, groups)], [null, null, null, []]);
+  }
+  assert.equal(viewFor(missing, 390, 844), null);
+  const shown = new Set(visible);
+  const on = here.filter((f) => shown.has(f.fei));
+  assert.deepEqual(drawnSites(groups, shown), [...(on.length ? on : [here[0]]), other]);
+  const hit = (on[0] ?? here[0]).fei;
+  const tile = { properties: { fei: hit } };
+  const hits = uniqueFeis([tile, {}, tile, { properties: null }, { properties: { fei: 1 } }, tile]);
+  assert.deepEqual(hits, [hit]);
+  const ids = here.map((f) => f.fei);
+  assert.deepEqual(pickFrom([...hits, hit, "80", ...prototypeKeys], byId, groups), { feis: ids, samePoint: true });
+  assert.deepEqual(pickFrom([hit, "90", hit], byId, groups), { feis: [...ids, "90"], samePoint: false });
+}
+for (const lat of [-90, 90]) {
+  run("map polar disc", { lat, lng: 0, km: 10 }, (v) => {
+    const ring = circleRing(v.lng, v.lat, v.km);
+    assert.ok(new Set(ring.map(([lng]) => lng)).size > 3, "polar disc collapses to three meridians");
+  });
+}
+run("map date line", [180, -180], (longitudes) => {
+  const sites = longitudes.map((lng, i) => factory(String(i + 1), { lng }));
+  assert.equal(groupByPoint(sites).size, 1, "one physical point split at the antimeridian");
+});
+run("map near date line", [179.99, -179.99], (longitudes) => {
+  const view = viewFor(longitudes.map((lng, i) => factory(String(i + 1), { lng })), 390, 844);
+  assert.ok(Math.abs(view.center[0]) > 179.99 && view.zoom <= 9);
+});
+
+const hostile = [...prototypeKeys, "javascript:alert(1)", "data:text/html,<b>x</b>", "//other.invalid", "a&fei=123#drug=x",
+  "JaVaScRiPt:\nalert(1)", "a+b", "%E0%A4%A", "💊", "00001-0023", "x".repeat(200), ...notes];
+const products = [drug({ ndc: "00001-0023", best_tier: "undisclosed", factories: [site({ fei: "1", tier: "undisclosed" })] })];
+for (const [search, hash, fei, query, ndc] of [
+  ["?fei=12345678901", "#main", null, "", false],
+  ["?fei=001", "#fei=constructor", null, "", false],
+  ["?fei=%00&ndc=%ZZ", "", null, "%ZZ", true],
+  ["?ndc=1234-5678", "#drug=a%26fei%3D12", null, "a&fei=12", false],
+  ["?fei=3", "#ndc=%20&drug=abc&fei=002", "002", "abc", false],
+  ["?fei=123&drug=old", "#__proto__=1", "123", "old", false],
+  ["?drug=old", "#ndc=%E0%A4%A&fei=toString", null, "\uFFFD%A", true],
+]) {
+  run("map raw link", { search, hash }, (v) => assert.deepEqual(parseMapLink(v.search, v.hash), { fei, query, ndc }));
+}
+for (const q of hostile) {
+  run("map search", q, (value) => {
+    const { query } = parseMapLink("", "#drug=" + encodeURIComponent(value));
+    const results = searchSites(query, [factory("1")], products);
+    for (const fei of results?.matches.keys() ?? []) assert.equal(fei, "1");
+  });
+  run("map external links", q, (value) => {
+    const f = factory("1", { address: value, registered_address: value, epa_echo: { fac_name: "Test", source_url: value } });
+    const html = renderToStaticMarkup(createElement(SiteInspector, {
+      factory: f, sharing: [f], geo: { ...summary, source_error_km: sample(7) },
+      drugs: [], drugsFailed: false, asOf: today, buildMode: "full", backLabel: "All sites",
+    }));
+    assert.match(html, /Observed sample discrepancy, not a containment guarantee/);
+    const links = [...html.matchAll(/<a href="([^"]+)"([^>]*)>/g)];
+    assert.equal(links.length, 2, "unsafe EPA URL rendered");
+    const urls = links.map(([, href, attrs]) => {
+      assert.match(attrs, /rel="noreferrer"/);
+      return new URL(href.replaceAll("&amp;", "&"));
+    });
+    assert.deepEqual(urls.map((u) => u.origin).sort(), ["https://www.google.com", "https://www.openstreetmap.org"]);
+    assert.equal(urls.find((u) => u.hostname === "www.google.com").searchParams.get("query"), value);
+  });
+}
+const pairs = Object.entries(sources).flatMap(([geo_precision, names]) => names.map((geo_source) => ({ geo_precision, geo_source })));
+for (let i = 0; i < 240; i++) {
+  const lat = i < 3 ? [-90, 0, 90][i] : int(1800001) / 10000 - 90;
+  const lng = i < 3 ? [180, 0, -180][i] : int(3600001) / 10000 - 180;
+  const at = { lat, lng, ...pairs[i % pairs.length] };
+  run("map point", { at, width: 320 + int(1500), height: 300 + int(800), km: i % 8 ? int(50000) / 1000 : 0 }, checkMapPoint);
+  const count = 2 + int(12);
+  const visible = Array.from({ length: i % 3 === 0 ? 0 : i % 3 === 1 ? 1 : count }, () => String(1 + int(count)));
+  run("map sharing", { lat, lng, count, visible }, checkSharing);
+  run("map link", { fei: pick([digits(1 + int(12)), pick(hostile), ""]), query: pick(hostile), quiet: !!int(2) },
+    ({ fei, query, quiet }) => {
+      const url = new URL(mapHref({ fei, query }, { quiet }), "https://local.invalid");
+      assert.equal(url.origin + url.pathname, "https://local.invalid/map");
+      assert.equal(quiet ? url.search : url.hash, "");
+      const link = parseMapLink(quiet ? "?fei=999" : url.search, quiet ? url.hash : "#main");
+      assert.equal(link.fei, /^\d{1,10}$/.test(fei) ? fei : null);
+      assert.equal(link.query, query.trim().slice(0, 120));
+      assert.equal(link.ndc, ndcKeys(query).length > 0);
+    });
+}
+
+// Malformed addresses, read as the page reads them. Appended, so the trials above keep their sequence.
+// The input is the raw text after "/map", as typed or pasted, and not yet decoded by anything.
+const badValues = ["", " ", "%20", "+", "%", "%%", "%E0%A4%A", "%ZZ", "%00", "%0d%0aSet-Cookie:x=1", "%ED%A0%80", "%C0%AF", "\uD800", ...prototypeKeys,
+  "%5F%5Fproto%5F%5F", "hasOwnProperty", "valueOf", "javascript:alert(1)", "JaVaScRiPt%3Aalert(1)", "data:text/html,<script>alert(1)</script>", "data%3Atext/html;base64,PHN2Zz4=",
+  "//other.invalid", "https://other.invalid/", "../../audit", "-1", "1e9", "0x10", "１２３", "12345678901", "1 OR 1=1", "<img src=x onerror=alert(1)>", "%3Cscript%3E", "9".repeat(4096), "💊".repeat(100)];
+const badAddresses = [
+  "?", "#", "?#", "??", "##", "?=", "#=", "?&&&", "#&&&", "?fei", "#fei", "?__proto__=1", "?__proto__[fei]=1", "#__proto__=1", "?constructor[prototype][fei]=1", "?fei[]=1", "#toString",
+  "#javascript:alert(1)", "#data:text/html,x", "?fei=1&fei=constructor", "?fei=constructor&fei=1", "?FEI=1", "#drug", "?drug=a#fei=__proto__", "#%66ei=1", "#fei=1#drug=x", "?ndc=0001-0023?drug=x",
+  ...["fei", "ndc", "drug"].flatMap((name) => ["?", "#"].flatMap((mark) => badValues.map((v) => `${mark}${name}=${v}`))),
+];
+const bySite = indexOfSites([factory("1")]);
+function openAddress(address) {
+  // Split by hand: the URL parser would repair some of these first.
+  const at = address.indexOf("#");
+  const [search, hash] = at < 0 ? [address, ""] : [address.slice(0, at), address.slice(at)];
+  const link = parseMapLink(search, hash);
+  assert.deepEqual(Object.keys(link).sort(), ["fei", "ndc", "query"]);
+  assert.ok(link.fei === null || /^[0-9]{1,10}$/.test(link.fei), `accepted ${link.fei} as a facility ID`);
+  assert.ok(typeof link.query === "string" && link.query.length <= 120 && typeof link.ndc === "boolean");
+  assert.equal(Object.prototype.fei, undefined);
+  // What the page does with it: look the site up, search, and write the address back.
+  const f = link.fei === null ? undefined : bySite[link.fei];
+  assert.ok(f === undefined || f.fei === "1");
+  assert.deepEqual(sharedWith(f ?? factory("2", absent), groupByPoint(Object.values(bySite))).map((x) => x.fei), f ? ["1"] : []);
+  for (const fei of searchSites(link.query, Object.values(bySite), products)?.matches.keys() ?? []) assert.equal(fei, "1");
+  for (const quiet of [false, true]) {
+    const href = mapHref(link, { quiet });
+    assert.match(href, /^\/map(?:[?#][\x21-\x7e]*)?$/);
+    const url = new URL(href, "https://local.invalid");
+    assert.equal(url.origin + url.pathname, "https://local.invalid/map");
+    const again = parseMapLink(url.search, url.hash);
+    assert.equal(again.fei, link.fei);
+    if (link.query.length < 120) assert.equal(again.query, link.query.toWellFormed());
+  }
+}
+for (const address of badAddresses) run("map malformed URL", address, openAddress);
+for (let i = 0; i < 240; i++) {
+  const part = () => pick(["fei", "ndc", "drug", pick(prototypeKeys), "", "%66ei"]) + pick(["=", "", "==", "[]="]) + pick(badValues) + pick(["", "%", digits(3), "%E0"]);
+  run("map malformed URL", pick(["?", "#", ""]) + Array.from({ length: 1 + int(4) }, part).join(pick(["&", "#", ";", "?"])), openAddress);
+}
+// The same words in every other search: they are names of nothing.
+for (const q of [...prototypeKeys, "hasOwnProperty", "valueOf", "amoxicillin constructor", "constructor 5 mg"]) {
+  run("prototype words", q, (value) => {
+    assert.deepEqual(matchName(value, buildNameIndex(products)).drugs, []);
+    assert.deepEqual(suggestQueries(buildSearch(products), value).filter((s) => typeof s.query !== "string"), []);
+    assert.deepEqual(searchDrugs(buildSearch(products), value), []);
+    assert.deepEqual(searchCanada(canadaIndex(canadianDrugs), value).drugs, []);
+    assert.equal(typeof (unitName(value) ?? ""), "string");
+  });
+}
+
+// Around the six defects that this file found first.
+for (const bad of [
+  { by_precision: { ...summary.by_precision, postal_or_city: 0, street: 1 } }, { by_precision: { ...summary.by_precision, unlocated: 1 } }, { by_source: {} }, { by_source: { constructor: 1 } },
+  { by_source: { us_census: 1 } }, { unlocated_count: 1 }, { total_factories: 0.5, mapped_count: 0.5 }, { source_error_km: { geonames_city: { n: -1, median: 0, p90: 1 } } },
+  { source_error_km: { geonames_city: { n: 5, median: -1, p90: 1 } } }, { source_error_km: { geonames_city: { n: 5, median: NaN, p90: 1 } } }, { source_error_km: { geonames_city: { n: "5", median: 0, p90: 1 } } },
+]) run("map summary", bad, (fields) => assert.throws(() => meta({ ...summary, ...fields }), /geo_summary/));
+for (const bad of [{ lat: -90.01 }, { lng: 180.01 }, { lat: NaN }, { lng: Infinity }, { lat: null }, { lng: "0" }]) {
+  run("map hotspot", bad, (fields) => assert.throws(() => validateDataset("hotspots", [{ ...hotspot, ...fields }]), /record 1/));
+}
+for (const key of [...prototypeKeys, "01", " 1", "1.0"]) {
+  run("map FEI keys", key, (k) => assert.throws(() => validateDataset("factories", Object.fromEntries([[k, factory("1")]])), /factory /));
+}
+for (const [a, b, same] of [[[0, 180], [0, -180], true], [[-0, -0], [0, 0], true], [[90, 12], [90, -170], true], [[-90, 0], [-90, 180], true], [[90, 0], [-90, 0], false], [[0, 179.9999], [0, -179.9999], false]]) {
+  run("map one place", [a, b], (points) => {
+    const [f, g] = points.map(([lat, lng], i) => factory(String(i + 1), { lat, lng }));
+    const groups = groupByPoint([f, g]);
+    assert.equal(groups.size, same ? 1 : 2);
+    for (const x of [f, g]) assert.ok(groups.get(pointOf(x)).includes(x)); // GlobeMap looks a group up like this
+    assert.equal(sharedWith(f, groups).length, same ? 2 : 1);
+    assert.deepEqual(pickFrom(["2"], indexOfSites([f, g]), groups), { feis: same ? ["1", "2"] : ["2"], samePoint: true });
+  });
+}
+/** Is the point inside the ring, on a flat map that repeats every 360 degrees? */
+const holds = (ring, lng, lat) => [-720, -360, 0, 360, 720].some((turn) => {
+  let inside = false;
+  for (let i = 1; i < ring.length; i++) {
+    const [[x1, y1], [x2, y2]] = [ring[i - 1], ring[i]];
+    if (y1 > lat !== y2 > lat && lng + turn < x1 + ((lat - y1) / (y2 - y1)) * (x2 - x1)) inside = !inside;
+  }
+  return inside;
+});
+for (let i = 0; i < 240; i++) {
+  const km = 1 + int(50000) / 1000;
+  const reach = (km / 6371) * (180 / Math.PI);
+  // At the pole, near it with the pole inside, near it with the pole outside, and anywhere.
+  const lat = (i % 2 ? -1 : 1) * [90, 90 - reach * (int(90) / 100), 90 - reach * (1.1 + int(300) / 100), int(8000) / 100][i % 8 >> 1];
+  run("map disc around a pole", { lng: int(3600001) / 10000 - 180, lat, km }, (at) => {
+    const ring = discRing(at.lng, at.lat, at.km);
+    assert.deepEqual(ring[0], ring.at(-1));
+    for (const [x, y] of ring) assert.ok(Number.isFinite(x) && Math.abs(y) <= 90);
+    for (let j = 1; j < ring.length; j++) {
+      const alongEdge = Math.abs(ring[j][1]) === 90 && Math.abs(ring[j - 1][1]) === 90;
+      assert.ok(alongEdge || Math.abs(ring[j][0] - ring[j - 1][0]) < 180, "the ring jumps across the map");
+    }
+    assert.ok(ring.slice(1).reduce((a, [x, y], j) => a + ring[j][0] * y - x * ring[j][1], 0) > 0, "the ring runs clockwise");
+    // Points inside and outside, all around it, measured on the ground. None is due north or south, where the ring has its seam:
+    // a point on an edge is neither in nor out.
+    for (let j = 1; j < 13; j++) {
+      const turn = at.lng + j * 30 + 7;
+      for (const [share, within] of [[0.8, true], [1.25, false]]) {
+        const y = Math.max(-89.999999, Math.min(89.999999, at.lat - Math.sign(at.lat || 1) * reach * share));
+        const spots = Math.abs(at.lat) === 90 ? [turn, y] : circleRing(at.lng, at.lat, at.km * share, 13)[j];
+        if (Math.abs(spots[1]) < 89.9999999) assert.equal(holds(ring, ...spots), within, `${spots} should be ${within ? "in" : "out"}`);
+      }
+    }
+  });
+}
+for (let i = 0; i < 240; i++) {
+  const [width, height] = [320 + int(1500), 300 + int(800)];
+  run("map region label", { x: int(width + 200) - 100, y: int(height + 200) - 100, line: 200 + int(120), wrapped: 60 + int(140), width, height }, (v) => {
+    const at = regionLabel(v.x, v.y, v.line, v.wrapped, v.width, v.height);
+    const markInside = v.x >= 9 && v.x <= v.width - 9 && v.y >= 9 && v.y <= v.height - 9;
+    assert.equal(at !== null, markInside);
+    if (!at) return;
+    assert.ok(v.x + at.left >= 4 - 1e-9 && v.x + at.left + at.width <= v.width - 4 + 1e-9, "the label leaves the frame");
+    assert.equal(at.width, at.side === "right" ? v.line : v.wrapped);
+  });
 }
 console.log(JSON.stringify({ seed, trials: Object.values(counts).reduce((a, b) => a + b), counts, failures }));
 process.exitCode = Object.keys(failures).length ? 1 : 0;

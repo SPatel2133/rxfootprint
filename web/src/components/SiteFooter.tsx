@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { dataOf, useDataset } from "@/lib/data";
 import { date } from "@/lib/format";
+import { SiteLink } from "./SiteLink";
 
 export function SiteFooter() {
   const meta = dataOf(useDataset("meta").state);
@@ -15,9 +15,9 @@ export function SiteFooter() {
         </p>
         <p className="shrink-0">
           {meta && <>Data built {date(meta.generated_at)}. </>}
-          <Link href="/hotspots#methodology" className="link">
+          <SiteLink href="/hotspots#methodology" className="link">
             Methods and sources
-          </Link>
+          </SiteLink>
         </p>
       </div>
     </footer>

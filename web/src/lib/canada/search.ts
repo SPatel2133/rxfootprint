@@ -1,6 +1,7 @@
 import { BRANDS, DOUBLE_STRENGTH_MG, isDoubleStrength, joinBrandSpellings, NAME_SYNONYMS } from "../brands";
 import { comparableDoses, doseMatches, readDoses, recordDoses, type Dose } from "../doses";
 import { FORMS, SALTS } from "../drugNames";
+import { wordTable } from "../lookup";
 import { stripPackSize } from "../packSize";
 import { editDistance } from "../search";
 import { normalizeDin, NPN_NOTE, PIN_NOTE, type DinReading } from "./din";
@@ -24,26 +25,26 @@ const PIP_TAZO = ["piperacillin", "tazobactam"];
 const TMP_SMX = ["sulfamethoxazole", "trimethoprim"];
 
 /** Brands known in Canada. A name off the market still points to the drug the reader means. */
-const CANADIAN_BRANDS: Record<string, string[]> = {
+const CANADIAN_BRANDS = wordTable({
   clavulin: AMOX_CLAV, novamoxin: ["amoxicillin"], tazocin: PIP_TAZO, cotrim: TMP_SMX, dalacin: ["clindamycin"], fucidin: ["fusi"], keflex: ["cephalexin"],
   ceporex: ["cephalexin"], penbritin: ["ampicillin"], cefzil: ["cefprozil"], duricef: ["cefadroxil"], tobi: ["tobramycin"], flagystatin: ["metronidazole"],
   avelox: ["moxifloxacin"], ceclor: ["cefaclor"], fortaz: ["ceftazidime"], claforan: ["cefotaxime"], pvf: ["penicillin"], macrobid: ["nitrofurantoin"], bicillin: ["penicillin", "benzathine"],
-};
+});
 
-const SPELLINGS: Record<string, string[]> = {
+const SPELLINGS = wordTable({
   clavulanate: ["clavulan"], clavulanic: ["clavulan"], clav: ["clavulan"], amox: ["amoxicillin"], amoxi: ["amoxicillin"], pip: ["piperacillin"], tazo: ["tazobactam"], piptazo: PIP_TAZO,
   cefalexin: ["cephalexin"], cephalexin: ["cefalexin"], cefazoline: ["cefazolin"], sulfa: ["sulfamethoxazole"], coamoxiclav: AMOX_CLAV, amoxiclav: AMOX_CLAV,
-};
+});
 
 /** Form and route words, English and French, and the text the record must hold. Any one is enough. */
-const SHORTHAND: Record<string, string[]> = {
+const SHORTHAND = wordTable({
   ...Object.fromEntries(Object.entries(FORMS).flatMap(([w, f]) => (f ? [[w, [f]]] : []))),
   pill: ["TABLET", "CAPSULE"], pills: ["TABLET", "CAPSULE"], liquid: ["LIQUID", "SUSPENSION", "SOLUTION", "SYRUP"],
   iv: ["INTRAVENOUS"], im: ["INTRAMUSCULAR"], po: ["ORAL"], eye: ["OPHTHALMIC"], ear: ["OTIC"],
   vial: ["INJECT", "POWDER FOR SOLUTION", "INTRAVENOUS", "INTRAMUSCULAR"], vials: ["INJECT", "POWDER FOR SOLUTION", "INTRAVENOUS", "INTRAMUSCULAR"],
   inj: ["INJECT", "INTRAVENOUS", "INTRAMUSCULAR"], injection: ["INJECT", "INTRAVENOUS", "INTRAMUSCULAR"], injectable: ["INJECT", "INTRAVENOUS", "INTRAMUSCULAR"],
   comprime: ["TABLET"], comprimes: ["TABLET"], gelule: ["CAPSULE"], gelules: ["CAPSULE"], creme: ["CREAM"], onguent: ["OINTMENT"], poudre: ["POWDER"], orale: ["ORAL"],
-};
+});
 
 const FILLER = new Set("and with for of the a in mg mcg ug g ml m mc iu unit units usp generic strength medicine ds din et de la le pour each per".split(" "));
 

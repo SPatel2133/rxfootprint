@@ -1,5 +1,6 @@
 import { BRANDS, DOUBLE_STRENGTH_MG, isDoubleStrength, joinBrandSpellings, NAME_SYNONYMS } from "./brands";
 import { comparableDoses, doseMatches, readDoses, recordDoses } from "./doses";
+import { wordTable } from "./lookup";
 import { routeKinds } from "./alternatives";
 import { stripPackSize } from "./packSize";
 import type { Drug } from "./types";
@@ -16,12 +17,12 @@ export const SALTS = new Set(
     "chloride bicarbonate carbonate gluconate axetil proxetil").split(" "),
 );
 
-const SYNONYMS: Record<string, string> = { hcl: "hydrochloride", hbr: "hydrobromide", sulphate: "sulfate", clav: "clavulanate", amox: "amoxicillin", sod: "sodium" };
+const SYNONYMS = wordTable({ hcl: "hydrochloride", hbr: "hydrobromide", sulphate: "sulfate", clav: "clavulanate", amox: "amoxicillin", sod: "sodium" });
 
 const NOISE = new Set("and with for oral iv im po usp bp the in of mg mcg ug ml iu unit units kg per sdv mdv pf ds rx".split(" "));
 
 /** Word in the input → text the record's dosage form must contain. */
-export const FORMS: Record<string, string> = {
+export const FORMS = wordTable({
   cap: "CAPSULE", caps: "CAPSULE", capsule: "CAPSULE", capsules: "CAPSULE",
   tab: "TABLET", tabs: "TABLET", tablet: "TABLET", tablets: "TABLET",
   susp: "SUSPENSION", suspension: "SUSPENSION",
@@ -31,13 +32,13 @@ export const FORMS: Record<string, string> = {
   er: "EXTENDED", xr: "EXTENDED", sr: "EXTENDED", extended: "EXTENDED",
   dr: "DELAYED", ec: "DELAYED", delayed: "DELAYED",
   release: "RELEASE", film: "", coated: "", powder: "",
-};
+});
 
 /** A container is a weaker hint than a form: it narrows the match where it can and is ignored where it cannot. */
 const CONTAINERS = new Set(["vial", "vials", "syringe", "syringes"]);
 
 /** A route written on the order. Weaker orders leave it out, so only these words count. */
-const ROUTES: Record<string, string> = { iv: "PARENTERAL", im: "PARENTERAL", intravenous: "PARENTERAL", intramuscular: "PARENTERAL", po: "ORAL", oral: "ORAL" };
+const ROUTES = wordTable({ iv: "PARENTERAL", im: "PARENTERAL", intravenous: "PARENTERAL", intramuscular: "PARENTERAL", po: "ORAL", oral: "ORAL" });
 
 /** Drops products that FDA lists for other routes only. One without a route on record stays, because it may still fit. */
 function byRoute(list: Drug[], text: string): Drug[] {

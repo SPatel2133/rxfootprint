@@ -1,8 +1,9 @@
-// Regenerates src/lib/geo/shapes.ts from Natural Earth (via world-atlas).
+// Regenerates src/lib/geo/shapes.ts and public/geo/world-50m.json from Natural Earth (via world-atlas).
 // Run with `npm run geo`. Output is committed so the app needs no map service.
 import { createRequire } from "node:module";
-import { writeFileSync } from "node:fs";
-import { geoMercator, geoNaturalEarth1, geoPath } from "d3-geo";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import { geoEquirectangular, geoGraticule, geoMercator, geoNaturalEarth1, geoPath, geoStream } from "d3-geo";
 import { feature, merge, mesh } from "topojson-client";
 
 const require = createRequire(import.meta.url);
@@ -36,3 +37,132 @@ export const INDIA_OUTLINE = ${JSON.stringify(indiaPath(india))};
 `;
 writeFileSync(new URL("../src/lib/geo/shapes.ts", import.meta.url), out);
 console.log(`shapes.ts ${(out.length / 1024).toFixed(0)} kB`);
+
+// ---------- the globe on /map ----------
+
+/** Degrees. One pixel at zoom 5, the closest this file is shown, is about 0.02 degrees. */
+const TOLERANCE = 0.018;
+/** Square degrees. Smaller islands cover less than one pixel at zoom 5. */
+const SMALLEST = 0.0006;
+const round = (n) => Math.round(n * 100) / 100 + 0; // + 0 turns -0 into 0
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+/** Douglas-Peucker on one shared arc, so land, coast and borders keep the same corners. A closed arc is split at its far side first. */
+function simplify(points) {
+  const keep = new Uint8Array(points.length);
+  keep[0] = keep[points.length - 1] = 1;
+  const distance = (p, a, b) => {
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const t = dx || dy ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy))) : 0;
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  };
+  const farthest = (from, to) => {
+    let [at, max] = [-1, 0];
+    for (let i = from + 1; i < to; i++) {
+      const d = distance(points[i], points[from], points[to]);
+      if (d > max) [at, max] = [i, d];
+    }
+    return [at, max];
+  };
+  const visit = (from, to, always) => {
+    const [at, max] = farthest(from, to);
+    if (at < 0 || (max <= TOLERANCE && !always)) return;
+    keep[at] = 1;
+    visit(from, at, always > 1 ? always - 1 : 0);
+    visit(at, to, always > 1 ? always - 1 : 0);
+  };
+  visit(0, points.length - 1, same(points[0], points.at(-1)) ? 2 : 0); // an island keeps at least a triangle
+  return points.filter((_, i) => keep[i]);
+}
+
+/** The same topology with absolute, simplified arcs. */
+function simplified({ transform: { scale, translate }, arcs, objects }) {
+  return {
+    type: "Topology", objects,
+    arcs: arcs.map((arc) => {
+      let [x, y] = [0, 0];
+      return simplify(arc.map(([dx, dy]) => [(x += dx) * scale[0] + translate[0], (y += dy) * scale[1] + translate[1]]));
+    }),
+  };
+}
+
+/**
+ * Cuts a shape at the antimeridian and returns flat longitude/latitude parts.
+ * world-atlas draws across that line, and a flat renderer reads Chukotka's ring
+ * as a white band around the Arctic. d3 also closes Antarctica along the pole.
+ */
+function flatten(object) {
+  const flat = geoEquirectangular().scale(180 / Math.PI).translate([0, 0]).reflectY(true).precision(0);
+  const [lines, rings] = [[], []];
+  let line = null;
+  let polygon = false;
+  geoStream(object, flat.stream({
+    point: (x, y) => line?.push([round(x), round(y)]),
+    lineStart: () => (line = []),
+    lineEnd() {
+      const parts = line.filter((p, i) => i === 0 || !same(p, line[i - 1]));
+      if (polygon) {
+        if (parts.length > 0 && !same(parts[0], parts.at(-1))) parts.push(parts[0]);
+        if (parts.length >= 4) rings.push(parts);
+      } else if (parts.length >= 2) lines.push(parts);
+      line = null;
+    },
+    polygonStart: () => (polygon = true),
+    polygonEnd: () => (polygon = false),
+    sphere() {},
+  }));
+  return { lines, rings };
+}
+
+/** Positive for a counterclockwise ring, in square degrees. */
+const area = (ring) => ring.reduce((sum, [x, y], i) => (i === 0 ? 0 : sum + (ring[i - 1][0] * y - x * ring[i - 1][1]) / 2), 0);
+const inside = ([x, y], ring) => ring.reduce((odd, [x1, y1], i) => {
+  const [x2, y2] = ring[(i || ring.length) - 1];
+  return (y1 > y) !== (y2 > y) && x < ((x2 - x1) * (y - y1)) / (y2 - y1) + x1 ? !odd : odd;
+}, false);
+
+/** RFC 7946: outer rings counterclockwise, holes clockwise. d3 gives the opposite, so every ring is turned around. */
+function polygons(rings) {
+  const turned = rings.map((r) => r.toReversed()).filter((r) => area(r) !== 0);
+  const outer = turned.filter((r) => area(r) > 0).map((r) => [r]);
+  for (const hole of turned.filter((r) => area(r) < 0)) {
+    const holders = outer.filter(([r]) => inside(hole[0], r)).sort((a, b) => area(a[0]) - area(b[0]));
+    if (holders.length === 0) throw new Error(`A hole at ${hole[0]} lies in no land`);
+    holders[0].push(hole);
+  }
+  return outer;
+}
+
+const globe = simplified(fine);
+const all = globe.objects.countries;
+// One polygon per country, merged, so that no border shows as a seam in the land.
+const landRings = merge(globe, all.geometries).coordinates.flatMap((coordinates) => flatten({ type: "Polygon", coordinates }).rings);
+const land50 = polygons(landRings).filter(([r]) => area(r) >= SMALLEST);
+/** Along the cut a ring runs where there is no coast. */
+const onCut = ([x, y]) => Math.abs(x) === 180 || y === -90;
+const isCut = (polygon) => polygon.some((r) => r.some(onCut));
+/** The coast of a cut polygon, without the cut. The others are outlined as they are, so their corners are not sent twice. */
+const coast = land50.filter(isCut).flat().flatMap((ring) => {
+  const lines = [[ring[0]]];
+  for (let i = 1; i < ring.length; i++) {
+    if (onCut(ring[i - 1]) && onCut(ring[i])) lines.push([ring[i]]);
+    else lines.at(-1).push(ring[i]);
+  }
+  return lines.filter((l) => l.length > 1);
+});
+const parts = [
+  ["graticule", "MultiLineString", flatten(geoGraticule().step([30, 30]).precision(3)()).lines],
+  ["land", "MultiPolygon", land50.filter((p) => !isCut(p))],
+  ["land_cut", "MultiPolygon", land50.filter(isCut)],
+  ["coast", "MultiLineString", coast],
+  ["border", "MultiLineString", flatten(mesh(globe, all, (a, b) => a !== b)).lines],
+];
+const north = Math.max(...landRings.flat().map(([, y]) => y));
+if (north > 84) throw new Error(`Land reaches ${north}° N, so a ring wraps the pole`);
+const world = JSON.stringify({
+  type: "FeatureCollection",
+  features: parts.map(([kind, type, coordinates]) => ({ type: "Feature", properties: { kind }, geometry: { type, coordinates } })),
+});
+mkdirSync(new URL("../public/geo/", import.meta.url), { recursive: true });
+writeFileSync(new URL("../public/geo/world-50m.json", import.meta.url), world);
+console.log(`world-50m.json ${(world.length / 1024).toFixed(0)} kB, ${(gzipSync(world).length / 1024).toFixed(0)} kB gzipped`);

@@ -27,15 +27,35 @@ Third-Party Data Notice
 The MIT License above covers the original source code only: pipeline/, web/src/,
 scripts/ and tests/. It does not cover data.
 
-The datasets under web/public/data/, the reference tables in pipeline/ (such as
-who_annex_1.csv and the tables in reference_data.py and bsi.py) and the source
-excerpts in tests/fixtures/ combine facts and text from the sources below. Each
-stays under its own terms, and no right to it is granted here. Where several
-apply to one file, meet all of them. The licenses that apply to each published
-file are listed in web/public/data/datapackage.json.
+The datasets under web/public/data/, the map geometry under web/public/geo/,
+the geocoding files in pipeline/ (factory_coords.json, geocode_audit.json and
+census_review.json), the reference tables in pipeline/ (such as who_annex_1.csv
+and the tables in reference_data.py and bsi.py) and the source excerpts in
+tests/fixtures/ combine facts and text from the sources below. Each stays under
+its own terms, and no right to it is granted here. Where several apply to one
+file, meet all of them. The licenses that apply to each published file are
+listed in web/public/data/datapackage.json.
 
-- US FDA, NIH DailyMed, US EPA and CMS: US government works, generally in the US
-  public domain. Label text written by manufacturers may carry separate rights.
+- US FDA, NIH DailyMed, US EPA, US Census (Batch Geocoder and 2022 state
+  polygons) and CMS: US government works, generally in the US public domain.
+  Label text written by manufacturers may carry separate rights.
+- Natural Earth (web/public/geo/world-50m.json): public domain.
+  https://www.naturalearthdata.com/
+- GeoNames (cities1000, selected localities and aggregated postal coordinates):
+  CC BY 4.0. https://www.geonames.org/
+- OpenStreetMap and OpenFreeMap: (c) OpenStreetMap contributors, ODbL 1.0
+  (selected reviewed locations and runtime street map tiles loaded on /map;
+  OpenMapTiles schema attribution shown on the map).
+  https://www.openstreetmap.org/copyright
+- India Post GIS PIN boundaries and post offices (sourced from data.gov.in via
+  DataMeet and Purushottam Mohanty): mirror specifies no separate licence;
+  check upstream terms before reuse.
+  https://github.com/purushottammohanty/indiapost-gis
+- Ordnance Survey Ireland 2024 national boundary via geoBoundaries: CC BY 4.0.
+  Used to verify two coastal Irish coordinates.
+  https://www.geoboundaries.org/api/current/gbOpen/IRL/ADM0/
+- MapLibre GL JS CSP worker (web/public/maplibre-gl-csp-worker.js): copied from
+  the maplibre-gl npm package (BSD-3-Clause).
 - ProPublica Rx Inspector data: CC BY-NC 4.0 (attribution, noncommercial use).
   https://github.com/propublica/rx-inspector-data
 - World Health Organization, Guidance on wastewater and solid waste management

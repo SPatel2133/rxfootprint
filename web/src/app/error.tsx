@@ -1,8 +1,8 @@
 "use client";
 
 import { RotateCw } from "lucide-react";
-import Link from "next/link";
 import { useEffect } from "react";
+import { SiteLink } from "@/components/SiteLink";
 
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
@@ -19,9 +19,9 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
         <button type="button" className="btn btn-primary" onClick={reset}>
           <RotateCw className="size-4" aria-hidden="true" /> Try again
         </button>
-        <Link href="/" className="btn">
+        <SiteLink href="/" className="btn">
           Look up a drug
-        </Link>
+        </SiteLink>
       </div>
       {error.digest && <p className="mt-6 text-sm text-ink-2">Reference: <span className="font-mono">{error.digest}</span></p>}
     </div>

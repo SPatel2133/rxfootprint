@@ -24,7 +24,7 @@ describe("glossary", () => {
   });
 
   it("has an entry behind every link to it", () => {
-    const used = readdirSync("src/components").flatMap((f) => [...readFileSync(`src/components/${f}`, "utf8").matchAll(/<Term id="([^"]+)"/g)].map((m) => m[1]!));
+    const used = readdirSync("src/components", { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx")).flatMap((f) => [...readFileSync(`src/components/${f}`, "utf8").matchAll(/<Term id="([^"]+)"/g)].map((m) => m[1]!));
     expect(used.length).toBeGreaterThan(8);
     expect(used.filter((id) => !GLOSSARY.some((e) => e.id === id))).toEqual([]);
   });

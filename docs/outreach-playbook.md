@@ -2,7 +2,7 @@
 
 **Goal:** get specific corrections from people who can act on this evidence. Publicity comes later, if at all.
 
-**Status:** these are drafts for version 8.0.2. Nothing here has been sent, no organization named below has endorsed RxFootprint, and no external practitioner has completed the [validation protocol](practitioner-validation-protocol.md).
+**Status:** these are drafts for version 9.0.0. Nothing here has been sent, no organization named below has endorsed RxFootprint, and no external practitioner has completed the [validation protocol](practitioner-validation-protocol.md).
 
 **First gate: licensing.** ProPublica releases its data under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): noncommercial use, with attribution and a link back to Rx Inspector. RxFootprint's product list and factory links come from it, so adding FDA label data does not remove the limit. WHO's 2024 guidance, the source of the WHO PNECs, is also noncommercial (CC BY-NC-SA 3.0 IGO). **Ask ProPublica first. Do not contact Vizient, Premier or any other purchasing group until ProPublica has answered in writing**, and do not offer a commercial pilot before the rights are settled.
 
@@ -21,10 +21,11 @@
 | Company reports | Rights reserved by each company | Link to the report. Quote one sentence at most |
 | Health Canada Drug Product Database | Open Government Licence – Canada | Attribute it |
 | Health Canada Critical and Vulnerable Drug List | Canada.ca terms, noncommercial | Not covered by the Open Government Licence. Commercial use needs permission |
+| GeoNames & OpenStreetMap / OpenFreeMap | CC BY 4.0 (GeoNames), ODbL 1.0 (OSM/OpenFreeMap) | Attribute both; keep precision labels and caveats beside any map point |
 
 **The `--fda-only` build does not lift this gate yet.** It leaves out ProPublica, WHO, AMRIA and BSI data and holds 3,707 antibiotic NDCs, 2,989 of them linked to a site (133 only by unconfirmed label text). It includes CMS Medicaid volume, which is US government data. It has no certificates or PNECs, and the app says so wherever it would otherwise show them. But it is not legal clearance. Mention it to ProPublica as a possible answer, not to a purchasing group as a product. Details are in the [methodology](methodology-and-citations.md#licensing).
 
-## What version 8 does
+## What version 9 does
 
 Use these descriptions. Do not go beyond them.
 
@@ -48,6 +49,7 @@ Use these descriptions. Do not go beyond them.
 | Letters | "Drafts one request to each labeler with an evidence gap, including labelers of products with no linked factory, and one that asks a repackager to forward it" | "Tells you who holds your contract" |
 | Supplier Follow-Up Register | "Records what a supplier answered, refused or claimed as confidential, and what is missing. It is saved in your browser and exports to CSV or JSON" | "Verifies documents," "private on a shared computer," "scores suppliers," or "calibrated on Norwegian data" |
 | Canada | "Covers 569 marketed DINs. No public record links any of them to a factory. 126 have only one DIN owner for that ingredient, strength, form and route. For 247, we show what the owner's group reports as a company" | "Sole source," that company reporting describes a DIN's factory, or that a DIN owner is the manufacturer |
+| Factory map (`/map`) | "Maps 769 of 995 US-linked factories on an interactive globe and street map: 135 from government facility registries, 171 at street level and 463 at postal or city level, leaving 226 unlocated. Precision rings show uncertainty; desk-checked by AI, not field-verified" | "Pinpoints every factory," "shows discharge points," "rooftop accuracy," or that an unlocated factory does not exist |
 
 ## Rules for every message
 
@@ -152,7 +154,7 @@ Each is a short paragraph plus a greeting and sign-off.
 
 > Hello,
 >
-> RxFootprint matches BSI Minimized Risk of AMR certificates to FDA site records, and credits a product only when the ingredient, stage, dosage form and address are compatible and the certificate is in date. We removed credit from 32 amoxicillin and penicillin V links, because KM 787696 covers the ingredient and no public record shows who made it for those products. We removed our copy of your public directory, and now hold facts on 57 reviewed certificates at 15 sites, each linked to its page. Two of them, KM 788566 and KM 814095, expire on 9 January 2027. We know our list is incomplete, and we state that certification to your standard is not WHO Good or Stringent. Is there a public list showing the molecule, salt, stage, dosage form and address for every certificate? Also, your PNEC Table 1 file is named February 2026 but its pages say "Revision Date: 16-June-2026," so which date should we cite? We would welcome an introduction to the BSI scheme lead.
+> RxFootprint matches BSI Minimized Risk of AMR certificates to FDA site records, and credits a product only when the ingredient, stage, dosage form and address are compatible and the certificate is in date. We removed credit from 32 amoxicillin and penicillin V links, because KM 787696 covers the ingredient and no public record shows who made it for those products. We removed our copy of your public directory, and now hold facts on 57 reviewed certificates at 16 sites, each linked to its page. Two of them, KM 788566 and KM 814095, expire on 9 January 2027. We know our list is incomplete, and we state that certification to your standard is not WHO Good or Stringent. Is there a public list showing the molecule, salt, stage, dosage form and address for every certificate? Also, your PNEC Table 1 file is named February 2026 but its pages say "Revision Date: 16-June-2026," so which date should we cite? We would welcome an introduction to the BSI scheme lead.
 >
 > One more, for the Alliance: our data file includes values from your PNEC table, marked as all rights reserved. May we keep them there for noncommercial use, or should we only link to your PDF?
 >
@@ -226,7 +228,7 @@ Use the corresponding author named on each paper:
 | Blank Supplier Follow-Up Register (CSV) | Groups 3, 8, 9 |
 | [Methodology and citations](methodology-and-citations.md) | Groups 1, 4, 5, 6, 7 |
 | Reviewer packet only: Sections 4 and 6 of the [validation protocol](practitioner-validation-protocol.md) | Groups 2, 3, 6 |
-| [Accuracy audit](accuracy-audit.md) | Groups 1, 2, 5, 6 |
+| [Accuracy audit](accuracy-audit.md) and [geocoding audit](geocoding-audit.md) | Groups 1, 2, 5, 6 |
 | [`LICENSE`](../LICENSE), for the third-party data notice | Groups 1, 6, 9 |
 | The 14 rows of [`companies.json`](../web/public/data/companies.json) with `amr_benchmark_2026_assessed: true` | Group 5 |
 

@@ -7,6 +7,8 @@
  *
  *   --require-browser   fail, instead of skipping, when Chrome is not installed
  *   --shots <dir>       save a screenshot at each stage
+ *   --only <text>       run only the steps whose name holds this text
+ *   --live-tiles        draw real OpenFreeMap streets on /map, in place of the empty tiles this script serves
  *   CHROME_PATH         use this browser
  *
  * It starts its own server on a free port and its own Chrome with a throwaway
@@ -20,7 +22,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const WEB = path.resolve(import.meta.dirname, "..");
-const ROUTES = ["/", "/audit", "/leaderboard", "/hotspots", "/canada"];
+const ROUTES = ["/", "/map", "/audit", "/leaderboard", "/hotspots", "/canada"];
 const SIZES = [
   { name: "desktop", width: 1280, height: 900, mobile: false },
   { name: "mobile", width: 390, height: 844, mobile: true },
@@ -41,6 +43,11 @@ if (args.includes("--shots") && (!shots || shots.startsWith("--"))) {
   console.error("--shots needs a directory");
   process.exit(2);
 }
+
+const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
+const liveTiles = args.includes("--live-tiles");
+/** The one outside host, and only for /map. */
+const TILE_HOST = "https://tiles.openfreemap.org";
 
 const CHROME = [
   process.env.CHROME_PATH,
@@ -183,7 +190,7 @@ const PAGE_HELPERS = `(() => {
 })()`;
 
 /** A fresh browser context per page: nothing is cached or remembered from the page before. */
-async function openPage(cdp, origin, size) {
+async function openPage(cdp, origin, size, { scale = 1 } = {}) {
   const { browserContextId } = await cdp.send("Target.createBrowserContext");
   const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank", browserContextId });
   const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
@@ -202,15 +209,51 @@ async function openPage(cdp, origin, size) {
     inFlight--;
     quietSince = Date.now();
   };
+  /** "stub" answers for the tile host with a small style and empty tiles, so a run needs no network. "blocked" refuses it all, "broken" only the tiles. */
+  let tiles = "stub";
+  const tileRequests = [];
+  const answerTiles = async (from, { requestId, request: { url } }) => {
+    tileRequests.push(url);
+    const say = (body, type) => cdp.send("Fetch.fulfillRequest", {
+      requestId, responseCode: 200, body: Buffer.from(body).toString("base64"), responseHeaders: [{ name: "Content-Type", value: type }, { name: "Access-Control-Allow-Origin", value: "*" }],
+    }, from);
+    const isTile = url.endsWith(".pbf") && !url.includes("/fonts/");
+    if (tiles === "live") return cdp.send("Fetch.continueRequest", { requestId }, from);
+    if (tiles === "blocked" || (tiles === "broken" && isTile)) return cdp.send("Fetch.failRequest", { requestId, errorReason: "ConnectionRefused" }, from);
+    if (url === `${TILE_HOST}/styles/positron`) {
+      return say(JSON.stringify({
+        version: 8, glyphs: `${TILE_HOST}/fonts/{fontstack}/{range}.pbf`, sources: { openmaptiles: { type: "vector", url: `${TILE_HOST}/planet` } },
+        layers: [{ id: "background", type: "background" }, { id: "water", type: "fill", source: "openmaptiles", "source-layer": "water", paint: { "fill-color": "#ddd" } }],
+      }), "application/json");
+    }
+    if (url === `${TILE_HOST}/planet`) return say(JSON.stringify({ tilejson: "3.0.0", tiles: [`${TILE_HOST}/planet/test/{z}/{x}/{y}.pbf`], minzoom: 0, maxzoom: 14 }), "application/json");
+    return say("", "application/x-protobuf");
+  };
+  const catchTiles = (from) => cdp.send("Fetch.enable", { patterns: [{ urlPattern: `${TILE_HOST}/*` }] }, from);
+  /** MapLibre loads its tiles in a worker, which is a target of its own. */
+  const watchWorker = async ({ sessionId: worker }) => {
+    cdp.handlers.set(worker, (method, p) => {
+      if (method === "Fetch.requestPaused") answerTiles(worker, p).catch(() => {});
+      else if (method === "Runtime.exceptionThrown") problems.push(`Uncaught in a worker: ${p.exceptionDetails.exception?.description ?? p.exceptionDetails.text}`);
+      else if (method === "Runtime.consoleAPICalled" && p.type === "error") problems.push(`console.error in a worker: ${p.args.map((a) => a.value ?? a.description ?? a.type).join(" ")}`);
+    });
+    await Promise.all([catchTiles(worker), cdp.send("Runtime.enable", {}, worker)]).catch(() => {});
+    await cdp.send("Runtime.runIfWaitingForDebugger", {}, worker).catch(() => {});
+  };
   const isData = (url) => /\/data\/[^?]+\.json/.test(url ?? "");
   cdp.handlers.set(sessionId, (method, p) => {
-    if (method === "Runtime.exceptionThrown") {
+    if (method === "Fetch.requestPaused") {
+      answerTiles(sessionId, p).catch(() => {}); // the page may be gone
+    } else if (method === "Target.attachedToTarget") {
+      void watchWorker(p);
+    } else if (method === "Runtime.exceptionThrown") {
       problems.push(`Uncaught: ${p.exceptionDetails.exception?.description ?? p.exceptionDetails.text}`);
     } else if (method === "Runtime.consoleAPICalled" && (p.type === "error" || p.type === "assert")) {
       problems.push(`console.${p.type}: ${p.args.map((a) => a.value ?? a.description ?? a.type).join(" ")}`);
     } else if (method === "Log.entryAdded" && p.entry.level === "error") {
       report(`Browser error: ${p.entry.text} ${p.entry.url ?? ""}`, p.entry.url);
     } else if (method === "Network.requestWillBeSent") {
+      if (p.request.url.endsWith("/maplibre-gl-csp-worker.js")) return; // its end is reported to the worker
       if (!requests.has(p.requestId)) inFlight++;
       requests.set(p.requestId, p.request.url);
       quietSince = Date.now();
@@ -227,7 +270,9 @@ async function openPage(cdp, origin, size) {
   });
 
   await Promise.all(["Page.enable", "Runtime.enable", "Log.enable", "Network.enable"].map((m) => send(m)));
-  await send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: size.mobile });
+  await catchTiles(sessionId);
+  await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
+  await send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: scale, mobile: size.mobile });
   await send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE_HELPERS });
 
   const evaluate = async (fn, ...values) => {
@@ -246,6 +291,16 @@ async function openPage(cdp, origin, size) {
       expected = name;
       await send("Network.setBlockedURLs", { urls: [`*${name}*`] });
     },
+    /** How the tile host answers from here on. Every address that the page asked of it is in tileRequests. */
+    setTiles(mode) {
+      tiles = mode;
+      if (mode === "blocked" || mode === "broken") expected = TILE_HOST;
+    },
+    tileRequests,
+    async clickAt(x, y) {
+      for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: type === "mouseMoved" ? 0 : 1 });
+    },
+    reduceMotion: () => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }),
     waitFor: (what, fn, ...values) => until(`${what} [${size.name}]`, () => evaluate(fn, ...values)),
     text: (selector = "body") => evaluate((s) => document.querySelector(s)?.textContent ?? "", selector),
     settled: () => until(`the network to go quiet [${size.name}]`, () => inFlight === 0 && dataLoaded > 0 && Date.now() - quietSince > 300),
@@ -318,10 +373,17 @@ async function openPage(cdp, origin, size) {
       check(fit.width <= fit.limit, `${stage}: scrollWidth ${fit.width} is wider than ${fit.limit}. ${fit.wide.join(" ")}`);
       check(problems.length === 0, `${stage}:\n    ${problems.join("\n    ")}`);
     },
+    capture: async ({ x, y, width, height }) => (await send("Page.captureScreenshot", { format: "png", clip: { x, y, width, height, scale: 1 } })).data,
     async shot(name) {
       if (!shots) return;
       const { data } = await send("Page.captureScreenshot", { format: "png" });
       writeFileSync(path.join(shots, `${name}-${size.name}.png`), Buffer.from(data, "base64"));
+    },
+    /** For the map steps, which are drawn at two pixels per point. */
+    async picture(name) {
+      if (!shots) return;
+      const { data } = await send("Page.captureScreenshot", { format: "png" });
+      writeFileSync(path.join(shots, `${size.name}-${name}.png`), Buffer.from(data, "base64"));
     },
     close: async () => {
       cdp.handlers.delete(sessionId);
@@ -346,7 +408,32 @@ async function visitRoute(page, route) {
   // US pages must not pay for the Canadian index, not even through a prefetched link.
   const canadian = await page.evaluate(() => performance.getEntriesByType("resource").filter((e) => e.name.includes("/data/canada/")).length);
   check((canadian > 0) === (route === "/canada"), `${route} made ${canadian} requests for Canadian data`);
+  // The tile host is for /map alone, and even there only once the reader zooms in. The map library loads nowhere else.
+  check(page.tileRequests.length === 0, `${route} asked the tile host for ${page.tileRequests[0]}`);
+  const withMap = await page.evaluate(async () => {
+    const urls = performance.getEntriesByType("resource").map((e) => e.name).filter((u) => /\.(js|css)(\?|$)/.test(u));
+    const texts = await Promise.all(urls.map((u) => fetch(u).then((r) => r.text())));
+    return urls.filter((_, i) => /maplibre/i.test(texts[i]));
+  });
+  check((withMap.length > 0) === (route === "/map"), `${route} loaded ${withMap.length} files with MapLibre in them. ${withMap.join(" ")}`);
+  await checkNavigation(page, route);
   await page.shot(`route-${route.slice(1) || "home"}`);
+}
+
+/** Six links on one line, whole words, inside the screen. */
+async function checkNavigation(page, route) {
+  const links = await page.evaluate(() => [...document.querySelectorAll("header nav a")].map((a) => {
+    const text = [...a.children].find((el) => el.getClientRects().length > 0);
+    const b = text.getBoundingClientRect();
+    return { text: text.textContent, left: b.left, right: b.right, lines: Math.round(b.height / parseFloat(getComputedStyle(text).lineHeight)), top: a.getBoundingClientRect().top, current: a.getAttribute("aria-current"), href: a.getAttribute("href") };
+  }));
+  check(links.length === 6 && links[1].href === "/map", `The menu is ${links.map((l) => l.text).join(", ")}`);
+  for (const [i, l] of links.entries()) {
+    check(l.lines === 1 && l.top === links[0].top, `"${l.text}" in the menu wraps`);
+    check(l.left >= 0 && l.right <= page.size.width, `"${l.text}" in the menu leaves the screen`);
+    check(i === 0 || l.left - links[i - 1].right >= 6, `"${l.text}" in the menu touches its neighbor`);
+    check((l.current === "page") === (l.href === route), `The menu marks the wrong page on ${route}`);
+  }
 }
 
 /** Visible controls below MIN_TARGET, each with its size. */
@@ -774,7 +861,28 @@ async function checkStaticHtml(origin) {
     check(new RegExp(`<link rel="canonical" href="https?://[^"/]+${route === "/" ? "/?" : route}"`).test(html), `${route} has no canonical address`);
     check(html.includes('property="og:title"'), `${route} has no link preview`);
     check(res.headers.get("permissions-policy") === "camera=(), microphone=(), geolocation=()", `${route} sends no Permissions-Policy`);
+    // Live headers, and nothing of the map in the page or its scripts except on /map.
+    const csp = Object.fromEntries((res.headers.get("content-security-policy") ?? "").split("; ").map((d) => [d.split(" ")[0], d.split(" ").slice(1).join(" ")]));
+    const map = route === "/map";
+    check(csp["connect-src"] === (map ? `'self' ${TILE_HOST}` : "'self'"), `${route} sends connect-src ${csp["connect-src"]}`);
+    check(csp["worker-src"] === (map ? "'self'" : "'none'"), `${route} sends worker-src ${csp["worker-src"]}`);
+    check(!/blob:/.test(res.headers.get("content-security-policy")), `${route} allows blob: addresses`);
+    const files = [...new Set(html.match(/\/_next\/static\/[^"'\\ ]+\.(?:js|css)/g) ?? [])];
+    check(files.length > 0, `${route} names no scripts`);
+    const texts = await Promise.all(files.map((f) => fetch(origin + f).then((r) => r.text())));
+    const found = files.filter((_, i) => /maplibre-gl|maplibregl/i.test(texts[i]));
+    check(found.length === 0, `${route} loads MapLibre with the page itself: ${found.join(", ")}`);
+    if (!map) check(!/maplibre|openfreemap/i.test(html.replace(/OpenFreeMap street tiles/g, "").replace(/https:\/\/openfreemap\.org\//g, "").replace(/© OpenMapTiles.*?OpenStreetMap/g, "")) || route === "/hotspots", `${route} mentions the map library in its HTML`);
   }
+  // The policy of the map belongs to that address alone, however it is written.
+  for (const [route, open] of [["/map?fei=1", true], ["/map/", null], ["/map/x", false], ["/maps", false], ["/audit?next=/map", false], ["/data/meta.json", false], ["/_next/static/x.js", false]]) {
+    const res = await fetch(origin + route, { redirect: "manual" });
+    const sent = res.headers.get("content-security-policy") ?? "";
+    if (open === null) check(res.status === 308 && new URL(res.headers.get("location"), origin).pathname === "/map", `${route} answers ${res.status} and does not lead to /map`);
+    else check(sent.includes(TILE_HOST) === open && sent.includes("worker-src 'self'") === open && sent !== "", `${route} sends "${sent}"`);
+  }
+  const worker = await fetch(`${origin}/maplibre-gl-csp-worker.js`);
+  check(worker.ok && worker.headers.get("content-security-policy").includes(`connect-src 'self' ${TILE_HOST}`), "The map worker does not carry the policy of /map");
   const home = await (await fetch(origin)).text();
   check(home.includes("Look up a US drug to see which factories"), "The home page introduction is missing from its HTML");
   const hotspots = await (await fetch(`${origin}/hotspots`)).text();
@@ -1052,6 +1160,312 @@ async function checkExpiry(page, { ndc, number }) {
   await page.clean("Expiry in the audit");
 }
 
+// ---------- the factory map ----------
+
+const FRAME = "[data-map=globe]";
+const ROW = "[data-panel]:not([hidden]) [data-row]";
+/** Drawn, and drawn over the whole frame. */
+async function mapReady(page) {
+  await page.waitFor("the globe to be drawn", (s) => document.querySelector(s)?.dataset.ready === "true", FRAME);
+  const [canvas, frame] = await page.evaluate((s) => [`${s} canvas`, s].map((q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.width, b.height]; }), FRAME);
+  check(canvas[0] === frame[0] && canvas[1] === frame[1] && canvas[1] > 300, `The globe is ${canvas.join("×")} in a frame of ${frame.join("×")}`);
+}
+const atRest = async (page) => {
+  let last = null;
+  await until(`the map to come to rest [${page.size.name}]`, async () => {
+    const now = await page.evaluate((s) => { const d = document.querySelector(s).dataset; return `${d.zoom} ${d.lat} ${d.lng} ${d.street}${d.moving === "true" ? " loading" : ""}`; }, FRAME);
+    const same = now === last && !now.includes("loading");
+    last = now;
+    if (!same) await sleep(700);
+    return same;
+  });
+  return page.evaluate((s) => ({ ...document.querySelector(s).dataset }), FRAME);
+};
+const summaryText = (page) => page.evaluate(() => document.querySelector("[data-panel=list] [role=status]").textContent);
+
+/** Colors on a small area of the screen, as the reader sees it, each with its share. The page itself reads the picture, so this needs no decoder. */
+async function colorsAt(page, clip) {
+  const data = await page.capture(clip);
+  return page.evaluate(async (src) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${src}`;
+    await img.decode();
+    const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d");
+    c.drawImage(img, 0, 0);
+    const { data: px } = c.getImageData(0, 0, img.width, img.height);
+    const seen = {};
+    for (let i = 0; i < px.length; i += 4) { const k = `${px[i]},${px[i + 1]},${px[i + 2]}`; seen[k] = (seen[k] ?? 0) + 4 / px.length; }
+    return seen;
+  }, data);
+}
+const OCEAN = "220,229,238";
+const LAND = "255,255,255";
+
+/** Where a point is on the screen. From about zoom 6 the globe is drawn flat, in web Mercator. */
+async function pointOnScreen(page, { lat, lng }) {
+  const view = await atRest(page);
+  const box = await page.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, FRAME);
+  const world = 512 * 2 ** Number(view.zoom);
+  const y = (l) => (0.5 - Math.log(Math.tan(Math.PI / 4 + (l * Math.PI) / 360)) / (2 * Math.PI)) * world;
+  return { x: box.x + ((lng - Number(view.lng)) / 360) * world, y: box.y + y(lat) - y(Number(view.lat)) };
+}
+
+/** What the map steps look for. Read from the data, so a refresh cannot break them. */
+function mapExamples() {
+  const factories = readData("factories");
+  const { geo_summary: geo } = readData("meta");
+  const n = (x) => x.toLocaleString("en-US");
+  const near = (f) => Math.abs(f.lat - 17.53) < 0.25 && Math.abs(f.lng - 78.24) < 0.3;
+  const groups = Object.values(Object.groupBy(Object.values(factories).filter((f) => f.lat !== null && near(f)), (f) => `${f.lat},${f.lng}`));
+  const isText = (l) => l.prose_match_unconfirmed || l.linkage_method === "SPL_PROSE_UNIQUE_FEI";
+  const drugs = readData("search_index");
+  const linked = drugs.find((d) => new Set(d.factories.map((f) => f.fei)).size >= 3 && d.factories.filter((f) => factories[f.fei]?.lat != null).length >= 2);
+  return {
+    counts: [`${n(geo.mapped_count)} of ${n(geo.total_factories)} sites placed`, `${n(geo.by_precision.facility_reported + geo.by_precision.street)} to facility or street level`, `${n(geo.unlocated_count)} unmapped`],
+    total: geo.total_factories, unlocated: geo.unlocated_count,
+    shared: groups.sort((a, b) => b.length - a.length)[0],
+    product: { ndc: linked.ndc, name: linked.generic_name, feis: [...new Set(linked.factories.map((f) => f.fei))] },
+    text: drugs.find((d) => d.factories.length > 0 && d.factories.every(isText)).ndc,
+    flagged: Object.values(factories).find((f) => f.epa_violation_flag && ["facility_reported", "street"].includes(f.geo_precision)),
+    census: Object.values(factories).find((f) => f.geo_source === "us_census" && drugs.some((d) => d.factories.some((l) => l.fei === f.fei))),
+    unmapped: Object.values(factories).find((f) => f.geo_precision === "unlocated" && f.address),
+  };
+}
+
+async function exploreGlobe(page, x) {
+  await page.goto("/map");
+  await mapReady(page);
+  includesAll(await page.text("[data-count]"), x.counts, "The heading");
+  includesAll(await page.text("main"), ["Undisclosed is a gap in the record, not proof of pollution.", "Street map tiles load from OpenFreeMap when zoomed in; searches stay in your browser."], "The legend");
+  check((await summaryText(page)).startsWith(`${x.total} sites`), "The list does not hold every site");
+  const box = await page.evaluate((s, r) => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    const b = document.querySelector("section[aria-label=Map]").getBoundingClientRect();
+    const row = document.querySelector(r).getBoundingClientRect();
+    return { width: b.width, height: b.height, bottom: b.bottom, row: row.top, rowEnd: row.bottom, rail: document.querySelector("[data-panel=list]").getBoundingClientRect().width };
+  }, FRAME, ROW);
+  if (page.size.mobile) {
+    check(Math.abs(box.height - 380) <= 10, `The map is ${box.height} high`);
+    check(box.row > box.bottom && box.rowEnd <= FOLD, `The first site ends at y ${Math.round(box.rowEnd)}, limit ${FOLD}`);
+  } else {
+    check(Math.abs(box.width - 776) <= 4 && Math.abs(box.height - 660) <= 10 && box.rail === 352, `The map is ${box.width}×${box.height} beside a rail of ${box.rail}`);
+  }
+  // Land and sea are there, and the Arctic is sea: a ring that wraps the pole the wrong way paints it white.
+  const at = await page.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); const d = document.querySelector(s).dataset; return { x: b.x, y: b.y, width: b.width, height: b.height, zoom: Number(d.zoom), lat: Number(d.lat) }; }, FRAME);
+  const globe = await colorsAt(page, at);
+  check(globe[OCEAN] > 0.12 && globe[LAND] > 0.1, `The globe shows ${Math.round((globe[OCEAN] ?? 0) * 100)}% sea and ${Math.round((globe[LAND] ?? 0) * 100)}% land`);
+  // The pole through the same camera as MapLibre's: a sphere of radius r, seen from d above its surface, d being the camera's distance for a 36.87 degree view.
+  const r = (512 * 2 ** at.zoom) / (2 * Math.PI * Math.cos((at.lat * Math.PI) / 180));
+  const d = at.height / 2 / Math.tan((36.87 * Math.PI) / 360);
+  const away = ((90 - at.lat) * Math.PI) / 180;
+  const up = (d * r * Math.sin(away)) / (d + r * (1 - Math.cos(away)));
+  const pole = await colorsAt(page, { x: at.x + at.width / 2 - 5, y: at.y + at.height / 2 - up - 2, width: 10, height: 5 });
+  check((pole[LAND] ?? 0) < 0.05 && pole[OCEAN] > 0.5, `The North Pole is drawn as ${JSON.stringify(pole)}`);
+  check(page.tileRequests.length === 0, "The globe asked for street tiles before anyone zoomed in");
+  await page.clean("The globe");
+  await page.picture("globe");
+
+  // Every link out of the map is a plain one, so the next page gets its own policy.
+  await page.evaluate(() => (window.__sameDocument = true));
+  await page.click("header nav a", { text: "Audit" });
+  await page.waitFor("the audit page in a document of its own", () => location.pathname === "/audit" && document.readyState === "complete" && window.__sameDocument === undefined);
+  await page.settled();
+  const reached = await page.evaluate((u) => fetch(u).then(() => true, () => false), `${TILE_HOST}/planet`);
+  check(!reached && page.tileRequests.length === 0, "/audit can reach the tile host");
+}
+
+/** No name of a study region is cut by the edge of the map, at rest and on the way. */
+async function regionNamesFit(page, wanted = null) {
+  const names = await page.evaluate((s) => {
+    const frame = document.querySelector(s).getBoundingClientRect();
+    return [...document.querySelectorAll(".map-region > span")].filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible").map((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el); // the words themselves, also where they leave their box
+      const b = range.getBoundingClientRect();
+      return { name: el.textContent, side: el.parentElement.dataset.side, fits: b.left >= frame.left && b.right <= frame.right && b.top >= frame.top && b.bottom <= frame.bottom, at: [b.left, b.right, frame.left, frame.right].map(Math.round) };
+    });
+  }, FRAME);
+  for (const n of names) check(n.fits, `"${n.name}" (${n.side}) runs from ${n.at[0]} to ${n.at[1]} on a map from ${n.at[2]} to ${n.at[3]}`);
+  if (wanted) check(names.some((n) => n.name.includes(wanted)), `The map does not name ${wanted}`);
+}
+
+/** Search, filters, the unmapped list and the shortcuts. */
+async function filterMap(page, x) {
+  await page.goto("/map");
+  await mapReady(page);
+  await page.type("#map-q", "amoxicillin");
+  await page.waitFor("the sites for amoxicillin", (n) => {
+    const text = document.querySelector("[data-panel=list] [role=status]").textContent;
+    return /^[\d,]+ sites? for “amoxicillin”/.test(text) && parseInt(text.replace(",", ""), 10) < n;
+  }, x.total);
+  await atRest(page);
+  check(page.tileRequests.length === 0, "A search alone asked for street tiles");
+  check(await page.evaluate(() => location.search === "" && location.hash === "#drug=amoxicillin"), "The search is not in the address, or not after a hash");
+  await page.clean("Filtered map");
+  await page.picture("drug-filter");
+  await page.click("button", { text: "Clear search" });
+  await page.waitFor("every site to come back", (n) => document.querySelector("[data-panel=list] [role=status]").textContent.startsWith(`${n} sites`), x.total);
+  await page.set("select[aria-label='Filter by how closely the place is known']", "unlocated");
+  await page.waitFor("the unmapped sites", (n) => document.querySelector("[data-panel=list] [role=status]").textContent === `${n} sites`, x.unlocated);
+  const bare = await page.evaluate((r) => [...document.querySelectorAll(r)].filter((el) => !/No address|did not resolve/.test(el.textContent)).length, ROW);
+  check(bare === 0, `${bare} unmapped sites give no reason`);
+  await page.set("select[aria-label='Filter by how closely the place is known']", "");
+  await page.set("select[aria-label='Filter by what is on record']", "epa_flagged");
+  await page.waitFor("the flagged sites", (r) => [...document.querySelectorAll(r)].every((el) => el.textContent.includes("EPA compliance flag")), ROW);
+  await page.set("select[aria-label='Filter by what is on record']", "");
+  for (const hub of ["Baddi", "Ahmedabad", "Jinan", "Northern Italy", "New Jersey", "Global"]) {
+    await page.click("[aria-label='Go to'] button", { text: hub });
+    await page.waitFor(`${hub} to be chosen`, (h) => window.__find("[aria-label='Go to'] button", h).getAttribute("aria-pressed") === "true", hub);
+    const view = await atRest(page);
+    if (hub !== "Global") check(view.street === "ready", `${hub} has no streets`);
+    await regionNamesFit(page, hub === "Baddi" ? "Baddi" : null);
+    check(hub === "Global" ? Number(view.zoom) < 3 : Number(view.zoom) >= 7 && Number(view.zoom) <= 9, `${hub} is shown at zoom ${view.zoom}`);
+    check(await page.evaluate((r) => document.querySelectorAll(r).length > 0, ROW), `No site is listed for ${hub}`);
+  }
+  await page.clean("Shortcuts");
+}
+
+/** ?ndc= shows the sites of one product, and the drawer on the home page leads there. */
+async function followMapLinks(page, x) {
+  await page.goto(`/?ndc=${x.product.ndc}`);
+  await page.click("dialog[open] a", { text: "View sites on map" });
+  await page.waitFor("the map for the product", (n) => location.pathname === "/map" && location.search === `?ndc=${n}`, x.product.ndc);
+  await mapReady(page);
+  await page.waitFor("the sites of the product", (r, n) => document.querySelectorAll(r).length === n, ROW, x.product.feis.length);
+  const rows = await page.evaluate((r) => [...document.querySelectorAll(r)].map((el) => el.dataset.row).sort(), ROW);
+  check(JSON.stringify(rows) === JSON.stringify([...x.product.feis].sort()), `/map?ndc= lists ${rows}`);
+  await atRest(page);
+  await page.clean("Product link");
+  await page.picture("ndc-link");
+  // A link that only label text supports stays marked as unconfirmed.
+  await page.goto(`/map?ndc=${x.text}`);
+  await page.waitFor("the unconfirmed tag", (r) => { const rows = [...document.querySelectorAll(r)]; return rows.length > 0 && rows.length < 10 && rows.every((el) => el.textContent.includes("Unconfirmed label-text match")); }, ROW);
+  // One site, to street level.
+  await page.goto(`/map?fei=${x.census.fei}`);
+  await page.waitFor("the record of the site", (f) => document.querySelector("[data-site]")?.dataset.site === f, x.census.fei);
+  await mapReady(page);
+  await page.waitFor("street level", (s) => Number(document.querySelector(s).dataset.zoom) >= 14, FRAME);
+  check(Number((await atRest(page)).zoom) <= 15, "A site is shown closer than its point allows");
+  includesAll(await page.text("[data-site]"), ["Street address range, not a rooftop"], "The record");
+  await page.waitFor("the products of the site", () => Boolean(document.querySelector("[data-site] a[href^='/?q=']")));
+  await page.clean("Site link");
+  // No point, no flight, and a reason.
+  await page.goto(`/map?fei=${x.unmapped.fei}`);
+  await page.waitFor("the reason there is no point", () => document.querySelector("[data-site]")?.textContent.includes("did not resolve to one consistent place"));
+  await mapReady(page);
+  check(Number((await atRest(page)).zoom) < 3, "The map moved for a site that has no point");
+  await page.clean("Unmapped site link");
+}
+
+/** From the audit, the map opens in a new tab and the product stays out of the request, because it came from the reader's list. */
+async function mapFromAudit(page, x) {
+  await page.goto("/audit");
+  await page.type("#list", x.product.ndc);
+  await page.click("button", { text: "Run audit" });
+  await page.click("button[aria-controls='line-1']");
+  await page.click("#line-1 button", { text: "Factory and evidence" });
+  await page.waitFor("the map link in the drawer", () => Boolean(window.__find("dialog[open] a", "View sites on map")));
+  const link = await page.evaluate(() => { const a = window.__find("dialog[open] a", "View sites on map"); return `${a.getAttribute("href")} ${a.target}`; });
+  check(link === `/map#ndc=${x.product.ndc} _blank`, `The audit links to the map as ${link}`);
+  await page.clean("Map link on the audit page");
+  await page.goto(`/map#ndc=${x.product.ndc}`);
+  await page.waitFor("the sites of the product", (r, n) => document.querySelectorAll(r).length === n, ROW, x.product.feis.length);
+}
+
+/** A point that stands for several sites opens a list of them, and each opens its record. */
+async function openSharedPoint(page, x) {
+  await page.goto("/map");
+  await mapReady(page);
+  await page.click("[aria-label='Go to'] button", { text: "Patancheru" });
+  await page.waitFor("the streets", (s) => document.querySelector(s).dataset.street === "ready", FRAME);
+  await atRest(page);
+  await page.evaluate(() => document.querySelector("section[aria-label=Map]").scrollIntoView({ block: "center", behavior: "instant" }));
+  const { x: left, y: top } = await pointOnScreen(page, x.shared[0]);
+  await page.clickAt(left, top);
+  const title = `${x.shared.length} sites share this location`;
+  await page.waitFor("the sites at the shared point", (t) => document.querySelector("[data-panel=picker] h2")?.textContent === t, title);
+  const rows = await page.evaluate((r) => [...document.querySelectorAll(r)].map((el) => el.dataset.row).sort(), ROW);
+  check(JSON.stringify(rows) === JSON.stringify(x.shared.map((f) => f.fei).sort()), `The shared point lists ${rows}`);
+  await page.clean("Shared point");
+  await regionNamesFit(page, "Patancheru");
+  await page.picture("shared-point");
+  await page.click(ROW);
+  await page.waitFor("a record from the list", (f) => document.querySelector("[data-site]")?.dataset.site === f, await page.evaluate((r) => document.querySelector(r)?.dataset.row ?? document.querySelector("[data-site]").dataset.site, ROW));
+  includesAll(await page.text("[data-site]"), ["Observed sample discrepancy, not a containment guarantee", title], "The record");
+  check(Number((await atRest(page)).zoom) <= 9.01, "A town's point is shown closer than it is known");
+  await page.click("[data-site] button", { text: "Back to" });
+  await page.waitFor("the shared point again", (t) => document.querySelector("[data-panel=picker] h2")?.textContent === t, title);
+  await page.clean("Back at the shared point");
+  if (!page.size.mobile) return;
+  // The map over the whole screen, and back.
+  await page.click("button", { text: "Expand map" });
+  await page.waitFor("the map to fill the screen", (w, h) => { const b = document.querySelector("section[aria-label=Map]").getBoundingClientRect(); return b.width === w && b.height === h; }, page.size.width, page.size.height);
+  await sleep(500);
+  await page.clean("Expanded map");
+  await regionNamesFit(page, "Patancheru");
+  await page.picture("expanded");
+  await page.press("Escape");
+  await page.waitFor("the map to shrink", () => document.querySelector("section[aria-label=Map]").getBoundingClientRect().height < 400);
+  await page.clean("Closed map");
+}
+
+async function inspectSites(page, x) {
+  await page.goto(`/map?fei=${x.flagged.fei}`);
+  await page.waitFor("the EPA record", () => document.querySelector("[data-site]")?.textContent.includes("EPA Compliance Flag"));
+  await mapReady(page);
+  await page.waitFor("the products", () => Boolean(document.querySelector("[data-site] a[href^='/?q=']")));
+  const next = await page.evaluate(() => [...document.querySelectorAll("main a[href^='/']")].map((a) => a.getAttribute("href")));
+  check(next.length > 0, "The record leads to no products");
+  await page.waitFor("the streets", (s) => document.querySelector(s).dataset.street === "ready", FRAME);
+  await atRest(page);
+  if (liveTiles) await sleep(4000); // labels and icons
+  await page.clean("Record");
+  await page.picture("inspector");
+  if (page.size.mobile) return;
+  await page.goto(`/map?fei=${x.census.fei}`);
+  await page.waitFor("street level", (s) => Number(document.querySelector(s)?.dataset.zoom) >= 14, FRAME);
+  await atRest(page);
+  if (liveTiles) await sleep(4000);
+  await page.clean("Street level");
+  await page.picture("street");
+}
+
+/** Without the tile host the globe and the list still work, no closer than the bundled map can show. */
+async function loseStreets(page, x, how) {
+  page.setTiles(how);
+  await page.reduceMotion();
+  await page.goto(`/map?fei=${x.census.fei}`);
+  const NOTICE = "Street map unavailable — globe and site positions still work.";
+  await page.waitFor("the notice", (n) => document.querySelector("section[aria-label=Map]").textContent.includes(n), NOTICE);
+  await mapReady(page);
+  check(Number((await atRest(page)).zoom) <= 5, "The map is closer than the bundled land allows");
+  for (let i = 0; i < 2; i++) await page.click("button[aria-label='Zoom in']");
+  await page.waitFor("the notice to stay", (n) => document.querySelector("section[aria-label=Map]").textContent.includes(n), NOTICE);
+  check(Number((await atRest(page)).zoom) <= 5, "The map zooms past the bundled land");
+  await page.clean("No street map");
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await page.picture(`tiles-${how}`);
+  page.setTiles("stub");
+  await page.click("button", { text: "Try again" });
+  await page.waitFor("the streets to come back", (s, n) => document.querySelector(s).dataset.street === "ready" && !document.querySelector("section[aria-label=Map]").textContent.includes(n), FRAME, NOTICE);
+  await page.clean("Streets again");
+}
+
+/** In a browser that has no WebGL at all. */
+async function useFlatMap(page, x) {
+  await page.goto("/map");
+  await page.waitFor("the flat map", (n) => document.querySelectorAll("[data-map=flat] circle[data-fei]").length === n, x.total - x.unlocated);
+  check((await summaryText(page)).startsWith(`${x.total} sites`), "The flat map comes without the full list");
+  await page.clean("Flat map");
+  await page.picture("fallback");
+  await page.type("#map-q", x.product.ndc);
+  await page.waitFor("the other sites to fade", (n) => { const full = [...document.querySelectorAll("[data-map=flat] circle")].filter((c) => c.getAttribute("opacity") === "1"); return full.length > 0 && full.length <= n; }, x.product.feis.length);
+  await page.click(ROW);
+  await page.waitFor("a record", () => Boolean(document.querySelector("[data-site]")));
+  check(!(await page.evaluate(() => window.__find("[data-site] button", "Zoom to site"))), "The flat map offers to zoom");
+  await page.clean("Record beside the flat map");
+}
+
 async function main() {
   if (shots) mkdirSync(shots, { recursive: true });
   const port = await freePort();
@@ -1061,25 +1475,30 @@ async function main() {
   const failures = [];
   try {
     const srv = launch("next start", "npx", ["next", "start", "-p", String(port), "-H", "127.0.0.1"], { cwd: WEB });
-    const chrome = launch("Chrome", CHROME, [
-      "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
-      "--disable-extensions", "--disable-breakpad", "--disable-crash-reporter", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--mute-audio", "about:blank",
-    ]);
-    const endpoint = await until("Chrome to start", () => {
-      alive(chrome);
-      return chrome.log.match(/DevTools listening on (ws:\/\/\S+)/)?.[1];
-    }, 30_000);
+    const browse = async (name, dir, ...flags) => {
+      const chrome = launch(name, CHROME, [
+      "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${path.join(profile, dir)}`, "--no-first-run", "--no-default-browser-check",
+      "--disable-extensions", "--disable-breakpad", "--disable-crash-reporter", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--mute-audio", ...flags, "about:blank",
+      ]);
+      return connect(await until(`${name} to start`, () => {
+        alive(chrome);
+        return chrome.log.match(/DevTools listening on (ws:\/\/\S+)/)?.[1];
+      }, 30_000));
+    };
+    // The software renderer lets the globe run on a machine with no GPU.
+    const cdp = await browse("Chrome", "main", "--enable-unsafe-swiftshader");
     await until("the server to start", async () => {
       alive(srv);
       return (await fetch(origin)).ok;
     }, 60_000);
 
-    const cdp = await connect(endpoint);
-    const step = async (name, size, run) => {
+    const step = async (name, size, run, { browser = cdp, scale } = {}) => {
+      if (only && !name.includes(only)) return;
       const started = Date.now();
       let page;
       try {
-        page = await openPage(cdp, origin, size);
+        page = await openPage(browser, origin, size, { scale });
+        if (liveTiles) page.setTiles("live");
         await run(page);
         console.log(`  ok    ${name} [${size.width}×${size.height}] ${Date.now() - started} ms`);
       } catch (e) {
@@ -1120,6 +1539,21 @@ async function main() {
       await step("look up a DIN, audit in two languages and open the RFP insert", size, useCanada);
       if (expiring) await step(`warn that ${expiring.number} needs renewal`, size, (p) => checkExpiry(p, expiring));
     }
+    const x = mapExamples();
+    const bare = await browse("Chrome without WebGL", "bare", "--disable-gpu", "--disable-3d-apis", "--disable-software-rasterizer");
+    for (const size of SIZES) {
+      const map = (name, run, options) => step(`map: ${name}`, size, (p) => run(p, x), { scale: 2, ...options });
+      await map("see the globe and leave it", exploreGlobe);
+      await map("search, filter and jump", filterMap);
+      await map("follow links to a product and to a site", followMapLinks);
+      await map("follow a link from the audit", mapFromAudit);
+      await map("open a point that several sites share", openSharedPoint);
+      await map("read a site at street level", inspectSites);
+      await map("carry on with the tile host blocked", (p) => loseStreets(p, x, "blocked"));
+      await map("carry on when only the tiles fail", (p) => loseStreets(p, x, "broken"));
+      await map("use the flat map without WebGL", useFlatMap, { browser: bare });
+    }
+    bare.close();
     if (!expiring) console.log("  skip  certificate renewal warning: no certificate in the data is near its end date");
     cdp.close();
     alive(srv);

@@ -2,13 +2,13 @@ cff-version: 1.2.0
 message: If you use this dataset or software, please cite it as below and follow the licenses of its sources.
 title: "RxFootprint: antibiotic products, factories and environmental evidence"
 type: dataset
-version: 8.0.2
+version: 9.0.0
 date-released: "2026-12-26"
 authors:
   - name: RxFootprint contributors
 abstract: >-
   Links US drug products to manufacturing sites and to public evidence on antibiotic discharge:
-  FDA registrations and labels, EPA compliance records, WHO 2024 and AMR Industry Alliance discharge
+  FDA registrations and labels, EPA compliance records, approximate factory locations, WHO 2024 and AMR Industry Alliance discharge
   targets, and BSI certificates. Also lists marketed Canadian antibiotics by DIN, for which Canada
   publishes no factory. Company and regional evidence is kept separate from site evidence.
   The code is under the MIT License. Input licenses vary by file, are not covered by it, and are
