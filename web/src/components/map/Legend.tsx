@@ -32,6 +32,7 @@ export function Legend({ buildMode, stacked = false }: { buildMode: Mode; stacke
           <Entry mark={<span className="mt-1 size-3 shrink-0 rounded-full border border-slate-400 bg-slate-500/15" />}>
             <span title={DISC_NOTE}>9 in 10 checked points lay this near</span>
           </Entry>
+          <Entry mark={<span className="mt-1 size-3 shrink-0 rounded-full border-[1.5px] border-teal-700" />}>EPA TRI 2025 filer (site-wide)</Entry>
           <Entry mark={<span className="mt-1 size-3 shrink-0 rounded-full border-[1.5px] border-dashed border-map-hotspot" />}>Study region, {BASIN_KM} km around its marker</Entry>
         </ul>
       </div>

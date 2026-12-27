@@ -9,6 +9,7 @@ import {
   certificateForms, certificateLifecycle, certificatesFor, certificatesOf, certificateStandard, evidenceMatrix, expiryLabel, expiryWarnings, governingTarget, logPosition, mixedEvidence, mixedLabel,
   PLAIN_EVIDENCE_LABEL, PNEC_SCALE, pnecScale, rowStatusLabel, STAGE_LABEL, targetMeaning, type PnecScale,
 } from "@/lib/evidence";
+import { EVERYDAY_OVERSIGHT_NOTE } from "@/lib/everydayContext";
 import { date, number, plural, siteName } from "@/lib/format";
 import { AMRIA_PNEC_URL, frameworksDiverge, ingredientPnecs, ngl, pnecNotes, strictest, WHO_GUIDANCE_URL } from "@/lib/pnec";
 import type { BsiCertificate, Drug, EvidenceStatus, Factory, FactoryLink, FactoryMap, IngredientPnec, LifecycleStatus, Meta, Pnec, SplMap } from "@/lib/types";
@@ -23,12 +24,19 @@ const STATUS_STYLE: Record<EvidenceStatus, { icon: typeof Check; style: string }
 };
 
 export function EvidenceMatrix({ drug, factories, spl, buildMode }: { drug: Drug; factories: FactoryMap | null; spl?: SplMap | null; buildMode?: Mode }) {
+  const rows = evidenceMatrix(drug, factories, { spl, buildMode });
+  const applicable = rows.filter((r) => !r.notApplicable);
+  const notApplicable = rows.filter((r) => r.notApplicable);
   return (
     <div>
       <dl className="card divide-y divide-line">
-        {evidenceMatrix(drug, factories, { spl, buildMode }).map((row) => {
-          const { key, status, detail, unchecked } = row;
-          const { icon: Icon, style } = unchecked ? { icon: CircleSlash, style: "text-ink-2" } : STATUS_STYLE[status];
+        {applicable.map((row) => {
+          const { key, status, detail, unchecked, notFetched } = row;
+          const { icon: Icon, style } = unchecked
+            ? { icon: CircleSlash, style: "text-ink-2" }
+            : notFetched && status === "unresolved"
+              ? { icon: CircleHelp, style: "text-ink-2" }
+              : STATUS_STYLE[status];
           return (
             <div key={key} className="grid gap-x-4 gap-y-0.5 px-4 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_172px]">
               <dt className="font-medium">{PLAIN_EVIDENCE_LABEL[key]}</dt>
@@ -40,10 +48,26 @@ export function EvidenceMatrix({ drug, factories, spl, buildMode }: { drug: Drug
             </div>
           );
         })}
+        {notApplicable.length > 0 && (
+          <div className="grid gap-x-4 gap-y-0.5 bg-canvas/60 px-4 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_172px]">
+            <dt className="font-medium text-ink-2">Antibiotic-only standards (BSI certification, AMR Benchmark)</dt>
+            <dd className="flex items-center gap-1.5 font-medium text-ink-2">
+              <CircleSlash className="size-4 shrink-0" aria-hidden="true" />
+              Does not apply
+            </dd>
+            <dd className="text-ink-2 sm:col-span-2">{EVERYDAY_OVERSIGHT_NOTE}</dd>
+          </div>
+        )}
       </dl>
       <p className="mt-2 text-[13px] text-ink-2">
-        Adapted from the example audit checklist in <Source href={WHO_GUIDANCE_URL}>WHO 2024, Annex 6, Table A6.1</Source>.
-        It shows what public records say about this product. It is not an audit.
+        {drug.is_antibiotic ? (
+          <>
+            Adapted from the example audit checklist in <Source href={WHO_GUIDANCE_URL}>WHO 2024, Annex 6, Table A6.1</Source>.
+            It shows what public records say about this product. It is not an audit.
+          </>
+        ) : (
+          "Shows what public records say about this everyday prescription product across the 3 applicable questions. It is not an audit."
+        )}
       </p>
     </div>
   );

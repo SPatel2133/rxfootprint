@@ -33,6 +33,10 @@ const { auditFormulary, parseFormulary, summarise } = await lib("formulary");
 const { indexesFor } = await lib("indexes");
 const { drug, site } = await lib("__tests__/fixtures");
 const { validateDataset } = await lib("datasets");
+const { validateEverydayPayload } = await lib("everyday");
+const { everydayContextFor } = await lib("everydayContext");
+const { findAlternatives } = await lib("alternatives");
+const { evidenceMatrix, evidenceVerdict } = await lib("evidence");
 const { circleRing, discRing, drawnSites, geoFrom, groupByPoint, kmBetween, mapHref, parseMapLink, pickFrom,
   placedAt, pointOf, precisionText, regionLabel, searchSites, searchView, sharedWith, uncertaintyKm, uniqueFeis,
   viewFor, zoomCaps } = await lib("map");
@@ -573,6 +577,101 @@ for (let i = 0; i < 240; i++) {
     if (!at) return;
     assert.ok(v.x + at.left >= 4 - 1e-9 && v.x + at.left + at.width <= v.width - 4 + 1e-9, "the label leaves the frame");
     assert.equal(at.width, at.side === "right" ? v.line : v.wrapped);
+  });
+}
+
+// v10.0.0 everyday.json validation, TRI validation, everyday_summary invariants, context lookups, and brand aliases.
+const baseEveryday = {
+  version: 1, n: 1, fei: ["1"], links: [{ tier: "undisclosed", linkage_method: "SPL_DUNS_FEI" }], sites: [[0, 0]],
+  cols: {
+    ndc: { t: "r", v: ["0001-0001"] },
+    generic_name: { t: "d", k: ["ibuprofen"], v: [0] },
+    labeler: { t: "d", k: ["Acme"], v: [0] },
+    best_tier: { t: "d", k: ["undisclosed"], v: [0] },
+    factories: { t: "f", v: [0] },
+  },
+};
+for (const bad of [
+  null, [], { ...baseEveryday, version: 2 }, { ...baseEveryday, n: -1 }, { ...baseEveryday, n: 1.5 }, { ...baseEveryday, n: "1" },
+  { ...baseEveryday, fei: [""] }, { ...baseEveryday, sites: [[0]] }, { ...baseEveryday, sites: [[1, 0]] }, { ...baseEveryday, sites: [[0, 1]] },
+  { ...baseEveryday, cols: { ...baseEveryday.cols, ndc: { t: "r", v: [] } } },
+  { ...baseEveryday, cols: { ...baseEveryday.cols, generic_name: { t: "d", k: ["a"], v: [1] } } },
+  { ...baseEveryday, cols: { ...baseEveryday.cols, best_tier: { t: "d", k: ["magic"], v: [0] } } },
+  { ...baseEveryday, cols: { ...baseEveryday.cols, factories: { t: "f", v: [2] } } },
+  { ...baseEveryday, cols: { ...baseEveryday.cols, extra: { t: "z", v: [0] } } },
+  { ...baseEveryday, cols: { ...baseEveryday.cols, ndc: { t: "r", v: ["1"], m: [5] } } },
+  { ...baseEveryday, cols: { ndc: baseEveryday.cols.ndc } },
+]) run("everyday payload reject", bad, (p) => assert.throws(() => validateEverydayPayload(p)));
+
+const validTri = {
+  trifd: "12345TESTF", facility_name: "Plant", reporting_year: 2025, chemical_count: 1,
+  on_site_air_lb: 10, on_site_water_lb: 0, on_site_other_lb: 0, on_site_total_lb: 10,
+  potw_transfer_lb: 5, off_site_transfer_lb: 100, off_site_release_lb: 0,
+  chemicals: [{ chemical: "METHANOL", cas: "67-56-1", on_site_air_lb: 10, on_site_water_lb: 0, on_site_total_lb: 10, potw_transfer_lb: 5, off_site_transfer_lb: 100 }],
+  caveat: "Site-wide estimates", source_url: "https://enviro.epa.gov/triexplorer/release_fac_profile?TRIFID=12345TESTF", retrieved_at: today,
+};
+for (const bad of [
+  { on_site_air_lb: -1 }, { off_site_transfer_lb: NaN }, { potw_transfer_lb: Infinity }, { reporting_year: 1999 },
+  { caveat: "" }, { source_url: "" }, { chemical_count: -1 }, { chemicals: [{ ...validTri.chemicals[0], on_site_water_lb: -0.1 }] },
+]) run("TRI validation", bad, (patch) => assert.throws(() => validateDataset("factories", { 1: factory("1", { tri_2025: { ...validTri, ...patch } }) })));
+
+const baseEvSummary = {
+  total_products: 10, linked_products: 8, unlinked_products: 2, distinct_generics: 5, factories_covered: 4, total_factories: 6,
+  medicaid_rx_total: 100, medicaid_rx_all_us_total: 200, medicaid_rx_share_pct: 50, medicaid_spend_usd: 1000,
+  linked_api_unknown_count: 7, linked_api_unknown_pct: 87.5,
+  non_antibiotic_linked_count: 6, non_antibiotic_api_unknown_count: 5, non_antibiotic_api_unknown_pct: 83.3,
+  otc_excluded_count: 20, tri_2025_factories: 1, tri_2025_products: 2,
+  categories: { all: { total: 10, linked: 8, unlinked: 2, epa_or_eprtr: 3, tri_2025: 1, api_named: 1, label_read: 2, otc_excluded: 20 } },
+};
+for (const bad of [
+  { unlinked_products: 3 }, { linked_api_unknown_count: 9 }, { non_antibiotic_api_unknown_count: 7 }, { total_products: 9.5 },
+  { categories: { all: { ...baseEvSummary.categories.all, unlinked: 1 } } },
+  { categories: { all: { ...baseEvSummary.categories.all, api_named: 9 } } },
+  { categories: { all: { ...baseEvSummary.categories.all, tri_2025: 4 } } },
+  { categories: { all: { ...baseEvSummary.categories.all, epa_or_eprtr: 9 } } },
+]) run("everyday_summary validation", bad, (patch) => assert.throws(() => validateDataset("meta", {
+  generated_at: today, counts: {}, sources: [], everyday_summary: { ...baseEvSummary, ...patch },
+})));
+
+for (const name of [...prototypeKeys, "ibuprofen", "metformin hydrochloride", "atorvastatin calcium", "carbamazepine", "sertraline", "fluoxetine", "estradiol", "diclofenac", "", "a/b, c", "12345", "💊"]) {
+  run("everydayContextFor", name, (g) => {
+    const ctx = everydayContextFor(g);
+    assert.ok(["found", "not_detected", "not_tested"].includes(ctx.river.status));
+    assert.match(ctx.janusinfoUrl, /^https:\/\/janusinfo\.se\//);
+    assert.equal(Array.isArray(ctx.euStandards), true);
+    assert.equal(Array.isArray(ctx.watchList), true);
+  });
+}
+
+const brandPairs = [
+  ["lipitor", "atorvastatin"], ["advil", "ibuprofen"], ["ozempic", "semaglutide"],
+  ["zoloft", "sertraline"], ["eliquis", "apixaban"], ["glucophage", "metformin"], ["tylenol", "acetaminophen"],
+];
+const brandCatalog = brandPairs.map(([, g], i) => drug({
+  ndc: `2000-000${i}`, generic_name: g, is_antibiotic: false, spl_status: "not_fetched",
+  best_tier: "undisclosed", factories: [site({ fei: "1", tier: "undisclosed" })],
+  ob_group_id: `${g.toUpperCase()}|TABLET;ORAL|10MG|AB`, te_code: "AB",
+}));
+const brandSearch = buildSearch(brandCatalog);
+const certifiedAlt = drug({
+  ndc: "2000-9999", generic_name: "ibuprofen", is_antibiotic: false, spl_status: "not_fetched",
+  best_tier: "bsi_certified", factories: [site({ fei: "2", tier: "bsi_certified" })],
+  ob_group_id: "IBUPROFEN|TABLET;ORAL|10MG|AB", te_code: "AB",
+});
+for (const [brand, generic] of brandPairs) {
+  run("everyday brands", { brand, generic }, ({ brand: b, generic: g }) => {
+    const hits = searchDrugs(brandSearch, b);
+    assert.ok(hits.some((d) => d.generic_name === g), `${b} did not match ${g}`);
+  });
+}
+for (let i = 0; i < 60; i++) {
+  const target = pick(brandCatalog);
+  run("non-ab drawer invariants", target, (d) => {
+    const eq = indexesFor([d, certifiedAlt]).equivalents;
+    assert.deepEqual(findAlternatives(d, eq), []);
+    const rows = evidenceMatrix(d, { 1: factory("1") });
+    const v = evidenceVerdict(d, rows, null);
+    assert.match(v.headline, /of 3 evidence questions/);
   });
 }
 console.log(JSON.stringify({ seed, trials: Object.values(counts).reduce((a, b) => a + b), counts, failures }));

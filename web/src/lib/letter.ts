@@ -642,6 +642,10 @@ function openingParagraph(kind: LetterOpening, s: Supplier, today: string): stri
     case "fda_only":
       return FDA_ONLY_NOTICE;
     case "undisclosed": {
+      const hasAb = s.items.some((i) => i.drug.is_antibiotic);
+      if (!hasAb) {
+        return "According to public records compiled in RxFootprint, no independent wastewater certification exists for this type of drug, and no public record names manufacturing wastewater controls for the products below. That is a gap in the public record, not a finding about any site. If you already publish wastewater discharge or site information, please send us the link.";
+      }
       const channels = companiesOf(s).map((c) => c.reporting_channel);
       return `${COMPILED}, no current public company disclosure covers how active substances in wastewater are controlled at the sites below, and no BSI certificate is matched to them. Those records are not a complete list of certificates.${heldElsewhere(s)}${
         channels.includes("benchmark_only")
@@ -725,10 +729,10 @@ function shortRequests(open: Set<EvidenceKey>, antibiotics: boolean, flagged: bo
     expiring.length > 0 && renewalRequest(expiring),
     antibiotics && open.has("company_reporting") &&
       `Measurement (Nordic criterion B). Results in undiluted effluent and after dilution, against ${fdaOnly ? "the discharge target you use, with its source" : "both WHO targets above"}, with the method (ECA or ECM), LOQ and sampling dates.`,
-    open.has("company_reporting") &&
-      (antibiotics
-        ? "Treatment and waste (Nordic criteria C and D). The treatment route, any shared plant that receives the effluent, solid waste handling and the open items in your corrective action plan."
-        : "Wastewater procedures. Whether the API maker and the finished-product maker have procedures to limit active substance in wastewater and waste, and any shared plant that receives the effluent."),
+    antibiotics && open.has("company_reporting") &&
+      "Treatment and waste (Nordic criteria C and D). The treatment route, any shared plant that receives the effluent, solid waste handling and the open items in your corrective action plan.",
+    !antibiotics &&
+      "Wastewater procedures. Whether the API maker and the finished-product maker have procedures to limit active substance in wastewater and waste, any shared plant that receives the effluent, any discharge testing performed, and the target used.",
     open.has("regulatory_record") &&
       `Permits and compliance. Current permits, and any enforcement action or exceedance in the past five years.${flagged ? " For each finding cited above, give the cause, the corrective action and the date it was closed." : ""}`,
   ];
@@ -791,6 +795,18 @@ export const REPLY_TABLE = [
   "| Item | What to provide | Your answer | Document reference | Document date |",
   "|---|---|---|---|---|",
   ...REPLY_ITEMS.map(([item, what], i) => `| ${i + 1}. ${item} | ${what} | | | |`),
+].join("\n");
+
+const EVERYDAY_REPLY_TABLE = [
+  "STRUCTURED REPLY",
+  "",
+  "Please complete one table per product.",
+  "",
+  "| Item | What to provide | Your answer | Document reference | Document date |",
+  "|---|---|---|---|---|",
+  "| 1. Sites and stages | Name, address, FEI and stage of each site | | | |",
+  "| 2. Wastewater and waste procedures | Destination plant, any discharge testing, and the target used | | | |",
+  "| 3. Permits and actions | Permit numbers, open actions, cause and closure date | | | |",
 ].join("\n");
 
 export const productCount = (s: Supplier) => new Set(s.items.map((i) => i.drug.ndc)).size;
@@ -997,8 +1013,12 @@ export function disclosureLetter(supplier: Supplier, table: Pnec[], o: LetterOpt
     ],
   };
 
+  const hasAntibiotics = supplier.items.some((i) => i.drug.is_antibiotic);
+  const footer = hasAntibiotics
+    ? [`Sources: WHO 2024 guidance on antibiotic manufacturing waste, ${REFERENCES.who.url}. Nordic tender criteria, Amgros, April 2024.`, REPLY_TABLE]
+    : [EVERYDAY_REPLY_TABLE];
   return (
-    [...body[mode](), `Sources: WHO 2024 guidance on antibiotic manufacturing waste, ${REFERENCES.who.url}. Nordic tender criteria, Amgros, April 2024.`, REPLY_TABLE]
+    [...body[mode](), ...footer]
       .filter((s): s is string => typeof s === "string")
       .join("\n\n") + "\n"
   );

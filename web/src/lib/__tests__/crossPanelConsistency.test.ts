@@ -111,9 +111,13 @@ describe("verdict", () => {
     for (const d of drugs) {
       const rows = evidenceMatrix(d, factories, { spl });
       const v = evidenceVerdict(d, rows, spl);
-      expect(v.headline).toBe(`${rows.filter((r) => r.status === "documented").length} of ${rows.length} evidence questions answered by public records`);
+      const applicable = rows.filter((r) => !r.unchecked && !r.notApplicable);
+      expect(v.headline).toBe(`${applicable.filter((r) => r.status === "documented").length} of ${applicable.length} evidence questions answered by public records`);
       const status = (key: string) => rows.find((r) => r.key === key)!.status;
-      expect(v.points.includes("API maker undisclosed")).toBe(status("api_identity") === "unresolved" && !d.factories.some(declaresApi));
+      const apiRow = rows.find((r) => r.key === "api_identity")!;
+      expect(v.points.includes("API maker undisclosed") || v.points.includes("API maker not named (FDA label not yet read)")).toBe(apiRow.status === "unresolved" && !d.factories.some(declaresApi));
+      if (apiRow.notFetched) expect(v.points.includes("API maker not named (FDA label not yet read)")).toBe(apiRow.status === "unresolved" && !d.factories.some(declaresApi));
+      else expect(v.points.includes("API maker undisclosed")).toBe(apiRow.status === "unresolved" && !d.factories.some(declaresApi));
       expect(v.points.some((p) => /declares finished-dose site|Finished-dose site documented/.test(p))).toBe(status("fdf_identity") === "documented");
     }
   });

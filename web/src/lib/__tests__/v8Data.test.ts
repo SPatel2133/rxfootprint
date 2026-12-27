@@ -198,8 +198,9 @@ describe("subsidiaries whose parent reports", () => {
       for (const { d, link } of withSite(f.fei)) {
         const row = evidenceMatrix(d, factories, { spl, site: link }).find((r) => r.key === "company_reporting")!;
         expect(row.status).toBe("unresolved");
-        expect(row.detail).toContain("nothing we read shows that they cover the linked site");
-        if (d.factories.length > 1) continue;
+        if (d.is_antibiotic) expect(row.detail).toContain("nothing we read shows that they cover the linked site");
+        else expect(row.notApplicable).toBe(true);
+        if (!d.is_antibiotic || d.factories.length > 1) continue;
         for (const { s, text } of letters([d], "factory")) {
           expect(s.company, d.ndc).toBeNull();
           expect(letterOpenings(s)).not.toContain("company_disclosed");

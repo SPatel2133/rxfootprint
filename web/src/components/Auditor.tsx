@@ -6,7 +6,7 @@ import { DOCUMENTATION_NOTE, hasOrders, OPTIONS_NOT_COMPARED, type EquivalenceIn
 import { buildExecutiveBrief } from "@/lib/brief";
 import { CsvError } from "@/lib/csv";
 import { isFdaOnly, type Mode } from "@/lib/buildMode";
-import { dataOf, useBuildMode, useDataset } from "@/lib/data";
+import { dataOf, useBuildMode, useDataset, useFullCatalog } from "@/lib/data";
 import { download } from "@/lib/download";
 import { expiryAsOf, isFlagged } from "@/lib/evidence";
 import { date, isoDay, number, percent, place, plural, siteName } from "@/lib/format";
@@ -27,7 +27,7 @@ import { ChangeChecks, EvidenceMatrix, ExpiryNotice, MixedNotice, MixedTag, Over
 import { LetterPanel, RenewalTag } from "./LetterPanel";
 import { RegulatoryOrders, WastewaterDestination } from "./Orders";
 import { Term } from "./Term";
-import { CLINICAL_NOTE, LoadError, ScopeNote, TierBadge, TierBar } from "./ui";
+import { CLINICAL_NOTE, LoadError, RecordStatusBadge, ScopeNote, TierBadge, TierBar } from "./ui";
 
 const MAX_BYTES = 5_000_000;
 const MAX_LINES = 20_000;
@@ -311,9 +311,15 @@ const AuditLine = memo(function AuditLine({ row, factories, spl, meta, equivalen
           )}
         </span>
         <span>
-          {row.tier ? <TierBadge tier={row.tier} /> : <span className="text-sm text-ink-2">Not matched</span>}
-          {d && <ScopeNote outside={outsideBsiScope(d, factories)} />}
-          {d && <MixedTag drug={d} />}
+          {d && !d.is_antibiotic ? (
+            <RecordStatusBadge drug={d} factories={factories} />
+          ) : row.tier ? (
+            <TierBadge tier={row.tier} />
+          ) : (
+            <span className="text-sm text-ink-2">Not matched</span>
+          )}
+          {d && d.is_antibiotic && <ScopeNote outside={outsideBsiScope(d, factories)} />}
+          {d && d.is_antibiotic && <MixedTag drug={d} />}
           {d && row.sharedLabelers && (
             <span className="mt-1.5 block">
               <SharedApplicationBadge drug={d} index={equivalents} />
@@ -380,7 +386,7 @@ const AuditLine = memo(function AuditLine({ row, factories, spl, meta, equivalen
             </div>
           ) : (
             <p className="text-sm text-ink-2">
-              The index covers antibiotics and a set of common generics, so a valid NDC can still be missing. This line is
+              The index covers US prescription antibiotics and everyday prescription generics (not OTC products), so a valid NDC can still be missing. This line is
               left out of the percentages.
             </p>
           )}
@@ -427,12 +433,13 @@ function BriefActions({ brief, disabled }: { brief: string; disabled: boolean })
 }
 
 export function Auditor() {
-  const index = useDataset("search_index");
-  const factories = useDataset("factories");
+  const catalog = useFullCatalog();
+  const index = catalog.baseState;
+  const factories = catalog.factoriesState;
   const metaData = useDataset("meta");
   const meta = dataOf(metaData.state);
-  const drugs = dataOf(index.state);
-  const factoryMap = dataOf(factories.state);
+  const drugs = catalog.drugs;
+  const factoryMap = catalog.factories;
   const asOf = expiryAsOf(meta?.generated_at);
 
   const [text, setText] = useState("");
@@ -451,6 +458,12 @@ export function Auditor() {
   const read = useMemo(() => (input && drugs ? readFormulary(input.text, indexesFor(drugs), input.columns) : null), [input, drugs]);
   const rows = useMemo(() => (read && drugs ? auditFormulary(read.lines, indexesFor(drugs, factoryMap)) : null), [read, drugs, factoryMap]);
   const summary = useMemo(() => (rows ? summarise(rows) : null), [rows]);
+  const scopeSplit = useMemo(() => {
+    if (!rows) return null;
+    const antibiotic = rows.filter((r) => r.tier !== null && r.candidates.every((d) => d.is_antibiotic)).length;
+    const other = rows.filter((r) => r.tier !== null && r.candidates.every((d) => !d.is_antibiotic)).length;
+    return { antibiotic, other };
+  }, [rows]);
   const epaFlagged = useMemo(() => (rows ?? []).filter((r) => hasRegulatoryFlag(r, factoryMap)).length, [rows, factoryMap]);
   const elsewhere = useMemo(() => (rows ?? []).filter((r) => certifiedElsewhere(r, factoryMap)).length, [rows, factoryMap]);
   const units = useMemo(() => (rows ? mixedUnits(rows) : []), [rows]);
@@ -691,12 +704,19 @@ export function Auditor() {
               <div className="card mt-5 p-5">
                 <p className="font-medium">None of these lines matched the index.</p>
                 <p className="mt-1 max-w-[65ch] text-sm text-ink-2">
-                  Check the column mapping above, if your file has more than one column. The index covers antibiotics and a set of
-                  common generics, so a valid NDC can still be missing.
+                  Check the column mapping above, if your file has more than one column. The index covers US prescription antibiotics and everyday prescription generics (not OTC products), so a valid NDC can still be missing.
                 </p>
               </div>
             ) : (
               <>
+                {scopeSplit && scopeSplit.other > 0 && (
+                  <p role="status" className="mt-5 max-w-[80ch] rounded-md border border-line-strong bg-canvas p-3 text-sm text-ink">
+                    <strong className="font-semibold">
+                      {plural(scopeSplit.antibiotic, "antibiotic line")} · {plural(scopeSplit.other, "other prescription drug line")}.
+                    </strong>{" "}
+                    BSI certification, company antibiotic reporting, hotspot context, and more-documented options apply to antibiotics only. Everyday non-antibiotic drugs are shown without antibiotic tiers.
+                  </p>
+                )}
                 {units.length > 0 && (
                   <p role="alert" className="mt-5 max-w-[80ch] rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
                     <strong className="font-semibold">Your quantities use different units of measure: {units.join(", ")}.</strong> A carton and a vial cannot be added up, so we show no share of formulary volume. Convert the

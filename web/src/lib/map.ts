@@ -274,6 +274,24 @@ export function searchSites(query: string, factories: Factory[], drugs: Drug[] |
   return { matches, products };
 }
 
+export const RECORDS_HELD = ["", "epa_echo", "tri_2025", "eprtr_archive", "regulatory_orders"] as const;
+export type RecordsHeldFilter = (typeof RECORDS_HELD)[number];
+export const RECORDS_HELD_LABEL: Record<RecordsHeldFilter, string> = {
+  "": "Any record held",
+  epa_echo: "EPA ECHO",
+  tri_2025: "EPA TRI 2025",
+  eprtr_archive: "EU E-PRTR",
+  regulatory_orders: "Indian orders",
+};
+
+export function matchesRecordsHeld(f: Factory, record: RecordsHeldFilter): boolean {
+  if (!record) return true;
+  if (record === "epa_echo") return Boolean(f.epa_echo);
+  if (record === "tri_2025") return Boolean(f.tri_2025);
+  if (record === "eprtr_archive") return Boolean(f.eprtr_archive);
+  return (f.regulatory_orders?.length ?? 0) > 0;
+}
+
 export interface SiteFilter { tiers: ReadonlySet<Tier>; precisions: ReadonlySet<PrecisionGroup> }
 export const NO_FILTER: SiteFilter = { tiers: new Set(), precisions: new Set() };
 
@@ -380,10 +398,9 @@ export function matchingProducts(search: SiteSearch | null, factories: FactoryMa
       return { drug, siteCount: feis.length, mappedCount };
     })
     .sort((a, b) =>
-      Number(b.drug.is_antibiotic) - Number(a.drug.is_antibiotic) ||
       Number(b.mappedCount > 0) - Number(a.mappedCount > 0) ||
-      b.siteCount - a.siteCount ||
       (b.drug.medicaid_rx_2025 ?? 0) - (a.drug.medicaid_rx_2025 ?? 0) ||
+      b.siteCount - a.siteCount ||
       a.drug.ndc.localeCompare(b.drug.ndc),
     );
 }
@@ -408,10 +425,10 @@ export function siteRoleBadge(drug: Drug, fei: string, splMap: SplMap | null): S
 
 /** Real indexed examples for one-click drug-to-factory tracing on /map. */
 export const TRACE_EXAMPLES: readonly { label: string; query: string }[] = [
+  { label: "Ibuprofen", query: "ibuprofen" },
+  { label: "Metformin", query: "metformin" },
   { label: "Vancomycin 1 g", query: "63323-284" },
   { label: "Ceftriaxone 1 g", query: "67184-1007" },
-  { label: "Amoxicillin", query: "amoxicillin" },
-  { label: "Ciprofloxacin", query: "ciprofloxacin" },
 ];
 
 // ---------- links ----------

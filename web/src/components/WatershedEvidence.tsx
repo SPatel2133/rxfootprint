@@ -26,10 +26,17 @@ export function WatershedEvidence() {
           </dl>
           <p className="mt-3 text-ink-2">
             Each site was sampled once. The study covers drugs from every source, including sewage and everyday use, so it does
-            not say how much came from factories.
+            not say how much came from factories. From the open-access article text: carbamazepine was detected at 62% of sites,
+            metformin at over half, fluoxetine at 0.1%, and sertraline was tested and never detected. Supplementary per-drug tables
+            are not redistributed here.
           </p>
           <p className="mt-2 text-sm">
             <Source href={WILKINSON_URL}>Wilkinson et al. (2022), Pharmaceutical pollution of the world’s rivers, PNAS</Source>
+          </p>
+          <p className="mt-2 text-sm text-ink-2">
+            Public hazard classifications for everyday APIs (link-outs only):{" "}
+            <Source href="https://janusinfo.se/beslutsstod/lakemedelochmiljo/pharmaceuticalsandenvironment.4.7b57ecc216251fae47487d9a.html">Stockholm Region Janusinfo</Source>{" "}
+            and <Source href="https://www.fass.se/">Sweden’s FASS</Source>. Neither covers manufacturing-phase risk.
           </p>
         </div>
         <div>

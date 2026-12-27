@@ -201,12 +201,10 @@ async function openPage(cdp, origin, size, { scale = 1 } = {}) {
   let expected = null;
   const report = (text, url) => expected && (url ?? text).includes(expected) ? undefined : problems.push(text);
   const requests = new Map();
-  let inFlight = 0;
   let quietSince = Date.now();
   let dataLoaded = 0;
   const finished = (id) => {
     if (!requests.delete(id)) return;
-    inFlight--;
     quietSince = Date.now();
   };
   /** "stub" answers for the tile host with a small style and empty tiles, so a run needs no network. "blocked" refuses it all, "broken" only the tiles. */
@@ -254,8 +252,7 @@ async function openPage(cdp, origin, size, { scale = 1 } = {}) {
       report(`Browser error: ${p.entry.text} ${p.entry.url ?? ""}`, p.entry.url);
     } else if (method === "Network.requestWillBeSent") {
       if (p.request.url.endsWith("/maplibre-gl-csp-worker.js")) return; // its end is reported to the worker
-      if (!requests.has(p.requestId)) inFlight++;
-      requests.set(p.requestId, p.request.url);
+      requests.set(p.requestId, { url: p.request.url, loaderId: p.loaderId });
       quietSince = Date.now();
     } else if (method === "Network.responseReceived" && isData(p.response.url)) {
       if (p.response.status >= 400) problems.push(`Data request failed: ${p.response.status} ${p.response.url}`);
@@ -263,7 +260,8 @@ async function openPage(cdp, origin, size, { scale = 1 } = {}) {
     } else if (method === "Network.loadingFinished") {
       finished(p.requestId);
     } else if (method === "Network.loadingFailed") {
-      const url = requests.get(p.requestId);
+      const entry = requests.get(p.requestId);
+      const url = entry?.url;
       if (isData(url)) report(`Data request failed: ${p.errorText} ${url}`, url);
       finished(p.requestId);
     }
@@ -303,13 +301,17 @@ async function openPage(cdp, origin, size, { scale = 1 } = {}) {
     reduceMotion: () => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }),
     waitFor: (what, fn, ...values) => until(`${what} [${size.name}]`, () => evaluate(fn, ...values)),
     text: (selector = "body") => evaluate((s) => document.querySelector(s)?.textContent ?? "", selector),
-    settled: () => until(`the network to go quiet [${size.name}]`, () => inFlight === 0 && dataLoaded > 0 && Date.now() - quietSince > 300),
+    settled: () => until(
+      `the network to go quiet [${size.name}] (left: ${[...requests.values()].map((r) => r.url).join(", ") || "none"})`,
+      () => requests.size === 0 && dataLoaded > 0 && Date.now() - quietSince > 300,
+    ),
     async goto(route) {
-      // Leaving a page can drop its requests without a word from Chrome, and those would count as in flight for good.
-      requests.clear();
-      inFlight = 0;
-      const { errorText } = await send("Page.navigate", { url: origin + route });
+      // Leaving a page can drop its requests without a word from Chrome, so keep only entries from this navigation.
+      const { errorText, loaderId } = await send("Page.navigate", { url: origin + route });
       check(!errorText, `Could not open ${route}: ${errorText}`);
+      for (const [id, entry] of requests) {
+        if (loaderId && entry.loaderId !== loaderId) requests.delete(id);
+      }
       await page.waitFor(`${route} to load`, () => document.readyState === "complete");
       await page.settled();
     },
@@ -447,8 +449,9 @@ const smallControls = (page) =>
 /** The queries that used to find nothing, a typo, the NDC help and the worked example. */
 async function searchLikeAPerson(page, unlinked) {
   await page.goto("/");
-  check((await page.text("h1")).trim() === "Who made the active ingredient in your antibiotic?", "The headline does not ask the page's question");
-  check(/For [\d.]+% of the products we traced to a factory, we found no public record/.test(await page.text("main")), "The finding is missing under the headline");
+  check((await page.text("h1")).trim() === "Who made the medicine in your cabinet?", "The headline does not ask the page's question");
+  check(/For [\d.]+% of everyday US prescription generics we could link to a factory/.test(await page.text("main")), "The everyday finding is missing under the headline");
+  await page.waitFor("the antibiotic findings strip", (u) => document.querySelector("main").textContent.includes(u), unlinked);
   // The split of the unlinked products, and the label-text links inside the linked ones, read from the data.
   includesAll(await page.text("main"), [unlinked, "the only link is unconfirmed label text"], "The home page");
   const row = "section[aria-label='Results'] li > button";
@@ -503,6 +506,87 @@ async function searchLikeAPerson(page, unlinked) {
   check((await open()) === 0, "A site card did not fold");
   await page.clean("Worked example");
   await page.shot("worked-example");
+}
+
+async function exploreEverydayDrugs(page) {
+  await page.goto("/");
+  await page.waitFor("the 5-bar accountability chart", () => document.querySelector("[data-gap-chart='all']") !== null);
+  await page.waitFor("the full everyday catalog to load", () => !document.querySelector("main").textContent.includes("loading full everyday catalog"));
+  await page.clean("Everyday home");
+  await page.shot("everyday-home");
+
+  const catGroup = "[aria-label='Medicine cabinet category']";
+  await page.click(`${catGroup} button`, { text: "Pain & fever" });
+  await page.waitFor("Pain & fever chart", () => document.querySelector("[data-gap-chart='pain']") !== null);
+  includesAll(await page.text("[data-gap-chart='pain']"), ["pain & fever", "Over-the-counter products", "not counted as undisclosed"], "Pain & fever gap chart");
+
+  await page.click(`${catGroup} button`, { text: "Diabetes" });
+  await page.waitFor("Diabetes chart", () => document.querySelector("[data-gap-chart='diabetes']") !== null);
+  await page.click(`${catGroup} button`, { text: "Mental health" });
+  await page.waitFor("Mental health chart", () => document.querySelector("[data-gap-chart='mental_health']") !== null);
+  await page.click(`${catGroup} button`, { text: "All drugs" });
+  await page.waitFor("All drugs chart", () => document.querySelector("[data-gap-chart='all']") !== null);
+
+  await page.type("#q", "lipitor");
+  const row = "section[aria-label='Results'] li > button";
+  await page.waitFor("atorvastatin results for lipitor", (s) => {
+    const rows = [...document.querySelectorAll(s)].map((r) => r.textContent.toLowerCase());
+    return rows.length > 0 && rows.every((r) => r.includes("atorvastatin"));
+  }, row);
+  await page.click(row);
+  await page.waitFor("the everyday drawer verdict", () => /\d of 3 evidence questions answered by public records/.test(document.querySelector("dialog[open] [aria-label=Verdict]")?.textContent ?? ""));
+  includesAll(await page.text("dialog[open]"), [
+    "of 3 evidence questions", "Label not read", "Antibiotic-only standards", "Does not apply",
+    "No independent wastewater standard", "Not tested in this study",
+  ], "Atorvastatin drawer");
+  await page.clean("Lipitor drawer");
+  await page.shot("everyday-drawer-lipitor");
+  await page.press("Escape");
+  await page.waitFor("Lipitor drawer to close", () => !document.querySelector("dialog[open]"));
+
+  await page.click("button", { text: "Clear search" });
+  await page.type("#q", "ibuprofen");
+  await page.waitFor("ibuprofen results", (s) => {
+    const rows = [...document.querySelectorAll(s)].map((r) => r.textContent.toLowerCase());
+    return rows.length > 0 && rows.every((r) => r.includes("ibuprofen"));
+  }, row);
+  await page.click(row);
+  await page.waitFor("EU surface-water standard in ibuprofen drawer", () => document.querySelector("dialog[open]")?.textContent.includes("0.14 µg/L") === true);
+  includesAll(await page.text("dialog[open]"), [
+    "0.14 µg/L", "not a factory discharge limit", "Directive (EU) 2026/805",
+  ], "Ibuprofen drawer");
+  await page.clean("Ibuprofen drawer");
+  await page.shot("everyday-drawer-ibuprofen");
+}
+
+async function traceEverydayAndTri(page) {
+  await page.goto("/map");
+  await mapReady(page);
+  await page.waitFor("the full everyday catalog on map", () => {
+    const opt = [...document.querySelectorAll("select[aria-label='Filter by medicine category'] option")].find((o) => o.value === "pain");
+    return Boolean(opt && /\(\d/.test(opt.textContent));
+  });
+  await page.type("#map-q", "ibuprofen");
+  await page.waitFor("the ibuprofen bottle picker", () => document.querySelector("[data-product-picker] button") !== null);
+  await page.click("[data-product-picker] li button");
+  await page.waitFor("an ibuprofen drug trace", () => document.querySelector("[data-drug-trace]")?.textContent.toLowerCase().includes("ibuprofen") === true);
+  await atRest(page);
+  const tags = await page.evaluate(() => [...document.querySelectorAll(".map-trace-pin")].map((el) => el.textContent));
+  for (const t of tags) check(!/BSI certified|Hotspot/i.test(t), `Non-antibiotic trace pin shows antibiotic tag: ${t}`);
+  await page.clean("Ibuprofen trace");
+  await page.picture("ibuprofen-trace");
+
+  await page.click("button", { text: "Clear search" });
+  await page.set("select[aria-label='Filter by environmental records held']", "tri_2025");
+  await page.waitFor("12 TRI 2025 sites", () => document.querySelector("[data-panel=list] [role=status]")?.textContent.startsWith("12 sites") === true);
+  await page.click(ROW);
+  await page.waitFor("the TRI 2025 record in SiteInspector", () => document.querySelector("[data-site] [data-tri-record]") !== null);
+  await atRest(page);
+  includesAll(await page.text("[data-site] [data-tri-record]"), [
+    "site-wide annual estimates", "On-site releases", "Off-site transfers (not releases)",
+  ], "TRI SiteInspector record");
+  await page.clean("TRI 2025 inspector");
+  await page.picture("tri-inspector");
 }
 
 async function lookUpDrug(page) {
@@ -884,7 +968,7 @@ async function checkStaticHtml(origin) {
   const worker = await fetch(`${origin}/maplibre-gl-csp-worker.js`);
   check(worker.ok && worker.headers.get("content-security-policy").includes(`connect-src 'self' ${TILE_HOST}`), "The map worker does not carry the policy of /map");
   const home = await (await fetch(origin)).text();
-  check(home.includes("Look up a US drug to see which factories"), "The home page introduction is missing from its HTML");
+  check(home.includes("Look up everyday US prescription drugs and antibiotics to see which factories"), "The home page introduction is missing from its HTML");
   const hotspots = await (await fetch(`${origin}/hotspots`)).text();
   const data = JSON.parse(hotspots.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? "{}");
   check(data["@type"] === "Dataset" && data.distribution.length > 0, "/hotspots has no Dataset structured data");
@@ -1113,9 +1197,9 @@ function warningExamples() {
     "EPA Compliance Flag": (f) => f.epa_violation_flag,
     // An order is never shown for a site matched only by an unconfirmed address.
     "Indian regulator": (f, site) => !f.unconfirmed_address_match && site?.regulatory_orders?.length > 0,
-    "verify renewal": (f, site) => (site?.bsi_amr?.certificates ?? []).some((c) => c.valid_until && c.valid_until.slice(0, 10) <= cutoff && c.valid_until.slice(0, 10) >= new Date().toISOString().slice(0, 10)),
+    "verify renewal": (f, site, drug) => drug.is_antibiotic && (site?.bsi_amr?.certificates ?? []).some((c) => c.valid_until && c.valid_until.slice(0, 10) <= cutoff && c.valid_until.slice(0, 10) >= new Date().toISOString().slice(0, 10)),
     // No certificate at the site so much as mentions the drug.
-    "Certificate names other drugs": (f, site, drug) => site?.bsi_amr?.certified && site.bsi_amr.certificates?.length > 0
+    "Certificate names other drugs": (f, site, drug) => drug.is_antibiotic && site?.bsi_amr?.certified && site.bsi_amr.certificates?.length > 0
       && !JSON.stringify(site.bsi_amr.certificates).toLowerCase().includes(drug.generic_name.toLowerCase().split(/[^a-z]+/)[0]),
   };
   const found = [];
@@ -1567,6 +1651,7 @@ async function main() {
       for (const route of ROUTES) await step(`visit ${route}`, size, (p) => visitRoute(p, route));
       await step("look up 50090-1648 and read its label", size, lookUpDrug);
       await step("search the way people type", size, (p) => searchLikeAPerson(p, weak.unlinked));
+      await step("explore everyday drugs and categories", size, exploreEverydayDrugs);
       await step("read the company list", size, readCompanies);
       await step("see what weak evidence leaves open", size, (p) => readWeakEvidence(p, weak));
       await step("search for what is not there", size, searchMisses);
@@ -1590,6 +1675,7 @@ async function main() {
       await map("follow a link from the audit", mapFromAudit);
       await map("open a point that several sites share", openSharedPoint);
       await map("read a site at street level", inspectSites);
+      await map("trace everyday drug and inspect TRI 2025", traceEverydayAndTri);
       await map("carry on with the tile host blocked", (p) => loseStreets(p, x, "blocked"));
       await map("carry on when only the tiles fail", (p) => loseStreets(p, x, "broken"));
       await map("use the flat map without WebGL", useFlatMap, { browser: bare });

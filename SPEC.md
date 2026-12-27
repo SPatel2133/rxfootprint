@@ -1,4 +1,4 @@
-# RxFootprint v9.0.0: design and data contracts
+# RxFootprint v10.0.0: design and data contracts
 
 ## Mission
 
@@ -12,7 +12,9 @@ Six routes (`/`, `/map`, `/audit`, `/leaderboard`, `/hotspots`, `/canada`), stat
 - **An address match is not proof.** Unless a current label names the site by establishment ID, an `ADDRESS_MATCH` link carries `unconfirmed_address_match`. It sets no EPA or regional flag and never supports an option. It keeps a company or certificate tier only where the label's text names the registered firm as the maker.
 - **Label text is not an ID.** Where a label declares no establishment but prints a maker and place that match exactly one FDA registration, the link has `linkage_method: SPL_PROSE_UNIQUE_FEI` and `prose_match_unconfirmed`. It sets no flag, tier, certificate, company credit or order, and never supports an option. The app reads the site's record through one function, `recordOf`, which returns nothing for such a link.
 - **A lead is not a link.** `anda_leads` names sites that another labeler's product under the same FDA application declares. It appears only on unlinked products, counts in no total, and is always titled "Same-application lead — not a direct NDC site link".
-- **Ownership is not disclosure.** `parent_disclosure_unconfirmed` marks a subsidiary whose parent publishes results without saying they cover that site. The site earns no `company_disclosed` tier, and letters do not cite the parent's report for it.
+- **Antibiotic-only standards never apply to everyday drugs.** BSI AMR certificates, AMR Benchmark / company antibiotic reporting, WHO 2024 / AMRIA PNECs, AMR hotspot regions, and "more-documented" switching options apply strictly to `is_antibiotic: true`. Non-antibiotic products get `certificate_scope: "not_applicable"`, `company_reporting: "not_applicable"`, `hotspot_id: null`, and a 3-question evidence verdict. Unread DailyMed labels (`spl_status: "not_fetched"`) explicitly show `"Label not read"` rather than `"undisclosed"`.
+- **Site-wide EPA TRI 2025 records never change tiers.** Matched strictly on EPA FRS `registry_id` (12 US sites, 353 products). Off-site transfers are stored separately from on-site releases and never called releases. Zero contact PII is retained.
+- **Over-the-counter (OTC) listings are never inferred or counted as undisclosed.** 56,670 active FDA `HUMAN OTC DRUG` listings are excluded because ProPublica covers prescription generics only.
 - Certificate credit needs an in-date certificate, every active ingredient, the same company and address, and the right form and stage. API credit needs an API declaration at that FEI. A certificate with no stated stage, at a site registered for both stages, certifies nothing.
 - AMRIA certification is not WHO Good or Stringent (WHO 2024, Box 5).
 - **`company_disclosed` needs published compliance results.** Aurobindo, Cipla, GSK, Sandoz, Shionogi and Teva qualify. A public method without results, or a report to the Benchmark in confidence, does not.
@@ -42,7 +44,10 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 
 | File | Role |
 |---|---|
-| `build_data.py` | Builds `web/public/data/`. `--refresh` downloads again, `--fda-only --out <DIR>` builds the government-only set |
+| `build_data.py` | Builds `web/public/data/` including `everyday.json` and `meta.everyday_summary`. `--refresh` downloads again, `--fda-only --out <DIR>` builds the government-only set |
+| `categories.py` | Deterministic 11-category everyday therapeutic classifier (`CABINET_ORDER` + `other`) |
+| `everyday.py` | Lossless compact columnar encoder/decoder for `web/public/data/everyday.json` |
+| `tri.py`, `tri_snapshot.json` | EPA TRI 2025 site-wide chemical records (committed offline snapshot, exact FRS ID join, zero PII) |
 | `sources.py` | Downloads and parses bulk inputs, registration expiry dates, route classes and injectable strengths |
 | `equivalence.py` | Orange Book groups (`ob_group_id`), more-documented options and labelers per application |
 | `label_prose.py`, `prose_sites.py` | The maker named in label text (`label_prose_maker`), and the reviewed rules that match one to a single registration |
@@ -63,12 +68,13 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 
 ## Data contracts (`web/public/data/`)
 
-`datapackage.json` is a [Data Package v2](https://datapackage.org) descriptor at version 9.0.0. It lists each published file, `canada/` included, with its fields, size, SHA-256, licenses and sources. [`CITATION.cff`](CITATION.cff) says how to cite the dataset.
+`datapackage.json` is a [Data Package v2](https://datapackage.org) descriptor at version 10.0.0. It lists each published file, `canada/` included, with its fields, size, SHA-256, licenses and sources. [`CITATION.cff`](CITATION.cff) says how to cite the dataset.
 
 | File | Contents |
 |---|---|
-| `search_index.json` | Array of products keyed by `ndc`, with `factories[]`, `best_tier`, `evidence_summary`, `evidence_flags`, `spl_status`, `te_code`, `route`, `more_documented_alternatives` and the fields below. The build fails above 7,000,000 bytes. It now holds 6,925,146 |
-| `factories.json` | Sites by FEI: address, `registered_address`, `lat`, `lng`, `geo_precision`, `geo_source`, `registered_operations`, `registration_active`, `bsi_amr.certificates[]`, `epa_echo.dmr_summary`, `hotspot_id`, `evidence[]`, `regulatory_orders[]`, `wastewater_destination`, `eprtr_archive` and `parent_disclosure_unconfirmed` |
+| `search_index.json` | Array of products keyed by `ndc`, with `factories[]`, `best_tier`, `evidence_summary`, `evidence_flags`, `spl_status`, `te_code`, `route`, `more_documented_alternatives` and the fields below. The build fails above 7,000,000 bytes. It now holds 6,889,873 |
+| `everyday.json` | Compact columnar payload of the remaining 31,397 everyday US prescription products (3,220,194 bytes raw / 535,627 bytes gz; budget ≤ 6 MB raw, ≤ 750 KB gz), lazily appended in the browser via `useFullCatalog()` |
+| `factories.json` | Sites by FEI: address, `registered_address`, `lat`, `lng`, `geo_precision`, `geo_source`, `registered_operations`, `registration_active`, `bsi_amr.certificates[]`, `epa_echo.dmr_summary`, `tri_2025`, `hotspot_id`, `evidence[]`, `regulatory_orders[]`, `wastewater_destination`, `eprtr_archive` and `parent_disclosure_unconfirmed` |
 | `spl_evidence.json` | Label records by NDC: `direct_declarations`, `source_declarations`, `source_traversal_status`, `source_discrepancy_note`, `source_chain`, `repack_operation_declared`, `label_sets`, `label_prose_maker` and `prose_site_match` |
 | `companies.json` | 44 companies: site counts, current registrations, reporting channel, Benchmark review or own report, and company-level BSI counts |
 | `hotspots.json` | Three study regions and their studies |
@@ -81,6 +87,15 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 The ProPublica coverage note in `meta.json` counts rows and distinct NDCs in the raw CSV before any filtering or label additions.
 
 `spl_status` is `direct_declared`, `source_linked`, `repack_only`, `no_operations` or `not_fetched`. Product equivalence uses `ob_group_id` alone.
+
+### Fields added in version 10
+
+| Field | Where | Meaning |
+|---|---|---|
+| `category` | Product | One of 10 Medicine Cabinet buckets (`pain`, `heart`, `cholesterol`, `diabetes`, `mental_health`, `nerve`, `hormones`, `stomach`, `breathing`, `antibiotics`) or `other` (omitted on antibiotics to stay under the `search_index.json` budget) |
+| `everyday_summary` | `meta.json` | Combined 36,632-product totals (`2,136` generics, `940/995` factories covered, `87.5%` Medicaid Rx share, `97.6%` non-antibiotic API unknown, `56,670` OTC excluded, `12` TRI 2025 factories / `353` products) plus per-category 5-bar chart buckets |
+| `tri_2025` | Factory | EPA TRI 2025 site-wide estimates (`on_site_air_lb`, `on_site_water_lb`, `on_site_other_lb`, `on_site_total_lb`, `potw_transfer_lb`, `off_site_transfer_lb`, `off_site_release_lb`, `chemicals[]`, `caveat`, `source_url`, `retrieved_at`) |
+| `everyday.json` | Data file | Compact columnar payload (`version: 1`, `n`, `fei[]`, `links[]`, `sites[][]`, `cols{}`) validated strictly by `validateEverydayPayload()` |
 
 ### Fields added in version 9
 
@@ -238,4 +253,4 @@ The audit's "Hotspot-linked" count and its `hotspot_linked` CSV column use a fac
 
 ## Verification
 
-`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. At version 9.0.0 that is 179 Python tests, 701 web tests, 40,401 fuzzer trials over three seeds with 0 failures (`7,560 × 3` Python + `5,907 × 3` web), and 59 browser journey steps. CI omits the journey, and runs the Python tests on 3.9 and 3.12. A quarterly workflow refreshes the data and opens a pull request.
+`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. At version 10.0.0 that is 184 Python tests (3.9 and 3.15), 710 web tests, 45,546 fuzzer trials over three seeds with 0 failures (`9,160 × 3` Python + `6,022 × 3` web), and 63 browser journey steps. CI omits the journey, and runs the Python tests on 3.9 and 3.12. A quarterly workflow refreshes the data and opens a pull request.

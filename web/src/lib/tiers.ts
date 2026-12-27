@@ -196,7 +196,60 @@ export function bsiScope(d: Drug, factories: FactoryMap | null, mode?: Mode): Bs
 
 /** Tier label for one product. Never says "certified" for a product its certificate leaves out. */
 export function productTierLabel(d: Drug, tier: Tier, factories: FactoryMap | null, mode?: Mode): string {
+  if (!d.is_antibiotic) return recordStatus(d, factories).label;
   if (tier !== "bsi_certified") return tierInfo(tier, mode).label;
   if (!factories) return "BSI site, certificate scope not checked";
   return outsideBsiScope(d, factories) ? "BSI site, product not in certificate scope" : TIER_INFO[tier].label;
+}
+
+export interface RecordStatus {
+  label: string;
+  short: string;
+  meaning: string;
+  badge: string;
+  dot: string;
+}
+
+/**
+ * Honest record status for everyday (non-antibiotic) prescription drugs, avoiding
+ * antibiotic-only tier labels like BSI AMR Certified, Company Disclosed, or Hotspot.
+ */
+export function recordStatus(d: Drug, _factories?: FactoryMap | null): RecordStatus {
+  if (hasEpaFlag(d)) {
+    return {
+      label: "EPA compliance flag at a linked site",
+      short: "EPA compliance flag",
+      meaning: TIER_INFO.epa_flagged.meaning,
+      badge: "border-rose-200 bg-rose-50 text-rose-800",
+      dot: "bg-rose-600",
+    };
+  }
+  if (d.factories.length === 0 || d.site_link_status === "unlinked_fda_listed") {
+    return {
+      label: "No factory on record",
+      short: "No factory on record",
+      meaning: "No public source we hold links this FDA-listed prescription product to a registered manufacturing site.",
+      badge: "border-dashed border-line-strong bg-surface text-ink-2",
+      dot: "bg-zinc-400",
+    };
+  }
+  const apiNamed = Boolean(d.api_site_declared || d.evidence_summary?.api_identity === "documented");
+  if (apiNamed) {
+    return {
+      label: "Ingredient maker named",
+      short: "Ingredient maker named",
+      meaning: "A public FDA-derived record names an active-ingredient (API) maker for this product. No independent wastewater certification exists for this type of drug.",
+      badge: "border-emerald-200 bg-emerald-50 text-emerald-800",
+      dot: "bg-emerald-600",
+    };
+  }
+  return {
+    label: "Factory linked, ingredient maker not named",
+    short: "API not named",
+    meaning: d.spl_status === "not_fetched"
+      ? "A factory is linked in ProPublica's FDA-derived file, with no active-ingredient maker named. This product's DailyMed FDA label has not yet been read."
+      : "A factory is linked, and no public record we checked names the active-ingredient (API) maker. That is a gap in the record, not proof of pollution.",
+    badge: "border-slate-300 bg-slate-100 text-slate-700",
+    dot: "bg-slate-500",
+  };
 }

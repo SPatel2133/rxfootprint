@@ -2,17 +2,18 @@
 
 import { Info, Maximize2, Search, X } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
-import { dataOf, useDataset } from "@/lib/data";
+import { CABINET_CATEGORIES, categoryOf } from "@/lib/categories";
+import { dataOf, useDataset, useFullCatalog } from "@/lib/data";
 import { replaceUrl } from "@/lib/drawerHistory";
 import { expiryAsOf } from "@/lib/evidence";
 import { number, plural, siteName } from "@/lib/format";
 import {
-  countTiers, filterSites, focusedProduct, geoFrom, groupByPoint, HUBS, isNear, mapHref, mapTier, matchingProducts, parseMapLink, placedAt, placedSummary, precisionGroup, PRECISION_LABEL, PRECISIONS, searchSites, searchView,
-  sharedWith, siteDrugsIndex, siteDrugsLine, siteRoleBadge, TIER_COLOR, TRACE_EXAMPLES, viewFor, type PrecisionGroup, type SiteSearch, type View,
+  countTiers, filterSites, focusedProduct, geoFrom, groupByPoint, HUBS, isNear, mapHref, mapTier, matchingProducts, matchesRecordsHeld, parseMapLink, placedAt, placedSummary, precisionGroup, PRECISION_LABEL, PRECISIONS, RECORDS_HELD, RECORDS_HELD_LABEL, searchSites, searchView,
+  sharedWith, siteDrugsIndex, siteDrugsLine, siteRoleBadge, TIER_COLOR, TRACE_EXAMPLES, viewFor, type PrecisionGroup, type RecordsHeldFilter, type SiteSearch, type View,
 } from "@/lib/map";
 import { tierInfo } from "@/lib/tiers";
-import type { Factory, GeoSummary, Tier } from "@/lib/types";
-import { LoadError, Skeleton, TierBadge } from "../ui";
+import type { DrugCategory, Factory, GeoSummary, Tier } from "@/lib/types";
+import { LoadError, RecordStatusBadge, Skeleton, TierBadge } from "../ui";
 import type FlatMap from "./FlatMap";
 import type GlobeMap from "./GlobeMap";
 import type { Flight, StreetState, TracedPin } from "./GlobeMap";
@@ -67,6 +68,8 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
   const [query, setQuery] = useState("");
   const [tier, setTier] = useState<Tier | "">("");
   const [precision, setPrecision] = useState<PrecisionGroup | "">("");
+  const [category, setCategory] = useState<"" | DrugCategory>("");
+  const [recordHeld, setRecordHeld] = useState<RecordsHeldFilter>("");
   const [hubName, setHub] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
   const [selected, setSelected] = useState<string | null>(null);
@@ -127,21 +130,39 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
   const fly = (view: View | null) => setFlight({ view });
 
   // ---------- search, filters and what they leave ----------
-  // Warm search_index once factories load so every factory row and tooltip shows its linked drugs.
-  const index = useDataset("search_index", byFei !== null || deferredQuery.trim() !== "" || selected !== null);
-  const drugs = dataOf(index.state);
+  // Warm the full everyday + antibiotic catalog once factories load so ~940 of 995 sites show linked drugs.
+  const catalog = useFullCatalog(byFei !== null || deferredQuery.trim() !== "" || selected !== null);
+  const index = catalog.baseState;
+  const drugs = catalog.drugs;
   const drugsIndex = useMemo(() => (drugs ? siteDrugsIndex(drugs) : null), [drugs]);
+  const feisByCategory = useMemo(() => {
+    if (!drugs) return null;
+    const map = new Map<DrugCategory, Set<string>>();
+    for (const d of drugs) {
+      if (d.factories.length === 0) continue;
+      const cat = categoryOf(d);
+      let set = map.get(cat);
+      if (!set) {
+        set = new Set();
+        map.set(cat, set);
+      }
+      for (const l of d.factories) set.add(l.fei);
+    }
+    return map;
+  }, [drugs]);
   const searching = deferredQuery.trim() !== "";
   const waiting = searching && index.state.status === "loading";
   const search = useMemo(() => (searching && !waiting && sites.length > 0 ? searchSites(deferredQuery, sites, drugs) : null), [searching, waiting, deferredQuery, sites, drugs]);
   const activeDrug = useMemo(() => focusedProduct(search), [search]);
+  const nonAntibioticTrace = Boolean(activeDrug && !activeDrug.is_antibiotic);
   const matchedProducts = useMemo(() => matchingProducts(search, byFei), [search, byFei]);
   const spl = useDataset("spl_evidence", activeDrug !== null);
   const splMap = dataOf(spl.state);
-  const matching = useMemo(
-    () => filterSites(sites, { tiers: tier ? new Set([tier]) : NONE, precisions: precision ? new Set([precision]) : NONE }, search),
-    [sites, tier, precision, search],
-  );
+  const matching = useMemo(() => {
+    const base = filterSites(sites, { tiers: tier ? new Set([tier]) : NONE, precisions: precision ? new Set([precision]) : NONE }, search);
+    const catSet = category ? feisByCategory?.get(category) : null;
+    return base.filter((f) => (!recordHeld || matchesRecordsHeld(f, recordHeld)) && (!category || !catSet || catSet.has(f.fei)));
+  }, [sites, tier, precision, recordHeld, category, feisByCategory, search]);
   const shown = useMemo(() => new Set(matching.map((f) => f.fei)), [matching]);
   const hub = HUBS.find((h) => h.name === hubName) ?? null;
   const listed = useMemo(() => (hub ? matching.filter((f) => isNear(f, hub)) : matching), [matching, hub]);
@@ -166,21 +187,24 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
       const t = mapTier(f);
       const role = traceRoleByFei.get(f.fei);
       const shortLabel = f.city ? (f.country === "US" && f.region ? `${f.city}, ${f.region}` : f.city) : siteName(f);
-      const tag = t === "epa_flagged"
-        ? "EPA flag"
-        : t === "bsi_certified"
-          ? "BSI certified"
-          : role?.kind === "api_and_fdf"
-            ? "API & FDF"
-            : role?.kind === "api"
-              ? "API"
-              : t === "hotspot_undisclosed"
-                ? "Hotspot"
-                : null;
-      pins.push({ fei: f.fei, index: idx + 1, shortLabel, tag, color: TIER_COLOR[t] });
+      const color = nonAntibioticTrace ? (f.epa_violation_flag ? TIER_COLOR.epa_flagged : TIER_COLOR.undisclosed) : TIER_COLOR[t];
+      const tag = nonAntibioticTrace
+        ? (f.epa_violation_flag ? "EPA flag" : role?.kind === "api_and_fdf" ? "API & FDF" : role?.kind === "api" ? "API" : null)
+        : t === "epa_flagged"
+          ? "EPA flag"
+          : t === "bsi_certified"
+            ? "BSI certified"
+            : role?.kind === "api_and_fdf"
+              ? "API & FDF"
+              : role?.kind === "api"
+                ? "API"
+                : t === "hotspot_undisclosed"
+                  ? "Hotspot"
+                  : null;
+      pins.push({ fei: f.fei, index: idx + 1, shortLabel, tag, color });
     });
     return pins;
-  }, [activeDrug, listed, traceRoleByFei]);
+  }, [activeDrug, nonAntibioticTrace, listed, traceRoleByFei]);
 
   const tracedIndex = site && activeDrug ? listed.findIndex((f) => f.fei === site.fei) : -1;
   const tracedCountryCount = useMemo(() => (activeDrug ? new Set(listed.map((f) => f.country)).size : 0), [activeDrug, listed]);
@@ -274,7 +298,7 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
   }, [expanded]);
 
   const settled = byFei !== null && meta.state.status !== "loading" && hotspots.state.status !== "loading";
-  const filtered = tier !== "" || precision !== "";
+  const filtered = tier !== "" || precision !== "" || category !== "" || recordHeld !== "";
   const tierCounts = useMemo(() => countTiers(sites), [sites]);
   const count = (n: number) => (sites.length > 0 ? ` (${number(n)})` : "");
   const summary = !byFei
@@ -355,7 +379,7 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
                 <renderer.View
                   factories={byFei} sites={sites} geo={geo} hotspots={dataOf(hotspots.state) ?? []} shown={shown} selected={selected ?? (pick?.samePoint ? pick.feis[0]! : null)} hovered={hovered}
                   flight={flight} retry={retry} cooperative={narrow && !expanded}
-                  drugsIndex={drugsIndex} tracedSites={tracedSites}
+                  drugsIndex={drugsIndex} tracedSites={tracedSites} nonAntibioticTrace={nonAntibioticTrace}
                   onResetGlobe={() => { setHub(null); setSelected(null); setPick(null); fly(null); }}
                   onPick={onPick} onStreet={setStreet} onUnavailable={goFlat}
                 />
@@ -438,14 +462,21 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
                 </button>
               ))}
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <select aria-label="Filter by what is on record" className="field pr-1 pl-2 text-[13px]" value={tier} onChange={(e) => { setTier(e.target.value as Tier | ""); setLimit(PAGE); }}>
+            <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0">
+              <select aria-label="Filter by what is on record" className="field min-h-9 min-w-[146px] shrink-0 pr-1 pl-2 text-[12.5px] sm:min-w-0 lg:min-h-10 lg:text-[13px]" value={tier} onChange={(e) => { setTier(e.target.value as Tier | ""); setLimit(PAGE); }}>
                 <option value="">Any record</option>
                 {tierCounts.map((t) => <option key={t.tier} value={t.tier}>{tierInfo(t.tier, buildMode).short}{count(t.count)}</option>)}
               </select>
-              <select aria-label="Filter by how closely the place is known" className="field pr-1 pl-2 text-[13px]" value={precision} onChange={(e) => { setPrecision(e.target.value as PrecisionGroup | ""); setLimit(PAGE); }}>
+              <select aria-label="Filter by how closely the place is known" className="field min-h-9 min-w-[146px] shrink-0 pr-1 pl-2 text-[12.5px] sm:min-w-0 lg:min-h-10 lg:text-[13px]" value={precision} onChange={(e) => { setPrecision(e.target.value as PrecisionGroup | ""); setLimit(PAGE); }}>
                 <option value="">Any precision</option>
                 {PRECISIONS.map((p) => <option key={p} value={p}>{PRECISION_LABEL[p]}{count(sites.filter((f) => precisionGroup(f) === p).length)}</option>)}
+              </select>
+              <select aria-label="Filter by medicine category" className="field min-h-9 min-w-[146px] shrink-0 pr-1 pl-2 text-[12.5px] sm:min-w-0 lg:min-h-10 lg:text-[13px]" value={category} onChange={(e) => { setCategory(e.target.value as "" | DrugCategory); setLimit(PAGE); }}>
+                <option value="">All categories</option>
+                {CABINET_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}{feisByCategory ? count(feisByCategory.get(c.id)?.size ?? 0) : ""}</option>)}
+              </select>
+              <select aria-label="Filter by environmental records held" className="field min-h-9 min-w-[146px] shrink-0 pr-1 pl-2 text-[12.5px] sm:min-w-0 lg:min-h-10 lg:text-[13px]" value={recordHeld} onChange={(e) => { setRecordHeld(e.target.value as RecordsHeldFilter); setLimit(PAGE); }}>
+                {RECORDS_HELD.map((r) => <option key={r || "any"} value={r}>{RECORDS_HELD_LABEL[r]}{r ? count(sites.filter((f) => matchesRecordsHeld(f, r)).length) : ""}</option>)}
               </select>
             </div>
 
@@ -454,7 +485,7 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p role="status" aria-live="polite" className="font-medium">{summary}</p>
                   {filtered && (
-                    <button type="button" onClick={() => { setTier(""); setPrecision(""); setLimit(PAGE); }} className="link text-[12px] font-medium">
+                    <button type="button" onClick={() => { setTier(""); setPrecision(""); setCategory(""); setRecordHeld(""); setLimit(PAGE); }} className="link text-[12px] font-medium">
                       Reset filters
                     </button>
                   )}
@@ -476,12 +507,12 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
                       </p>
                       <p className="mt-0.5 text-[12.5px] text-ink-2">Bottle label: {activeDrug.labeler}</p>
                     </div>
-                    <TierBadge tier={activeDrug.best_tier} />
+                    {activeDrug.is_antibiotic ? <TierBadge tier={activeDrug.best_tier} /> : <RecordStatusBadge drug={activeDrug} factories={byFei} />}
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-ink-2">
                     <span>{mappedListed} of {listed.length} mapped{tracedCountryCount > 0 ? ` · ${plural(tracedCountryCount, "country", "countries")}` : ""}</span>
                     <span className={`rounded-full border px-2 py-0.5 text-[11.5px] font-medium ${apiStatus === "declared" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-line bg-canvas text-ink"}`}>
-                      {apiStatus === "declared" ? "API site declared" : apiStatus === "checking" ? "Checking API declarations…" : "API maker unknown"}
+                      {apiStatus === "declared" ? "API site declared" : apiStatus === "checking" ? "Checking API declarations…" : !activeDrug.is_antibiotic && activeDrug.spl_status === "not_fetched" ? "FDA label not yet read" : activeDrug.spl_status === "not_fetched" ? "API not named (label unread)" : "API maker unknown"}
                     </span>
                   </div>
                   <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -544,7 +575,7 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
                       ? `We hold ${plural(search.products.length, "matching product")}, but no record links ${search.products.length === 1 ? "it" : "any of them"} to a factory.`
                       : "No site matches. Try a drug, an NDC, a company, a city or a country."}
                   </p>
-                  <button type="button" className="btn mt-3" onClick={() => { type(""); setTier(""); setPrecision(""); }}>Clear search and filters</button>
+                  <button type="button" className="btn mt-3" onClick={() => { type(""); setTier(""); setPrecision(""); setCategory(""); setRecordHeld(""); }}>Clear search and filters</button>
                 </div>
               ) : (
                 <ul className="divide-y divide-line">
@@ -557,6 +588,7 @@ export function FactoryMap({ initialGeo }: { initialGeo: GeoSummary | null }) {
                       drugsLine={activeDrug ? null : siteDrugsLine(f.fei, drugsIndex, f, 3)}
                       traceIndex={activeDrug ? idx + 1 : null}
                       roleBadge={activeDrug ? (traceRoleByFei.get(f.fei) ?? null) : null}
+                      nonAntibioticTrace={nonAntibioticTrace}
                       onSelect={select}
                       onHover={setHovered}
                     />

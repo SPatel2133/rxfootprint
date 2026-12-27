@@ -46,6 +46,8 @@ export interface GlobeMapProps {
   drugsIndex?: Map<string, SiteDrugsEntry> | null;
   /** Mapped factories when tracing one specific drug product. */
   tracedSites?: TracedPin[];
+  /** When true, hides antibiotic-only BSI/company/hotspot colors during an everyday drug trace. */
+  nonAntibioticTrace?: boolean;
   onResetGlobe?: () => void;
   onPick: (pick: { feis: string[]; samePoint: boolean }) => void;
   onStreet: (state: StreetState) => void;
@@ -110,6 +112,7 @@ const localStyle = (): StyleSpecification => ({
     { id: "discs", type: "fill", source: "discs", minzoom: 8, paint: { "fill-color": ["get", "color"], "fill-opacity": 0.05 } },
     { id: "disc-edges", type: "line", source: "discs", minzoom: 8, paint: { "line-color": ["get", "color"], "line-width": 1, "line-opacity": 0.3 } },
     { id: "traced-halo", type: "circle", source: "sites", filter: TRACED, paint: { "circle-radius": radius(6), "circle-color": ["get", "color"], "circle-opacity": 0.16, "circle-stroke-width": 1.5, "circle-stroke-color": ["get", "color"], "circle-stroke-opacity": 0.45 } },
+    { id: "tri-ring", type: "circle", source: "sites", filter: ["all", ["==", ["get", "tri"], true], ["==", ["get", "on"], true]], paint: { "circle-radius": radius(3.5), "circle-opacity": 0, "circle-stroke-width": 1.5, "circle-stroke-color": "#0f766e", "circle-stroke-opacity": 0.9 } },
     { id: "halos", type: "circle", source: "sites", filter: AREA, layout: { "circle-sort-key": ["get", "order"] }, paint: { "circle-radius": radius(1.5), "circle-color": "#ffffff", "circle-opacity": FADED } },
     { id: "rings", type: "circle", source: "sites", filter: AREA, layout: { "circle-sort-key": ["get", "order"] }, paint: {
       "circle-radius": radius(-RING), "circle-color": "#ffffff", "circle-opacity": FADED, "circle-stroke-width": RING, "circle-stroke-color": ["get", "color"], "circle-stroke-opacity": FADED,
@@ -267,9 +270,26 @@ export default function GlobeMap(props: GlobeMapProps) {
     });
 
     // ---------- what is drawn ----------
+    const regions: { element: HTMLElement; name: HTMLElement; at: [number, number]; line: number; wrapped: number }[] = [];
+    const placeRegions = () => {
+      for (const r of regions) {
+        if (r.line === 0) {
+          r.element.dataset.side = "right";
+          r.name.style.width = "";
+          const across = (el: Element) => Math.ceil(el.getBoundingClientRect().width);
+          r.line = across(r.name); // stays 0 while the globe is too far away to name regions
+          if (r.line === 0) continue;
+          r.wrapped = Math.max(...[...r.name.children].map(across));
+        }
+        const { x, y } = map.project(r.at);
+        const to = regionLabel(x, y, r.line, r.wrapped, el.clientWidth, el.clientHeight);
+        r.element.dataset.side = to?.side ?? "none";
+        if (to) Object.assign(r.name.style, { left: `${to.left + r.element.offsetWidth / 2}px`, width: `${to.width}px` });
+      }
+    };
     const source = (id: string) => map.getSource(id) as GeoJSONSource;
     const sync = () => {
-      const { sites, shown, geo, hotspots, tracedSites = [] } = latest.current;
+      const { sites, shown, geo, hotspots, tracedSites = [], nonAntibioticTrace = false } = latest.current;
       const groups = groupByPoint(sites);
       const discs = new Map<string, GeoJSON.Feature>();
       const tracedSet = new Set(tracedSites.map((t) => t.fei));
@@ -287,16 +307,20 @@ export default function GlobeMap(props: GlobeMapProps) {
         const tier = mapTier(f);
         const on = shown.has(f.fei);
         const traced = tracedSet.has(f.fei);
+        const color = nonAntibioticTrace && on ? (f.epa_violation_flag ? TIER_COLOR.epa_flagged : TIER_COLOR.undisclosed) : TIER_COLOR[tier];
         const km = uncertaintyKm(f, geo);
         // Sites that share a point share its disc, so it is drawn once and not darker for each.
-        if (km !== null && on) discs.set(point, disc(at.lng, at.lat, km, { color: TIER_COLOR[tier] }));
+        if (km !== null && on) discs.set(point, disc(at.lng, at.lat, km, { color }));
         return [{
           type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [at.lng, at.lat] },
-          properties: { fei: f.fei, at: point, color: TIER_COLOR[tier], exact: isExact(f), on, traced, n: groups.get(point)!.length, order: (traced ? 30 : 0) + (on ? 10 : 0) + (tier === "undisclosed" ? 0 : 1 + tierRank(tier)) },
+          properties: { fei: f.fei, at: point, color, exact: isExact(f), on, traced, tri: Boolean(f.tri_2025), n: groups.get(point)!.length, order: (traced ? 30 : 0) + (on ? 10 : 0) + (tier === "undisclosed" ? 0 : 1 + tierRank(tier)) },
         }];
       })));
       source("discs").setData(collection([...discs.values()]));
-      source("basins").setData(collection(hotspots.map((h) => disc(h.lng, h.lat, BASIN_KM, {}))));
+      // AMR hotspot regions are antibiotic-only context and are hidden during everyday drug traces.
+      source("basins").setData(collection(nonAntibioticTrace ? [] : hotspots.map((h) => disc(h.lng, h.lat, BASIN_KM, {}))));
+      for (const r of regions) r.element.style.display = nonAntibioticTrace ? "none" : "";
+      if (!nonAntibioticTrace) placeRegions();
     };
     const marks = () => {
       const { factories, selected, hovered } = latest.current;
@@ -379,29 +403,12 @@ export default function GlobeMap(props: GlobeMapProps) {
     map.on("mouseout", () => (tip.current!.hidden = true));
     map.on("movestart", () => (tip.current!.hidden = true));
 
-    const regions: { element: HTMLElement; name: HTMLElement; at: [number, number]; line: number; wrapped: number }[] = [];
     for (const h of latest.current.hotspots) {
       const short = h.name.replace(/(,|\s+(Industrial|Pharmaceutical)).*$/i, "");
       const element = label("map-region", short, "study region");
       new Marker({ element, opacityWhenCovered: "0" }).setLngLat([h.lng, h.lat]).addTo(map);
       regions.push({ element, name: element.firstElementChild as HTMLElement, at: [h.lng, h.lat], line: 0, wrapped: 0 });
     }
-    const placeRegions = () => {
-      for (const r of regions) {
-        if (r.line === 0) {
-          r.element.dataset.side = "right";
-          r.name.style.width = "";
-          const across = (el: Element) => Math.ceil(el.getBoundingClientRect().width);
-          r.line = across(r.name); // stays 0 while the globe is too far away to name regions
-          if (r.line === 0) continue;
-          r.wrapped = Math.max(...[...r.name.children].map(across));
-        }
-        const { x, y } = map.project(r.at);
-        const to = regionLabel(x, y, r.line, r.wrapped, el.clientWidth, el.clientHeight);
-        r.element.dataset.side = to?.side ?? "none";
-        if (to) Object.assign(r.name.style, { left: `${to.left + r.element.offsetWidth / 2}px`, width: `${to.width}px` });
-      }
-    };
     map.on("move", placeRegions);
     map.on("resize", placeRegions);
     void document.fonts.ready.then(() => {
@@ -538,8 +545,8 @@ export default function GlobeMap(props: GlobeMapProps) {
     };
   }, []);
 
-  const { sites, shown, geo, hotspots, selected, hovered, flight, retry, cooperative, tracedSites } = props;
-  useEffect(() => api.current?.sync(), [sites, shown, geo, hotspots, tracedSites]);
+  const { sites, shown, geo, hotspots, selected, hovered, flight, retry, cooperative, tracedSites, nonAntibioticTrace } = props;
+  useEffect(() => api.current?.sync(), [sites, shown, geo, hotspots, tracedSites, nonAntibioticTrace]);
   useEffect(() => api.current?.trace(), [tracedSites]);
   useEffect(() => api.current?.marks(), [selected, hovered]);
   const flown = useRef(flight);

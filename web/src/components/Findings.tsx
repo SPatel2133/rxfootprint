@@ -6,20 +6,37 @@ import { isFdaOnly } from "@/lib/buildMode";
 import { dataOf, useDataset } from "@/lib/data";
 import { accountabilityFindings, sharePct, unlinkedText, type Findings } from "@/lib/findings";
 import { number, place, plural, siteName } from "@/lib/format";
-import type { Drug, EvidenceStatus, Meta } from "@/lib/types";
+import type { Drug, EvidenceStatus, EverydaySummary, Meta } from "@/lib/types";
 
-export type HeroCounts = Pick<Findings, "apiUnknown" | "linked" | "unlinked" | "leads" | "labelText">;
+export type HeroCounts = Pick<Findings, "apiUnknown" | "linked" | "unlinked" | "leads" | "labelText"> & {
+  everyday?: EverydaySummary | null;
+};
 
 /**
- * The page's one figure. It is a share of the antibiotics linked to a factory,
- * and says so, because the unlinked ones were never traced and prove nothing
- * either way. The build's own count shows first, then the loaded index's, so the
- * claim always matches the list below it.
+ * The page's headline figure. Leads with the everyday prescription catalog when present
+ * (explicitly attributing unread non-antibiotic labels to ProPublica's FDA-derived file),
+ * falling back to the antibiotic-only count for older builds.
  */
 export function HeroFinding({ initial }: { initial: HeroCounts | null }) {
   const drugs = dataOf(useDataset("search_index").state);
+  const meta = dataOf(useDataset("meta").state);
   const live = useMemo(() => drugs && accountabilityFindings(drugs), [drugs]);
   const f = live ?? initial;
+  const ev = meta?.everyday_summary ?? initial?.everyday ?? null;
+  if (ev && ev.linked_products > 0) {
+    return (
+      <>
+        <p className="text-lg sm:text-xl">
+          For <strong className="font-bold text-ink underline decoration-amber-400/80 decoration-2 underline-offset-4">{ev.non_antibiotic_api_unknown_pct.toFixed(1)}%</strong> of everyday US prescription generics we could link to a factory, the records we used don’t name who made the active ingredient.
+        </p>
+        <p className="mt-1.5 text-[13px] text-ink-2">
+          That is {number(ev.non_antibiotic_api_unknown_count)} of {number(ev.non_antibiotic_linked_count)} linked non-antibiotic generics (ProPublica’s FDA-derived file; most DailyMed labels not yet read).
+          {` Covering ${number(ev.total_products)} prescription products (${ev.medicaid_rx_share_pct}% of 2025 US Medicaid Rx) across ${number(ev.factories_covered)} of ${number(ev.total_factories)} factories.`}
+          {ev.otc_excluded_count > 0 && ` Not counted: ${number(ev.otc_excluded_count)} FDA over-the-counter listings outside this prescription source.`}
+        </p>
+      </>
+    );
+  }
   if (!f || f.linked === 0) return <p className="text-lg">Public records rarely say, and we show you what they do.</p>;
   return (
     <>
@@ -56,13 +73,19 @@ export function findingTiles(drugs: Drug[], meta: Meta | null): [string, string]
 export function FindingsStrip({ drugs }: { drugs: Drug[] | null }) {
   const meta = dataOf(useDataset("meta").state);
   const tiles = useMemo(() => (drugs ? findingTiles(drugs, meta) : null), [drugs, meta]);
-  const linked = useMemo(() => (drugs ? accountabilityFindings(drugs).linked : null), [drugs]);
-  if (!tiles) return null; // the results panel above reports load failures
+  const f = useMemo(() => (drugs ? accountabilityFindings(drugs) : null), [drugs]);
+  if (!tiles || !f) return null; // the results panel above reports load failures
   return (
     <section aria-labelledby="findings" className="mt-8 border-t border-line pt-5">
       <h2 id="findings" className="text-base font-semibold">
-        Of {plural(linked ?? 0, "antibiotic product")} linked to a factory:
+        Antibiotics only — of {plural(f.linked, "antibiotic product")} linked to a factory:
       </h2>
+      {f.labelText > 0 || f.unlinked > 0 ? (
+        <p className="mt-1 text-[13px] text-ink-2">
+          {f.labelText > 0 && `For ${number(f.labelText)}, the only link is unconfirmed label text. `}
+          {f.unlinked > 0 && `Not counted: ${unlinkedText(f.unlinked, f.leads)}.`}
+        </p>
+      ) : null}
       <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
         {tiles.map(([value, label]) => (
           <div key={label} className="flex flex-col-reverse justify-end">
@@ -81,7 +104,10 @@ const EXAMPLES = ["67184-1007", "50090-1648"];
 const ICON: Record<EvidenceStatus, typeof Check> = { documented: Check, partially_documented: CircleDashed, unresolved: CircleHelp, compliance_flag: CircleDashed };
 
 export function exampleSteps(d: Drug): { step: string; status: EvidenceStatus; text: string }[] {
-  const status = (k: "fdf_identity" | "api_identity" | "certificate_scope") => d.evidence_summary?.[k] ?? "unresolved";
+  const status = (k: "fdf_identity" | "api_identity" | "certificate_scope"): EvidenceStatus => {
+    const raw = d.evidence_summary?.[k];
+    return raw && raw !== "not_applicable" ? raw : "unresolved";
+  };
   const sites = [...new Set(d.factories.map((f) => place(f)))].join("; ");
   const certified = d.factories.filter((f) => f.tier === "bsi_certified");
   const [fdf, api, certificate] = [status("fdf_identity"), status("api_identity"), status("certificate_scope")];

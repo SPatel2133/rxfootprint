@@ -108,8 +108,11 @@ def options_overlap(options):
 def qualifies(d, ordered=frozenset()):
     """The product's weakest site tier.
 
-    None when any site is flagged, regional, under an order, or known only from an address or label text.
+    None for non-antibiotics (no independent effluent standard exists outside antibiotics),
+    or when any site is flagged, regional, under an order, or known only from an address or label text.
     """
+    if not d.get("is_antibiotic"):
+        return None
     sites = d["factories"]
     if not sites or any(
         f.get("epa_violation_flag")
@@ -125,13 +128,13 @@ def qualifies(d, ordered=frozenset()):
 
 
 def alternatives(index, ordered=frozenset()):
-    """List equivalents whose every site is better documented. `ordered` holds FEIs with regulatory orders."""
+    """List antibiotic equivalents whose every site is better documented. `ordered` holds FEIs with regulatory orders."""
     members = defaultdict(list)
     for d in index:
         d["has_more_documented_option"] = False
         d["more_documented_alternatives"] = []
         d["options_overlap"] = None
-        if group := comparable(d):
+        if d.get("is_antibiotic") and (group := comparable(d)):
             members[group].append(d)
     for group in members.values():
         candidates = [(d, worst) for d in group if (worst := qualifies(d, ordered)) is not None]

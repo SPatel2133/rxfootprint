@@ -1,9 +1,9 @@
 import { ArrowUpRight, RotateCw } from "lucide-react";
 import { useBuildMode } from "@/lib/data";
 import { number, percent, safeUrl } from "@/lib/format";
-import { LEVEL_INFO, TIER_INFO, tierInfo } from "@/lib/tiers";
+import { LEVEL_INFO, recordStatus, TIER_INFO, tierInfo } from "@/lib/tiers";
 import { ROW_TIERS, rowTierLabel, type RowTier } from "@/lib/formulary";
-import type { AttributionLevel, Tier } from "@/lib/types";
+import type { AttributionLevel, Drug, FactoryMap, Tier } from "@/lib/types";
 
 const BADGE = "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12.5px] leading-5 font-medium whitespace-nowrap";
 
@@ -17,6 +17,17 @@ export function TierBadge({ tier }: { tier: RowTier }) {
     <span className={`${BADGE} ${t.badge}`}>
       <span className={`size-1.5 shrink-0 rounded-full ${t.dot}`} aria-hidden="true" />
       {t.label}
+    </span>
+  );
+}
+
+/** Honest record status pill for everyday (non-antibiotic) prescription drugs. */
+export function RecordStatusBadge({ drug, factories = null }: { drug: Drug; factories?: FactoryMap | null }) {
+  const s = recordStatus(drug, factories);
+  return (
+    <span className={`${BADGE} ${s.badge}`}>
+      <span className={`size-1.5 shrink-0 rounded-full ${s.dot}`} aria-hidden="true" />
+      {s.short}
     </span>
   );
 }

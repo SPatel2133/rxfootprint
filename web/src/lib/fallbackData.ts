@@ -6,6 +6,7 @@
  * while it is active. It holds one real record, copied from FDA data,
  * and the counts describe this fixture, not the real index.
  */
+import { EMPTY_EVERYDAY } from "./everyday";
 import type { Company, Drug, FactoryMap, Hotspot, Meta, Pnec } from "./types";
 
 const meta: Meta = {
@@ -130,4 +131,4 @@ const hotspots: Hotspot[] = [
 
 const pnec_table: Pnec[] = [];
 
-export const FALLBACK = { meta, search_index, factories, companies, hotspots, pnec_table, spl_evidence: {} };
+export const FALLBACK = { meta, search_index, everyday: EMPTY_EVERYDAY, factories, companies, hotspots, pnec_table, spl_evidence: {} };

@@ -1,0 +1,674 @@
+{
+  "facilities": {
+    "110000321250": {
+      "caveat": "US EPA TRI 2025 site-wide annual estimates (not drug-specific measurements, exposure, or risk; no TRI filing does not mean zero releases).",
+      "chemical_count": 12,
+      "chemicals": [
+        {
+          "cas": "67-56-1",
+          "chemical": "Methanol",
+          "off_site_transfer_lb": 1946806.0,
+          "on_site_air_lb": 4353.0,
+          "on_site_total_lb": 4353.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "108-88-3",
+          "chemical": "Toluene",
+          "off_site_transfer_lb": 812576.0,
+          "on_site_air_lb": 2122.0,
+          "on_site_total_lb": 2122.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "1330-20-7",
+          "chemical": "Xylene (mixed isomers)",
+          "off_site_transfer_lb": 260333.0,
+          "on_site_air_lb": 861.0,
+          "on_site_total_lb": 861.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "121-44-8",
+          "chemical": "Triethylamine",
+          "off_site_transfer_lb": 31034.0,
+          "on_site_air_lb": 695.0,
+          "on_site_total_lb": 695.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "7664-41-7",
+          "chemical": "Ammonia",
+          "off_site_transfer_lb": 45376.0,
+          "on_site_air_lb": 400.0,
+          "on_site_total_lb": 400.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "71-36-3",
+          "chemical": "n-Butyl alcohol",
+          "off_site_transfer_lb": 15382.0,
+          "on_site_air_lb": 237.0,
+          "on_site_total_lb": 237.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "75-05-8",
+          "chemical": "Acetonitrile",
+          "off_site_transfer_lb": 88344.0,
+          "on_site_air_lb": 207.0,
+          "on_site_total_lb": 207.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "1634-04-4",
+          "chemical": "Methyl tert-butyl ether",
+          "off_site_transfer_lb": 196267.0,
+          "on_site_air_lb": 82.0,
+          "on_site_total_lb": 82.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "7647-01-0",
+          "chemical": "Hydrochloric acid (acid aerosols including mists, vapors, gas, fog, and other airborne forms of any particle size)",
+          "off_site_transfer_lb": 0.0,
+          "on_site_air_lb": 82.0,
+          "on_site_total_lb": 82.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "75-09-2",
+          "chemical": "Dichloromethane",
+          "off_site_transfer_lb": 23652.0,
+          "on_site_air_lb": 31.0,
+          "on_site_total_lb": 31.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        }
+      ],
+      "facility_name": "SIEGFRIED USA LLC",
+      "off_site_release_lb": 0.0,
+      "off_site_transfer_lb": 3419770.0,
+      "on_site_air_lb": 9070.0,
+      "on_site_other_lb": 0.0,
+      "on_site_total_lb": 9070.0,
+      "on_site_water_lb": 0.0,
+      "potw_transfer_lb": 0.0,
+      "reporting_year": 2025,
+      "retrieved_at": "2026-12-27",
+      "source_url": "https://enviro.epa.gov/triexplorer/release_fac_profile?TRIFID=08070GNSCHINDUS",
+      "trifd": "08070GNSCHINDUS"
+    },
+    "110000338741": {
+      "caveat": "US EPA TRI 2025 site-wide annual estimates (not drug-specific measurements, exposure, or risk; no TRI filing does not mean zero releases).",
+      "chemical_count": 3,
+      "chemicals": [
+        {
+          "cas": "71-36-3",
+          "chemical": "n-Butyl alcohol",
+          "off_site_transfer_lb": 587809.0,
+          "on_site_air_lb": 55.0,
+          "on_site_total_lb": 55.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 29390.0
+        },
+        {
+          "cas": "67-56-1",
+          "chemical": "Methanol",
+          "off_site_transfer_lb": 278397.0,
+          "on_site_air_lb": 150.0,
+          "on_site_total_lb": 150.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 13920.0
+        },
+        {
+          "cas": "108-88-3",
+          "chemical": "Toluene",
+          "off_site_transfer_lb": 701516.0,
+          "on_site_air_lb": 178.0,
+          "on_site_total_lb": 178.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 7015.0
+        }
+      ],
+      "facility_name": "NORAMCO",
+      "off_site_release_lb": 5148.4,
+      "off_site_transfer_lb": 1567722.0,
+      "on_site_air_lb": 383.0,
+      "on_site_other_lb": 0.0,
+      "on_site_total_lb": 383.0,
+      "on_site_water_lb": 0.0,
+      "potw_transfer_lb": 50325.0,
+      "reporting_year": 2025,
+      "retrieved_at": "2026-12-27",
+      "source_url": "https://enviro.epa.gov/triexplorer/release_fac_profile?TRIFID=19801NRMCF500OL",
+      "trifd": "19801NRMCF500OL"
+    },
+    "110000358611": {
+      "caveat": "US EPA TRI 2025 site-wide annual estimates (not drug-specific measurements, exposure, or risk; no TRI filing does not mean zero releases).",
+      "chemical_count": 7,
+      "chemicals": [
+        {
+          "cas": "67-56-1",
+          "chemical": "Methanol",
+          "off_site_transfer_lb": 0.0,
+          "on_site_air_lb": 11574.0,
+          "on_site_total_lb": 11574.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "108-88-3",
+          "chemical": "Toluene",
+          "off_site_transfer_lb": 356753.0,
+          "on_site_air_lb": 1707.0,
+          "on_site_total_lb": 1707.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "7664-41-7",
+          "chemical": "Ammonia",
+          "off_site_transfer_lb": 0.0,
+          "on_site_air_lb": 1269.0,
+          "on_site_total_lb": 1269.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "121-44-8",
+          "chemical": "Triethylamine",
+          "off_site_transfer_lb": 21297.0,
+          "on_site_air_lb": 760.0,
+          "on_site_total_lb": 760.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "75-05-8",
+          "chemical": "Acetonitrile",
+          "off_site_transfer_lb": 0.0,
+          "on_site_air_lb": 540.0,
+          "on_site_total_lb": 540.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "110-86-1",
+          "chemical": "Pyridine",
+          "off_site_transfer_lb": 14979.0,
+          "on_site_air_lb": 374.0,
+          "on_site_total_lb": 374.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "71-36-3",
+          "chemical": "n-Butyl alcohol",
+          "off_site_transfer_lb": 0.0,
+          "on_site_air_lb": 372.0,
+          "on_site_total_lb": 372.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        }
+      ],
+      "facility_name": "JANSSEN PHARMACEUTICALS INC.",
+      "off_site_release_lb": 0.0,
+      "off_site_transfer_lb": 393029.0,
+      "on_site_air_lb": 16596.0,
+      "on_site_other_lb": 0.0,
+      "on_site_total_lb": 16596.0,
+      "on_site_water_lb": 0.0,
+      "potw_transfer_lb": 0.0,
+      "reporting_year": 2025,
+      "retrieved_at": "2026-12-27",
+      "source_url": "https://enviro.epa.gov/triexplorer/release_fac_profile?TRIFID=30603NRMCN1440O",
+      "trifd": "30603NRMCN1440O"
+    },
+    "110000382700": {
+      "caveat": "US EPA TRI 2025 site-wide annual estimates (not drug-specific measurements, exposure, or risk; no TRI filing does not mean zero releases).",
+      "chemical_count": 1,
+      "chemicals": [
+        {
+          "cas": "554-13-2",
+          "chemical": "Lithium carbonate",
+          "off_site_transfer_lb": 5078.8,
+          "on_site_air_lb": 0.0,
+          "on_site_total_lb": 0.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 60.5
+        }
+      ],
+      "facility_name": "HIKMA PHARMACEUTICALS USA INC.",
+      "off_site_release_lb": 5078.8,
+      "off_site_transfer_lb": 5078.8,
+      "on_site_air_lb": 0.0,
+      "on_site_other_lb": 0.0,
+      "on_site_total_lb": 0.0,
+      "on_site_water_lb": 0.0,
+      "potw_transfer_lb": 60.5,
+      "reporting_year": 2025,
+      "retrieved_at": "2026-12-27",
+      "source_url": "https://enviro.epa.gov/triexplorer/release_fac_profile?TRIFID=43228RXNLB1509W",
+      "trifd": "43228RXNLB1509W"
+    },
+    "110000392094": {
+      "caveat": "US EPA TRI 2025 site-wide annual estimates (not drug-specific measurements, exposure, or risk; no TRI filing does not mean zero releases).",
+      "chemical_count": 1,
+      "chemicals": [
+        {
+          "cas": "67-56-1",
+          "chemical": "Methanol",
+          "off_site_transfer_lb": 40820.4,
+          "on_site_air_lb": 956.0,
+          "on_site_total_lb": 956.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 2956.4
+        }
+      ],
+      "facility_name": "PHARMACIA HEPAR LLC",
+      "off_site_release_lb": 236.5,
+      "off_site_transfer_lb": 40820.4,
+      "on_site_air_lb": 956.0,
+      "on_site_other_lb": 0.0,
+      "on_site_total_lb": 956.0,
+      "on_site_water_lb": 0.0,
+      "potw_transfer_lb": 2956.4,
+      "reporting_year": 2025,
+      "retrieved_at": "2026-12-27",
+      "source_url": "https://enviro.epa.gov/triexplorer/release_fac_profile?TRIFID=45005HPRND160IN",
+      "trifd": "45005HPRND160IN"
+    },
+    "110000464694": {
+      "caveat": "US EPA TRI 2025 site-wide annual estimates (not drug-specific measurements, exposure, or risk; no TRI filing does not mean zero releases).",
+      "chemical_count": 1,
+      "chemicals": [
+        {
+          "cas": "N230",
+          "chemical": "Certain glycol ethers",
+          "off_site_transfer_lb": 4690.0,
+          "on_site_air_lb": 319.7,
+          "on_site_total_lb": 319.7,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 23.0
+        }
+      ],
+      "facility_name": "DPT LABORATORIES LTD.",
+      "off_site_release_lb": 23.0,
+      "off_site_transfer_lb": 4690.0,
+      "on_site_air_lb": 319.7,
+      "on_site_other_lb": 0.0,
+      "on_site_total_lb": 319.7,
+      "on_site_water_lb": 0.0,
+      "potw_transfer_lb": 23.0,
+      "reporting_year": 2025,
+      "retrieved_at": "2026-12-27",
+      "source_url": "https://enviro.epa.gov/triexplorer/release_fac_profile?TRIFID=78215DRMTL307EJ",
+      "trifd": "78215DRMTL307EJ"
+    },
+    "110000580648": {
+      "caveat": "US EPA TRI 2025 site-wide annual estimates (not drug-specific measurements, exposure, or risk; no TRI filing does not mean zero releases).",
+      "chemical_count": 1,
+      "chemicals": [
+        {
+          "cas": "117-81-7",
+          "chemical": "Di(2-ethylhexyl) phthalate",
+          "off_site_transfer_lb": 65260.0,
+          "on_site_air_lb": 0.0,
+          "on_site_total_lb": 0.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 5.0
+        }
+      ],
+      "facility_name": "BAXTER HEALTHCARE OF PUERTO RICO LLC",
+      "off_site_release_lb": 260.0,
+      "off_site_transfer_lb": 65260.0,
+      "on_site_air_lb": 0.0,
+      "on_site_other_lb": 0.0,
+      "on_site_total_lb": 0.0,
+      "on_site_water_lb": 0.0,
+      "potw_transfer_lb": 5.0,
+      "reporting_year": 2025,
+      "retrieved_at": "2026-12-27",
+      "source_url": "https://enviro.epa.gov/triexplorer/release_fac_profile?TRIFID=00664BXTRHSTROA",
+      "trifd": "00664BXTRHSTROA"
+    },
+    "110014425050": {
+      "caveat": "US EPA TRI 2025 site-wide annual estimates (not drug-specific measurements, exposure, or risk; no TRI filing does not mean zero releases).",
+      "chemical_count": 14,
+      "chemicals": [
+        {
+          "cas": "N511",
+          "chemical": "Nitrate compounds (water dissociable; reportable only when in aqueous solution)",
+          "off_site_transfer_lb": 0.0,
+          "on_site_air_lb": 23130.0,
+          "on_site_total_lb": 25349.0,
+          "on_site_water_lb": 2219.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "67-56-1",
+          "chemical": "Methanol",
+          "off_site_transfer_lb": 1727151.0,
+          "on_site_air_lb": 7040.0,
+          "on_site_total_lb": 7806.0,
+          "on_site_water_lb": 766.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "108-88-3",
+          "chemical": "Toluene",
+          "off_site_transfer_lb": 686347.0,
+          "on_site_air_lb": 7758.0,
+          "on_site_total_lb": 7759.0,
+          "on_site_water_lb": 1.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "75-09-2",
+          "chemical": "Dichloromethane",
+          "off_site_transfer_lb": 1024163.0,
+          "on_site_air_lb": 7346.0,
+          "on_site_total_lb": 7348.0,
+          "on_site_water_lb": 2.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "7664-41-7",
+          "chemical": "Ammonia",
+          "off_site_transfer_lb": 7832.0,
+          "on_site_air_lb": 3825.0,
+          "on_site_total_lb": 4129.0,
+          "on_site_water_lb": 304.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "1634-04-4",
+          "chemical": "Methyl tert-butyl ether",
+          "off_site_transfer_lb": 122471.0,
+          "on_site_air_lb": 1917.0,
+          "on_site_total_lb": 1917.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "75-05-8",
+          "chemical": "Acetonitrile",
+          "off_site_transfer_lb": 77538.0,
+          "on_site_air_lb": 799.0,
+          "on_site_total_lb": 1639.0,
+          "on_site_water_lb": 840.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "7647-01-0",
+          "chemical": "Hydrochloric acid (acid aerosols including mists, vapors, gas, fog, and other airborne forms of any particle size)",
+          "off_site_transfer_lb": 0.0,
+          "on_site_air_lb": 1634.0,
+          "on_site_total_lb": 1634.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "75-12-7",
+          "chemical": "Formamide",
+          "off_site_transfer_lb": 0.0,
+          "on_site_air_lb": 19.0,
+          "on_site_total_lb": 914.0,
+          "on_site_water_lb": 895.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "68-12-2",
+          "chemical": "N,N-Dimethylformamide",
+          "off_site_transfer_lb": 216452.0,
+          "on_site_air_lb": 266.0,
+          "on_site_total_lb": 759.0,
+          "on_site_water_lb": 493.0,
+          "potw_transfer_lb": 0.0
+        }
+      ],
+      "facility_name": "CAMBREX CHARLES CITY INC",
+      "off_site_release_lb": 0.0,
+      "off_site_transfer_lb": 3951460.0,
+      "on_site_air_lb": 54557.0,
+      "on_site_other_lb": 0.0,
+      "on_site_total_lb": 60079.0,
+      "on_site_water_lb": 5522.0,
+      "potw_transfer_lb": 0.0,
+      "reporting_year": 2025,
+      "retrieved_at": "2026-12-27",
+      "source_url": "https://enviro.epa.gov/triexplorer/release_fac_profile?TRIFID=50616SLSBR1900R",
+      "trifd": "50616SLSBR1900R"
+    },
+    "110017396450": {
+      "caveat": "US EPA TRI 2025 site-wide annual estimates (not drug-specific measurements, exposure, or risk; no TRI filing does not mean zero releases).",
+      "chemical_count": 4,
+      "chemicals": [
+        {
+          "cas": "67-56-1",
+          "chemical": "Methanol",
+          "off_site_transfer_lb": 502182.0,
+          "on_site_air_lb": 3803.0,
+          "on_site_total_lb": 3803.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "108-88-3",
+          "chemical": "Toluene",
+          "off_site_transfer_lb": 307642.2,
+          "on_site_air_lb": 620.0,
+          "on_site_total_lb": 620.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.2
+        },
+        {
+          "cas": "1634-04-4",
+          "chemical": "Methyl tert-butyl ether",
+          "off_site_transfer_lb": 33998.8,
+          "on_site_air_lb": 80.0,
+          "on_site_total_lb": 80.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.8
+        },
+        {
+          "cas": "1330-20-7",
+          "chemical": "Xylene (mixed isomers)",
+          "off_site_transfer_lb": 114502.3,
+          "on_site_air_lb": 9.0,
+          "on_site_total_lb": 9.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.3
+        }
+      ],
+      "facility_name": "W. R. GRACE & CO.-CONN.",
+      "off_site_release_lb": 1.3,
+      "off_site_transfer_lb": 958325.3,
+      "on_site_air_lb": 4512.0,
+      "on_site_other_lb": 0.0,
+      "on_site_total_lb": 4512.0,
+      "on_site_water_lb": 0.0,
+      "potw_transfer_lb": 1.3,
+      "reporting_year": 2025,
+      "retrieved_at": "2026-12-27",
+      "source_url": "https://enviro.epa.gov/triexplorer/release_fac_profile?TRIFID=49090WYCKF1421K",
+      "trifd": "49090WYCKF1421K"
+    },
+    "110031297326": {
+      "caveat": "US EPA TRI 2025 site-wide annual estimates (not drug-specific measurements, exposure, or risk; no TRI filing does not mean zero releases).",
+      "chemical_count": 1,
+      "chemicals": [
+        {
+          "cas": "N982",
+          "chemical": "Zinc compounds",
+          "off_site_transfer_lb": 4646.8,
+          "on_site_air_lb": 143.4,
+          "on_site_total_lb": 143.4,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 8.6
+        }
+      ],
+      "facility_name": "CROWN LABORATORIES INC",
+      "off_site_release_lb": 4646.8,
+      "off_site_transfer_lb": 4646.8,
+      "on_site_air_lb": 143.4,
+      "on_site_other_lb": 0.0,
+      "on_site_total_lb": 143.4,
+      "on_site_water_lb": 0.0,
+      "potw_transfer_lb": 8.6,
+      "reporting_year": 2025,
+      "retrieved_at": "2026-12-27",
+      "source_url": "https://enviro.epa.gov/triexplorer/release_fac_profile?TRIFID=3760WCRWNL349LA",
+      "trifd": "3760WCRWNL349LA"
+    },
+    "110041188773": {
+      "caveat": "US EPA TRI 2025 site-wide annual estimates (not drug-specific measurements, exposure, or risk; no TRI filing does not mean zero releases).",
+      "chemical_count": 10,
+      "chemicals": [
+        {
+          "cas": "67-56-1",
+          "chemical": "Methanol",
+          "off_site_transfer_lb": 332103.7,
+          "on_site_air_lb": 1082.0,
+          "on_site_total_lb": 1082.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 914.7
+        },
+        {
+          "cas": "108-88-3",
+          "chemical": "Toluene",
+          "off_site_transfer_lb": 464005.1,
+          "on_site_air_lb": 1595.8,
+          "on_site_total_lb": 1595.8,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 1.1
+        },
+        {
+          "cas": "110-54-3",
+          "chemical": "n-Hexane",
+          "off_site_transfer_lb": 0.0,
+          "on_site_air_lb": 1345.5,
+          "on_site_total_lb": 1345.5,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "108-10-1",
+          "chemical": "Methyl isobutyl ketone",
+          "off_site_transfer_lb": 486271.5,
+          "on_site_air_lb": 1322.9,
+          "on_site_total_lb": 1322.9,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.5
+        },
+        {
+          "cas": "1634-04-4",
+          "chemical": "Methyl tert-butyl ether",
+          "off_site_transfer_lb": 283856.0,
+          "on_site_air_lb": 1157.6,
+          "on_site_total_lb": 1157.6,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "67-66-3",
+          "chemical": "Chloroform",
+          "off_site_transfer_lb": 23507.0,
+          "on_site_air_lb": 1066.0,
+          "on_site_total_lb": 1066.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "7697-37-2",
+          "chemical": "Nitric acid",
+          "off_site_transfer_lb": 50.0,
+          "on_site_air_lb": 312.0,
+          "on_site_total_lb": 312.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "68-12-2",
+          "chemical": "N,N-Dimethylformamide",
+          "off_site_transfer_lb": 62276.6,
+          "on_site_air_lb": 80.1,
+          "on_site_total_lb": 80.1,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 95.6
+        },
+        {
+          "cas": "10028-15-6",
+          "chemical": "Ozone",
+          "off_site_transfer_lb": 0.0,
+          "on_site_air_lb": 80.0,
+          "on_site_total_lb": 80.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        },
+        {
+          "cas": "75-05-8",
+          "chemical": "Acetonitrile",
+          "off_site_transfer_lb": 64092.1,
+          "on_site_air_lb": 78.5,
+          "on_site_total_lb": 78.5,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.1
+        }
+      ],
+      "facility_name": "ABBVIE-NORTH CHICAGO FACILITY",
+      "off_site_release_lb": 1012.0,
+      "off_site_transfer_lb": 1716162.0,
+      "on_site_air_lb": 8120.4,
+      "on_site_other_lb": 0.0,
+      "on_site_total_lb": 8120.4,
+      "on_site_water_lb": 0.0,
+      "potw_transfer_lb": 1012.0,
+      "reporting_year": 2025,
+      "retrieved_at": "2026-12-27",
+      "source_url": "https://enviro.epa.gov/triexplorer/release_fac_profile?TRIFID=60064BBTTL1400N",
+      "trifd": "60064BBTTL1400N"
+    },
+    "110071373244": {
+      "caveat": "US EPA TRI 2025 site-wide annual estimates (not drug-specific measurements, exposure, or risk; no TRI filing does not mean zero releases).",
+      "chemical_count": 1,
+      "chemicals": [
+        {
+          "cas": "7439-92-1",
+          "chemical": "Lead",
+          "off_site_transfer_lb": 0.0,
+          "on_site_air_lb": 0.0,
+          "on_site_total_lb": 0.0,
+          "on_site_water_lb": 0.0,
+          "potw_transfer_lb": 0.0
+        }
+      ],
+      "facility_name": "TRIRX HUNTSVILLE PHARMACEUTICAL SERVICES LLC",
+      "off_site_release_lb": 0.0,
+      "off_site_transfer_lb": 0.0,
+      "on_site_air_lb": 0.0,
+      "on_site_other_lb": 0.0,
+      "on_site_total_lb": 0.0,
+      "on_site_water_lb": 0.0,
+      "potw_transfer_lb": 0.0,
+      "reporting_year": 2025,
+      "retrieved_at": "2026-12-27",
+      "source_url": "https://enviro.epa.gov/triexplorer/release_fac_profile?TRIFID=3581WTRRXH12VIN",
+      "trifd": "3581WTRRXH12VIN"
+    }
+  },
+  "reporting_year": 2025,
+  "retrieved_at": "2026-12-27",
+  "sha256": "91e3823cca8f18f51fe7954052a0fd6c78e0566c196026b0438bd1b1c67bcb20",
+  "source_url": "https://data.epa.gov/efservice/downloads/tri/mv_tri_basic_download/2025_US/csv"
+}

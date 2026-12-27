@@ -36,9 +36,11 @@ its own terms, and no right to it is granted here. Where several apply to one
 file, meet all of them. The licenses that apply to each published file are
 listed in web/public/data/datapackage.json.
 
-- US FDA, NIH DailyMed, US EPA, US Census (Batch Geocoder and 2022 state
-  polygons) and CMS: US government works, generally in the US public domain.
-  Label text written by manufacturers may carry separate rights.
+- US FDA, NIH DailyMed, US EPA (ECHO and Toxics Release Inventory / TRI),
+  US Census (Batch Geocoder and 2022 state polygons) and CMS: US government
+  works, generally in the US public domain. Label text written by manufacturers
+  may carry separate rights. EPA's general disclaimer mentions non-commercial,
+  scientific, and educational use (https://www.epa.gov/web-policies-and-procedures/epa-disclaimers).
 - Natural Earth (web/public/geo/world-50m.json): public domain.
   https://www.naturalearthdata.com/
 - GeoNames (cities1000, selected localities and aggregated postal coordinates):
@@ -61,6 +63,16 @@ listed in web/public/data/datapackage.json.
 - World Health Organization, Guidance on wastewater and solid waste management
   for manufacturing of antibiotics (2024), Annex 1: CC BY-NC-SA 3.0 IGO
   (attribution, noncommercial use, share alike). WHO has not endorsed this work.
+- EUR-Lex Official Journal texts (Directive (EU) 2024/3019, Implementing
+  Decision (EU) 2025/439, Directive (EU) 2026/805, and Directive (EU)
+  2026/2649): © European Union, linked and summarized with attribution.
+  https://eur-lex.europa.eu/
+- Wilkinson et al. (2022), PNAS (PMC8872717): CC BY 4.0 article text only.
+  Supplementary spreadsheets S1, S3, and S12 are NOT imported or redistributed.
+  https://pmc.ncbi.nlm.nih.gov/articles/PMC8872717/
+- Region Stockholm Janusinfo (Pharmaceuticals and Environment): linked only,
+  with one attributed quotation.
+  https://janusinfo.se/beslutsstod/lakemedelochmiljo/pharmaceuticalsandenvironment.4.7b57ecc216251fae47487d9a.html
 - Health Canada Drug Product Database: contains information licensed under the
   Open Government Licence - Canada.
   https://open.canada.ca/en/open-government-licence-canada

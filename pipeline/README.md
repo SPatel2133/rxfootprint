@@ -16,7 +16,10 @@ The reviewed references in `reference_data.py` are fixed to their recorded revie
 
 | File | Role |
 | --- | --- |
-| `build_data.py` | Joins the sources and writes the dataset |
+| `build_data.py` | Joins the sources, writes the dataset including `everyday.json` and `meta.everyday_summary` |
+| `categories.py` | Deterministic 11-category everyday therapeutic classifier (`CABINET_ORDER` + `other`) |
+| `everyday.py` | Lossless compact columnar encoder/decoder for `web/public/data/everyday.json` (budget ≤ 6 MB raw / ≤ 750 KB gz; `3.22 MB` / `536 KB` gz at v10.0.0) |
+| `tri.py`, `tri_snapshot.json` | EPA TRI 2025 bulk CSV parser & committed offline snapshot (12 EPA-matched US factories via exact `3. FRS ID`, zero contact PII, off-site transfers separated from releases). Run `python3 -m pipeline.tri --download` to refresh |
 | `sources.py` | Downloads, caches and parses bulk inputs |
 | `spl.py`, `label_prose.py` | Declared operations, and the separate maker statement in label text |
 | `prose_sites.py` | Reviewed rules that match a printed maker and place to one registered factory |

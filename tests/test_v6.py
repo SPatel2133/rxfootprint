@@ -755,7 +755,7 @@ class HardeningTests(unittest.TestCase):
             regions = {f["hotspot_id"] for f in verified} | {
                 (f.get("wastewater_destination") or {}).get("region_id") for f in verified
             }
-            self.assertEqual(d.get("hotspot_linked", False), bool(regions - {None}), d["ndc"])
+            self.assertEqual(d.get("hotspot_linked", False), d["is_antibiotic"] and bool(regions - {None}), d["ndc"])
             routed += d["is_antibiotic"] and "patancheru_bollaram" in regions and d["best_tier"] == "company_disclosed"
         self.assertGreater(routed, 100)
 

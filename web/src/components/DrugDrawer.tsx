@@ -19,14 +19,16 @@ import {
 } from "@/lib/tiers";
 import type { Company, Drug, Factory, FactoryLink, FactoryMap, Source as DataSource } from "@/lib/types";
 import { DrugMiniMap } from "./DrugMiniMap";
+import { EverydayContextPanel } from "./EverydayContextPanel";
 import { CertificateScope, ChangeChecks, EvidenceMatrix, ExpiryBadge, ExpiryNotice, MixedNotice, OverlapNote, PnecTargets, SharedApplicationBadge, SupplySafeguard } from "./Evidence";
 import { EpaRecord } from "./EpaRecord";
+import { EVERYDAY_OVERSIGHT_NOTE } from "@/lib/everydayContext";
 import { LabelDeclarations, LabelProse, LotNote } from "./LabelDeclarations";
 import { RegulatoryOrders, WastewaterDestination } from "./Orders";
 import { MapLink } from "./SiteLink";
-import { AndaLead, EprtrArchive } from "./SiteRecords";
+import { AndaLead, EprtrArchive, TriRecord } from "./SiteRecords";
 import { Term } from "./Term";
-import { CLINICAL_NOTE, Fact, LevelTag, LoadError, ScopeNote, Skeleton, Source, TierBadge } from "./ui";
+import { CLINICAL_NOTE, Fact, LevelTag, LoadError, RecordStatusBadge, ScopeNote, Skeleton, Source, TierBadge } from "./ui";
 
 const LINKAGE: Record<string, string> = {
   SPL_DUNS_FEI:
@@ -173,12 +175,13 @@ export function SitePanel({
   const evidence = factory?.evidence.filter((e) => e !== epaEvidence) ?? [];
   const operations = operationsOf(link, factory);
   const fdaOnly = isFdaOnly(buildMode);
-  const certificates = certificatesOf(factory).length;
-  const held = certificates > 0 ? null : companyCertificates(company);
+  const isAntibiotic = drug ? drug.is_antibiotic : true;
+  const certificates = isAntibiotic ? certificatesOf(factory).length : 0;
+  const held = isAntibiotic && certificates === 0 ? companyCertificates(company) : null;
   const orders = factory?.regulatory_orders?.length ?? 0;
   const [open, setOpen] = useState(startOpen);
   const id = `site-${link.fei}`;
-  const summary = [certificates > 0 && plural(certificates, "BSI certificate"), link.hotspot_id && "Study region", factory?.eprtr_archive && "EU register archive"].filter((t): t is string => typeof t === "string");
+  const summary = [certificates > 0 && plural(certificates, "BSI certificate"), link.hotspot_id && "Study region", factory?.tri_2025 && "EPA TRI 2025", factory?.eprtr_archive && "EU register archive"].filter((t): t is string => typeof t === "string");
   return (
     <li className="card">
       <h4>
@@ -189,19 +192,19 @@ export function SitePanel({
                 <span className="block font-semibold">{siteName(link)}</span>
                 <span className="block text-sm text-ink-2">{place(link)}</span>
               </span>
-              <TierBadge tier={link.tier} />
+              {isAntibiotic ? <TierBadge tier={link.tier} /> : drug && <RecordStatusBadge drug={{ ...drug, factories: [link] }} />}
             </span>
             <ChevronDown className={`mt-0.5 size-4 shrink-0 text-ink-2 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
           </span>
-          <SiteWarnings drug={drug} link={link} factory={factory} outsideScope={outsideScope} asOf={asOf} />
+          {isAntibiotic && <SiteWarnings drug={drug} link={link} factory={factory} outsideScope={outsideScope} asOf={asOf} />}
           {!open && summary.length > 0 && <span className="mt-2 block text-[13px] text-ink-2">{summary.join(" · ")}</span>}
         </button>
       </h4>
       {/* Closed panels stay in the page, so the button always points at something. */}
       <div id={id} hidden={!open}>
         <div className="px-4 pb-4">
-          <p className="text-sm text-ink-2">{textLink ? LABEL_TEXT_MEANING : siteTierMeaning(link.tier, factory, buildMode)}</p>
-          {outsideScope && link.tier === "bsi_certified" && (
+          <p className="text-sm text-ink-2">{textLink ? LABEL_TEXT_MEANING : isAntibiotic ? siteTierMeaning(link.tier, factory, buildMode) : EVERYDAY_OVERSIGHT_NOTE}</p>
+          {isAntibiotic && outsideScope && link.tier === "bsi_certified" && (
             <p className="mt-2 text-sm font-medium">The certificates we found for this site do not name this drug.</p>
           )}
 
@@ -271,7 +274,7 @@ export function SitePanel({
               )}
             </Fact>
           </dl>
-          <CertificateScope drug={drug} link={link} factory={factory} asOf={asOf} />
+          {isAntibiotic && <CertificateScope drug={drug} link={link} factory={factory} asOf={asOf} />}
         </div>
 
         {!textLink && <div className="border-t border-line p-4">
@@ -282,9 +285,9 @@ export function SitePanel({
               <Skeleton className="h-4 w-2/3" />
               <Skeleton className="h-4 w-full" />
             </div>
-          ) : evidence.length > 0 ? (
+          ) : (isAntibiotic ? evidence : evidence.filter((e) => e.level === "facility_verified" && !/BSI Kitemark/i.test(e.title))).length > 0 ? (
             <ul className="mt-3 space-y-4">
-              {evidence.map((e, i) => (
+              {(isAntibiotic ? evidence : evidence.filter((e) => e.level === "facility_verified" && !/BSI Kitemark/i.test(e.title))).map((e, i) => (
                 <li key={i} className="text-sm">
                   <LevelTag level={e.level} />
                   <p className="mt-1.5 font-medium">{e.title}</p>
@@ -298,17 +301,24 @@ export function SitePanel({
             </ul>
           ) : (
             <p className="mt-2 text-sm text-ink-2">
-              {fdaOnly
-                ? `${echo ? "" : "No US EPA record is matched to this site. "}This build does not load certification or company disclosure, so neither was checked.`
-                : holdsBsiCertificate(factory)
-                  ? `${CERTIFIED_ELSEWHERE} We found no public disclosure by the company.`
-                  : `This site is not in our reviewed BSI set, and we found no public disclosure${echo || orders > 0 ? "" : " or enforcement record"} for it.`}{" "}
-              That is a gap in the record, not proof of pollution.
+              {!isAntibiotic
+                ? `${echo || factory?.tri_2025 ? "" : "No US EPA record is matched to this site. "}${EVERYDAY_OVERSIGHT_NOTE}`
+                : fdaOnly
+                  ? `${echo ? "" : "No US EPA record is matched to this site. "}This build does not load certification or company disclosure, so neither was checked.`
+                  : holdsBsiCertificate(factory)
+                    ? `${CERTIFIED_ELSEWHERE} We found no public disclosure by the company.`
+                    : `This site is not in our reviewed BSI set, and we found no public disclosure${echo || orders > 0 ? "" : " or enforcement record"} for it.`}{" "}
+              {isAntibiotic && "That is a gap in the record, not proof of pollution."}
             </p>
           )}
           {echo && (
             <div className="mt-4 border-t border-line pt-3">
               <EpaRecord echo={echo} flagged={isFlagged(link)} siteFlagged={isFlagged(link) || factory.epa_violation_flag === true} checked={epaEvidence?.retrieved_at} />
+            </div>
+          )}
+          {factory?.tri_2025 && (
+            <div className="mt-4 border-t border-line pt-3">
+              <TriRecord tri={factory.tri_2025} />
             </div>
           )}
           {orders > 0 && (
@@ -566,13 +576,15 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
               <LotNote />
             </section>
 
-            {drug.is_antibiotic && (
+            {drug.is_antibiotic ? (
               <section>
                 <h3 className="mb-3 text-lg font-semibold">
                   Discharge targets (<Term id="pnec">PNEC</Term>)
                 </h3>
                 <PnecTargets drug={drug} table={pnec} buildMode={buildMode} />
               </section>
+            ) : (
+              <EverydayContextPanel genericName={drug.generic_name} />
             )}
 
             <section>
@@ -636,26 +648,39 @@ export function DrugDrawer({ drug, drugs, onSelect, onClose }: {
               )}
             </section>
 
-            <section>
-              <h3 className="text-lg font-semibold">Equivalents with more public evidence</h3>
-              <p className="mt-1 mb-3 text-sm text-ink-2">{fdaOnly ? OPTIONS_NOT_COMPARED : DOCUMENTATION_NOTE}</p>
-              {alternatives.length > 0 ? (
-                <>
-                  <p className="mb-3 text-sm text-ink-2">
-                    Same drug, form, strength, route and FDA equivalence code, under a different FDA application, linked only to more fully documented sites. A
-                    certificate may not cover every product from a site.
+            {drug.is_antibiotic ? (
+              <section>
+                <h3 className="text-lg font-semibold">Equivalents with more public evidence</h3>
+                <p className="mt-1 mb-3 text-sm text-ink-2">{fdaOnly ? OPTIONS_NOT_COMPARED : DOCUMENTATION_NOTE}</p>
+                {alternatives.length > 0 ? (
+                  <>
+                    <p className="mb-3 text-sm text-ink-2">
+                      Same drug, form, strength, route and FDA equivalence code, under a different FDA application, linked only to more fully documented sites. A
+                      certificate may not cover every product from a site.
+                    </p>
+                    <OverlapNote items={alternatives} />
+                    <AlternativeList key={drug.ndc} items={alternatives} factories={factoryMap} onSelect={onSelect} />
+                  </>
+                ) : (
+                  <SupplySafeguard drug={drug} status={supply} index={equivalents} />
+                )}
+                <div className="mt-4">
+                  <ChangeChecks drug={drug} meta={meta} />
+                </div>
+                <p className="mt-4 rounded-md border border-line bg-canvas p-3 text-sm">{CLINICAL_NOTE}</p>
+              </section>
+            ) : (
+              <section>
+                <h3 className="text-lg font-semibold">No independent wastewater standard</h3>
+                <div className="card mt-2 border-l-4 border-l-ink p-4 text-sm">
+                  <p className="font-medium">{EVERYDAY_OVERSIGHT_NOTE}</p>
+                  <p className="mt-1.5 text-ink-2">
+                    We do not offer “more-documented” alternatives for non-antibiotic drugs because no independent manufacturing effluent certification exists for them, and antibiotic company disclosures do not cover other medicines.
                   </p>
-                  <OverlapNote items={alternatives} />
-                  <AlternativeList key={drug.ndc} items={alternatives} factories={factoryMap} onSelect={onSelect} />
-                </>
-              ) : (
-                <SupplySafeguard drug={drug} status={supply} index={equivalents} />
-              )}
-              <div className="mt-4">
-                <ChangeChecks drug={drug} meta={meta} />
-              </div>
-              <p className="mt-4 rounded-md border border-line bg-canvas p-3 text-sm">{CLINICAL_NOTE}</p>
-            </section>
+                </div>
+                <p className="mt-4 rounded-md border border-line bg-canvas p-3 text-sm">{CLINICAL_NOTE}</p>
+              </section>
+            )}
           </div>
         </div>
       )}

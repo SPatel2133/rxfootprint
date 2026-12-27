@@ -7,7 +7,7 @@ import re
 
 PROFILE = "https://datapackage.org/profiles/2.0/datapackage.json"
 TABLE_SCHEMA = "https://datapackage.org/profiles/2.0/tableschema.json"
-VERSION = "9.0.0"
+VERSION = "10.0.0"
 KNEIS_SOURCE = "Kneis et al. (2025), ISME Journal"
 KNEIS_URL = "https://pmc.ncbi.nlm.nih.gov/articles/PMC12395333/"
 FILENAME = "datapackage.json"
@@ -117,6 +117,9 @@ THIRD_PARTY_TERMS = {
     "Licence – Canada.",
     "health_canada_critical_list": "Health Canada Critical and Vulnerable Drug List web page. Canada.ca default terms: "
     "noncommercial reproduction with attribution. Commercial use needs permission. Not under the Open Government Licence.",
+    "epa_tri": "US EPA Toxics Release Inventory (TRI) 2025 bulk basic file. Federal public data; EPA general disclaimers "
+    "mention noncommercial, scientific, and educational use (https://www.epa.gov/web-policies-and-procedures/epa-disclaimers). "
+    "Figures are site-wide annual estimates, not drug-specific measurements.",
 }
 
 # file: title, description, layout, licenses, source IDs in meta.json
@@ -131,23 +134,34 @@ FILES = {
     "search_index.json": (
         "Searchable products",
         (
-            "Every active FDA-listed prescription antibiotic and selected high-volume drugs, with linked factories, "
+            "Every active FDA-listed prescription antibiotic and the 21 frozen high-volume drug groups, with linked factories, "
             "evidence tiers, Orange Book groups, Medicaid volume and discharge targets. Unset optional flags are left out."
         ),
         "rows",
         ("government", "propublica", "who", "amria", "bsi", "atmf"),
         ("openfda_ndc", "propublica_rx_inspector", "dailymed_spl", "orange_book", "who_pnec", "amria_pnec", "bsi_directory", "cms_medicaid_sdud"),
     ),
+    "everyday.json": (
+        "Everyday prescription products (compact columnar)",
+        (
+            "Remaining linked non-antibiotic US prescription generics plus top high-volume unlinked prescription products "
+            "by 2025 CMS Medicaid volume, encoded as a lossless columnar payload. Factory name and location fields live in "
+            "factories.json and join by fei. Antibiotic-only standards do not apply to these products."
+        ),
+        "object",
+        ("government", "propublica"),
+        ("openfda_ndc", "propublica_rx_inspector", "orange_book", "cms_medicaid_sdud"),
+    ),
     "factories.json": (
         "Factories",
         (
-            "Establishments keyed by FDA Establishment Identifier (FEI), with registration status, EPA, BSI and regional evidence, "
+            "Establishments keyed by FDA Establishment Identifier (FEI), with registration status, EPA ECHO and TRI 2025, BSI and regional evidence, "
             "Indian pollution board orders, reviewed wastewater routing and the EU pollutant register's archive (2007–2019). Coordinates range from reported facilities to locality proxies."
         ),
         "keyed by fei",
         ("government", "propublica", "bsi", "atmf", "who", "amria", "eea", "geonames", "osm", "india_post"),
         (
-            "fda_decrs", "propublica_rx_inspector", "dailymed_spl", "epa_echo", "bsi_directory", "ngt_oa_24_2023", "eea_eprtr",
+            "fda_decrs", "propublica_rx_inspector", "dailymed_spl", "epa_echo", "epa_tri", "bsi_directory", "ngt_oa_24_2023", "eea_eprtr",
             "us_census", "epa_frs", "geonames", "osm", "india_post",
             "wastewater_3005430968", "wastewater_3003802432", "wastewater_3009831352", "wastewater_2000021110",
         ),
@@ -267,6 +281,12 @@ DESCRIPTIONS = {
     "tier or flag",
     "epa_echo": "EPA compliance record. epa_caveat_note explains matches that need care. The programs do not measure "
     "antibiotic discharge",
+    "tri_2025": "US EPA Toxics Release Inventory (2025) site-wide annual estimates joined strictly by EPA FRS ID. "
+    "Off-site transfers are not releases. Never alters tier or compliance flags",
+    "category": "Everyday therapeutic category ID (pain, heart, cholesterol, diabetes, mental_health, nerve, hormones, "
+    "stomach, breathing, antibiotics, or other)",
+    "everyday_summary": "Combined everyday US prescription coverage and accountability-gap counts across search_index.json "
+    "and everyday.json, plus exact excluded OTC listing counts",
     "source_chain": "Source products followed to reach the label that names the maker, in order",
     "prose_site_match": "The one FDA-registered factory the label's printed maker and place match. Not a declaration by ID",
     "spl_status": "What the current DailyMed label declares",
@@ -382,7 +402,7 @@ def resource(folder, name, sources, fda_only):
         "bytes": len(raw),
         "hash": "sha256:" + hashlib.sha256(raw).hexdigest(),
         "layout": layout,
-        "record_count": len(records),
+        "record_count": data.get("n", 0) if name == "everyday.json" else len(records),
         "schema": {
             "$schema": TABLE_SCHEMA,
             # The profile requires at least one field, even for an empty table.
@@ -409,13 +429,13 @@ def descriptor(folder, meta):
         "$schema": PROFILE,
         "profile": PROFILE,  # The v1 name for $schema, kept for older readers.
         "name": "rxfootprint-government" if fda_only else "rxfootprint",
-        "title": "RxFootprint: antibiotic products, factories and environmental evidence",
-        "description": "Links US drug products to manufacturing sites and to public evidence on antibiotic discharge. "
+        "title": "RxFootprint: everyday US prescription drugs, factories and environmental evidence",
+        "description": "Links everyday US prescription drug products and antibiotics to manufacturing sites and to public environmental evidence. "
         + ("The canada/ files list Canadian DINs, for which no factory is public. " if "canada" in licenses else "")
         + "Each resource lists the licenses of its inputs. Where several apply, meet all of them.",
         "version": VERSION,
         "created": meta["generated_at"],
-        "keywords": ["antimicrobial resistance", "antibiotics", "pharmaceutical manufacturing", "NDC", "FEI", "PNEC"],
+        "keywords": ["pharmaceutical manufacturing", "environmental accountability", "antimicrobial resistance", "antibiotics", "EPA TRI", "NDC", "FEI", "PNEC"],
         "contributors": [{"title": "RxFootprint contributors", "roles": ["creator"]}],
         "licenses": [LICENSES[key] for key in licenses],
         "sources": [{"title": s["name"], "path": s["url"]} for s in sources],

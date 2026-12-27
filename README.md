@@ -1,34 +1,38 @@
 # RxFootprint
 
-**Hospital pharmacists and buyers can enter a US drug code and see which factories are linked to it, what is public about their antibiotic wastewater, and what to ask the supplier next.** For [Canadian products](#canada-canada), where no factory is public, it shows the gap and writes the request.
+**Look up everyday US prescription medicines and antibiotics to see which factories are linked to them, what is public about their manufacturing pollution, and what to ask the supplier next.** For [Canadian products](#canada-canada), where no factory is public, it shows the gap and writes the request.
 
-Manufacturers are held accountable for drug quality, not the pollution generated from it. RxFootprint shows where the public record on that pollution stops. It holds no antibiotic discharge measurements for any factory and gives no pollution score.
+Manufacturers are held accountable for drug quality, not the pollution generated from it. RxFootprint shows where the public record on that pollution stops. It holds no drug-specific manufacturing wastewater measurements for any factory and gives no pollution score.
 
-![RxFootprint v9.0.0 home screen showing the active-ingredient finding (96.9%), how many products have no factory on record, task shortcuts, search, and the worked ceftriaxone 67184-1007 chain.](docs/images/drug-lookup.png)
+![RxFootprint v10.0.0 home screen showing the everyday drug headline (97.6%), 36,632 prescription products across 940 of 995 factories, single-row Medicine Cabinet category chips, and the 5-bar accountability gap chart.](docs/images/drug-lookup.png)
 
-*Live screenshot from version 9.0.0.*
+*Live screenshot from version 10.0.0.*
 
-![RxFootprint v9.0.0 interactive factory globe showing 769 of 995 US-linked drug factories, accountability tiers, precision rings, and search rail.](docs/images/factory-globe.png)
+![RxFootprint v10.0.0 interactive factory globe showing 769 of 995 US-linked drug factories, accountability tiers, EPA TRI 2025 filter, category filter, and quick drug trace chips.](docs/images/factory-globe.png)
 
-*Live screenshot from version 9.0.0.*
+*Live screenshot from version 10.0.0.*
 
 Every record follows one chain: **product label → declared operation → establishment → certificate or regulatory record → what is still left to ask.**
 
 ## What you can do
 
-1. **Look up a drug (`/`).** Search by name, brand, NDC, labeler or factory, or paste the string from an EHR or wholesaler export, such as `CEFAZOLIN SOD 1GM VL 25`.
+1. **Look up a drug (`/`).** Search **36,632 US prescription products** (**2,136** distinct generics, covering **87.5%** of 2025 US Medicaid outpatient prescriptions) by name, brand (`Lipitor`, `Advil`, `Ozempic`, `Zoloft`, `Eliquis`, `Augmentin`), NDC, labeler or factory — or paste a string from an EHR or wholesaler export such as `CEFAZOLIN SOD 1GM VL 25`.
+   - Browse 10 Medicine Cabinet category chips (`Pain & fever`, `Heart & BP`, `Cholesterol`, `Diabetes`, `Mental health`, `Nerve & seizure`, `Hormones`, `Stomach`, `Breathing & allergy`, `Antibiotics`) with a **5-bar accountability gap chart** sharing one denominator per category (never a funnel).
+   - **Antibiotic-only rules never leak onto everyday drugs.** Non-antibiotics are never given BSI AMR certificates, AMR Benchmark / company antibiotic reporting tiers, WHO/AMRIA PNECs, AMR hotspot labels, or "more-documented" switching options. Unread non-antibiotic DailyMed labels are explicitly labeled **"Label not read"**.
+   - **Site-wide EPA TRI 2025 estimates:** 12 EPA-matched US factories (353 linked products) show site-wide annual TRI releases separated from off-site transfers (never called "released"), with zero contact PII and never altering factory tiers.
+   - **River & policy context:** everyday drug drawers cite **Wilkinson et al. (2022)** CC BY 4.0 article text only (`Tested and found`, `Tested, not found`, or `Not tested in this study`), **Directive (EU) 2026/805** river standards (`ibuprofen 0.14`, `diclofenac 0.04`, `carbamazepine 2.5`, `estradiol 0.00018 µg/L` — clearly marked *not a factory discharge limit*), **Decision (EU) 2025/439** Watch List, and Region Stockholm's **Janusinfo** manufacturing-phase gap statement.
    - Operations declared on DailyMed labels, historical ProPublica links and FDA site registrations stay separate.
-   - WHO 2024 and AMR Industry Alliance (AMRIA) discharge targets appear side by side.
-   - EPA records are split into numeric exceedances, overdue reports and action levels.
+   - WHO 2024 and AMR Industry Alliance (AMRIA) discharge targets appear side by side for antibiotics.
+   - EPA ECHO records are split into numeric exceedances, overdue reports and action levels.
    - Five Indian factories show a pollution board order. It records a permit or consent breach, not an antibiotic effluent measurement.
    - Labels that share one FDA application are marked. Several names on the box can be one source.
    - Weak evidence is named as such. A maker known only from text on the label is an **unconfirmed label-text match**, and a site named by another label under the same application is a **lead, not a link**. Neither brings any site record with it.
    - Fourteen European sites show the EU pollutant register's archive (2007–2019). It covers general industrial pollutants and no antibiotic.
 2. **Explore the factory map (`/map`).** Interactive 3D globe (MapLibre GL JS v6 with bundled Natural Earth 50m geometry at zoom 0–5) that zooms smoothly down to keyless OpenFreeMap street tiles (zoom 5–15) for verified sites.
-   - Maps **769 of 995 (77.3%)** US-linked factories across three precision levels: **135** registry-reported facility points (121 US EPA ECHO, 14 historical EU E-PRTR), **171** street-level points (158 US Census, 13 reviewed), and **463** postal or locality approximations (294 GeoNames postal, 77 GeoNames city, 92 reviewed localities). The other **226** sites stay honestly unlocated and are never placed on a country center.
+   - Maps **769 of 995 (77.3%)** US-linked factories across three precision levels: **135** registry-reported facility points (121 US EPA ECHO, 14 historical EU E-PRTR), **171** street-level points (158 US Census, 13 reviewed), and **463** postal or locality approximations (294 GeoNames postal, 77 GeoNames city, 92 reviewed localities). The other **226** sites stay honestly unlocated and are never placed on a country center. **940 of 995** factories now have linked products in the searchable everyday + antibiotic catalog.
    - Solid dots mark facility-reported and street-level locations (never claiming rooftop accuracy); hollow rings mark postal or city areas, with measured 90th-percentile uncertainty discs at zoom 8+. Shared coordinates open a selectable multi-site list without spiderfying.
-   - **Linked both ways (Drug ↔ Factory):** every factory row and hover tooltip previews its linked drugs; searching or picking a drug bottle traces its factories with a pinned drug summary card (`API site declared` vs `API maker unknown`, mapped count, `Fit all sites`), numbered on-globe pin callouts (collision-clamped, zero fake shipping lines), and a Prev/Next site stepper inside the inspector. Every linked drug row inside a site record has a **Trace** button to switch the globe straight to that drug's factories, and every drug drawer on `/` and `/audit` opens with a pure-SVG inline mini-map preview card (zero MapLibre outside `/map`).
-   - Hub shortcuts jump to Patancheru, Baddi, Ahmedabad (20 of 24 sites mapped), Jinan, Northern Italy and New Jersey, and quick-trace chips jump to Vancomycin, Ceftriaxone, Amoxicillin and Ciprofloxacin.
+   - **Linked both ways (Drug ↔ Factory):** every factory row and hover tooltip previews its linked drugs; filter by **Medicine Cabinet category** or **Records held** (`EPA ECHO`, `EPA TRI 2025`, `EU E-PRTR archive`, `Regulatory orders`); searching or picking a drug bottle traces its factories with a pinned drug summary card, numbered on-globe pin callouts (hiding antibiotic-only BSI, company-disclosure and hotspot colors/labels during everyday drug traces), and a Prev/Next site stepper inside the inspector. Every linked drug row inside a site record has a **Trace** button to switch the globe straight to that drug's factories, and every drug drawer on `/` and `/audit` opens with a pure-SVG inline mini-map preview card (zero MapLibre outside `/map`).
+   - Hub shortcuts jump to Patancheru, Baddi, Ahmedabad (20 of 24 sites mapped), Jinan, Northern Italy and New Jersey, and quick-trace chips jump to `Ibuprofen`, `Metformin`, `Vancomycin` and `Ceftriaxone`.
    - **Privacy preserved:** typed searches stay in `#` URL hashes in your browser. Only `/map` allows street-tile requests to `https://tiles.openfreemap.org` once zoomed past zoom 5, using a self-hosted worker (no `blob:`). Every other route keeps a strict `connect-src 'self'; worker-src 'none'` policy, with plain `<a>` links entering and leaving `/map`. Browsers without WebGL2 fall back to an SVG flat world map plus the full searchable site list; blocked or offline tiles cap zoom at 5 with a plain notice. See the [geocoding audit](docs/geocoding-audit.md).
 3. **Audit a formulary (`/audit`).** Paste or upload a list, or load the 25-line hospital sample (16 injectables). Your list stays in the browser. You get:
    - a CSV report and a one-page brief for a P&T committee
@@ -73,9 +77,19 @@ Rebuild with `python3 -m pipeline.canada`. Add `--refresh` to download the sourc
 
 ## What the US data covers
 
-Version 9.0.0, built 26 December 2026 (UTC). Counts come from [`meta.json`](web/public/data/meta.json) and the files beside it.
+Version 10.0.0, built 27 December 2026 (UTC). Counts come from [`meta.json`](web/public/data/meta.json) and the files beside it.
 
-**No public record names the maker of the active ingredient for 96.9% of US-linked antibiotics** (3,710 of 3,829). The share rose from 96.6% in version 7 because 304 more products now have a site, and none of the new links says who made the ingredient. One application can sit behind many product codes, so the gap is also given by application:
+**For 97.6% of everyday US prescription generics linked to a factory** (30,813 of 31,561 non-antibiotics in ProPublica's FDA-derived file; most DailyMed labels not yet read), **the records we used don't name who made the active ingredient.** Across the antibiotic subset (where 99.7% of DailyMed labels have been read), **no public record names the maker of the active ingredient for 96.9% of US-linked antibiotics** (3,710 of 3,829). Over-the-counter drugs (**56,670** active FDA OTC listings) are outside ProPublica's prescription factory file and are not counted as undisclosed.
+
+| Measure | Count |
+|---|---:|
+| Total searchable US prescription products | 36,632 (5,235 in `search_index.json` + 31,397 in lazy `everyday.json`) |
+| Distinct generic names | 2,136 |
+| Factories covered by searchable products | 940 of 995 |
+| 2025 US Medicaid outpatient Rx covered | 87.5% (636.97M of 728.30M Rx; $78.09B pre-rebate) |
+| Active FDA over-the-counter listings excluded | 56,670 (not counted as undisclosed) |
+| EPA TRI 2025 reporters (exact FRS ID join) | 12 US factories (353 linked products) |
+| Linked non-antibiotic generics with no named API maker | 30,813 of 31,561 (97.6%, ProPublica file; labels not yet read) |
 
 | Antibiotics with no named API maker | Share |
 |---|---:|
@@ -85,7 +99,8 @@ Version 9.0.0, built 26 December 2026 (UTC). Counts come from [`meta.json`](web/
 
 | Measure | Count |
 |---|---:|
-| Searchable products | 5,235 (4,471 antibiotics) |
+| Base index (`search_index.json`) | 5,235 (4,471 antibiotics) |
+| Everyday lazy catalog (`everyday.json`) | 31,397 (compact columnar, 3.22 MB raw / 536 KB gz) |
 | Antibiotics with a DailyMed label read | 4,456 of 4,471 (99.7%) |
 | Antibiotics linked to a site | 3,829, of which 188 only by unconfirmed label text |
 | Antibiotics with no factory on record | 642: 88 with a same-application lead, 554 with no lead |
@@ -96,7 +111,7 @@ Version 9.0.0, built 26 December 2026 (UTC). Counts come from [`meta.json`](web/
 | Factories with a map point | 769 of 995 (77.3%): 135 registry-reported, 171 street, 463 postal/city; 226 unlocated |
 | BSI certificates in our reviewed set | 57, at 16 US-linked sites |
 | Products that earn certificate credit | 79 (36 at Qilu Antibiotics, 18 at Sandoz, 14 at ACS Dobfar, 9 at Pfizer Ireland, 2 at Wyeth Lederle, Catania) |
-| Products with a more-documented AB- or AP-rated option | 876 (648 antibiotics) |
+| Products with a more-documented AB- or AP-rated option | 648 (antibiotics only; 228 false non-antibiotic options removed in v10.0.0) |
 | Factories with a matched Indian pollution board order | 5 |
 | US factories matched to EPA records | 121, of which 36 are flagged. 41 were matched by hand |
 | US sites linked to an antibiotic, with an EPA record | 64 of 76 |
@@ -183,13 +198,13 @@ Set `NEXT_PUBLIC_SITE_URL` when you build for a public address. Canonical links,
 
 | Step | What it does |
 |---|---|
-| Unit tests | 179 Python tests and 701 web tests (Vitest) |
-| Property fuzzers | `tests/fuzz_rxfootprint.py` (7,560 × 3) and `web/tests/fuzz_web.mjs` (5,907 × 3), each with seeds 42, 1337 and 99999: 40,401 trials, 0 failures |
+| Unit tests | 184 Python tests (3.9 and 3.15) and 710 web tests (Vitest) |
+| Property fuzzers | `tests/fuzz_rxfootprint.py` (9,160 × 3) and `web/tests/fuzz_web.mjs` (6,022 × 3), each with seeds 42, 1337 and 99999: 45,546 trials, 0 failures |
 | Type check and production build | Next.js |
-| Browser journey | `npm run test:journey` checks the prerendered HTML and CSP headers, then drives headless Chrome through the production build: 59 steps across HTML/headers, 1280×900 and 390×844 |
+| Browser journey | `npm run test:journey` checks the prerendered HTML and CSP headers, then drives headless Chrome through the production build: 63 steps across HTML/headers, 1280×900 and 390×844 |
 
 - The journey **skips** if Chrome is not installed. Run `npm run test:journey -- --require-browser` to make that a failure.
-- Two of the 59 steps test the expiry warning. They run only while a certificate is near or past its end date.
+- Two of the 63 steps test the expiry warning. They run only while a certificate is near or past its end date.
 - Lint is skipped if Ruff is not installed.
 - GitHub CI runs the Python tests on 3.9 and 3.12, the web tests, both fuzzers, lint, type check and build. It does not run the browser journey.
 
@@ -207,6 +222,9 @@ The web app recognizes this build. A banner on every page says which sources are
 
 ## Limits
 
+- **Most everyday drug labels have not yet been read.** DailyMed XML labels have been read for 4,456 of 4,471 antibiotics (99.7%), but not yet bulk-fetched for the 31,561 linked non-antibiotic generics. Those products explicitly show `"Label not read"` and attribute missing API makers to ProPublica's FDA-derived file.
+- **Over-the-counter (OTC) drugs are excluded by the factory source.** ProPublica covers prescription generics only; **56,670** active FDA OTC listings are not included and are never counted as undisclosed.
+- **EPA TRI 2025 figures are site-wide annual estimates, not drug-specific measurements.** Only 12 of 121 EPA-matched US factories filed a 2025 TRI basic report (exact FRS ID join). Off-site transfers (recycling, energy recovery, treatment) are never called releases, and no TRI filing does not mean zero releases.
 - **Factory map coordinates are approximate, not discharge points.** Only 135 of 995 sites have registry-reported coordinates (121 EPA ECHO, 14 historical EU E-PRTR). Another 634 use street interpolations, postal means or locality proxies, and 226 stay unlocated. No human field verification took place. Zooming past zoom 5 on `/map` loads street tiles from OpenFreeMap, while typed searches stay in the browser.
 - **No external practitioner has tested this yet.** The [test protocol](docs/practitioner-validation-protocol.md) is written, and no one has completed it.
 - **Missing evidence is not evidence of pollution.** "Undisclosed" means we found no public disclosure or certificate. A "more-documented" option has more public paperwork, not proven lower emissions.
@@ -228,7 +246,10 @@ The web app recognizes this build. A banner on every page says which sources are
 
 | Source | Terms |
 |---|---|
-| FDA, DailyMed, EPA, US Census and CMS | Generally US public domain. Label text may carry separate rights |
+| FDA, DailyMed, EPA (ECHO & TRI 2025), US Census and CMS | Generally US public domain. Label text may carry separate rights. EPA's disclaimer mentions non-commercial, scientific and educational use |
+| EUR-Lex Official Journal (Directives 2024/3019, 2026/805, 2026/2649; Decision 2025/439) | Linked and summarized with attribution |
+| Wilkinson et al. (2022), *PNAS* (PMC8872717) | [CC BY 4.0](https://pmc.ncbi.nlm.nih.gov/articles/PMC8872717/) article text only. Supplementary spreadsheets S1/S3/S12 are NOT imported |
+| Region Stockholm Janusinfo | Linked only, with one attributed quotation |
 | Natural Earth (`web/public/geo/world-50m.json`) | Public domain |
 | GeoNames (`cities1000`, postal codes) | [CC BY 4.0](https://www.geonames.org/). Selected places and postal means |
 | OpenStreetMap & OpenFreeMap | [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Selected reviewed locations and runtime street tiles on `/map` |
@@ -254,7 +275,7 @@ The web app recognizes this build. A banner on every page says which sources are
 - [web/](web/): Next.js app, with unit tests in `src/lib/__tests__/` and the fuzzer and browser journey in `tests/`
 - `web/public/data/`: the prebuilt dataset
 - [docs/](docs/): [methodology and sources](docs/methodology-and-citations.md), [practitioner test protocol](docs/practitioner-validation-protocol.md), [outreach playbook](docs/outreach-playbook.md), [accuracy audit](docs/accuracy-audit.md), [geocoding audit](docs/geocoding-audit.md) and [break report](docs/break-report.md)
-- [SPEC.md](SPEC.md): version 9.0.0 design and data contracts
+- [SPEC.md](SPEC.md): version 10.0.0 design and data contracts
 - [LICENSE](LICENSE): MIT for the code, and the third-party data notice
 - [CITATION.cff](CITATION.cff) and [`datapackage.json`](web/public/data/datapackage.json): how to cite the data, and each file's fields, sources and licenses
 - [.github/workflows/](.github/workflows/): CI, and a quarterly data refresh that opens a pull request

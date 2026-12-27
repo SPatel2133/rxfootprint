@@ -1,9 +1,11 @@
+import { validateEverydayPayload, type CompactEverydayPayload } from "./everyday";
 import { TIERS } from "./tiers";
 import type { Company, Drug, FactoryMap, GeoPrecision, GeoSource, GeoSummary, Hotspot, Meta, Pnec, SplMap } from "./types";
 
 export interface Datasets {
   meta: Meta;
   search_index: Drug[];
+  everyday: CompactEverydayPayload;
   factories: FactoryMap;
   companies: Company[];
   hotspots: Hotspot[];
@@ -72,7 +74,30 @@ const geoSummary: Check = (v) => {
     g.by_precision.facility_reported + g.by_precision.street + g.by_precision.postal_or_city === g.mapped_count && sum(from.map(([, n]) => n)) === g.mapped_count &&
     from.every(([s]) => Object.values(GEO_SOURCES).some((list) => list.includes(s))) && fits("facility_reported") && fits("street") && fits("postal_or_city");
 };
-const META: Shape = { geo_summary: optional(geoSummary), supply_note: optional(text), anda_leads_note: optional(text), clinical_notice: optional(text), data_licensing: optional((v) => isObject(v) && Object.values(v).every(text)), benchmark_2026_context: optional(shaped(BENCHMARK)), medicaid_summary: optional(shaped(MEDICAID)), generated_at: text, counts: isObject, sources: listOf(shaped(SOURCE)) };
+const CATEGORY_BUCKET: Shape = {
+  total: count, linked: count, unlinked: count, epa_or_eprtr: count, tri_2025: count, api_named: count, label_read: count, otc_excluded: count,
+};
+const everydayBucketOk: Check = (v) => {
+  if (!shaped(CATEGORY_BUCKET)(v)) return false;
+  const b = v as Record<string, number>;
+  return b.linked! + b.unlinked! === b.total! && b.api_named! <= b.linked! && b.tri_2025! <= b.epa_or_eprtr! && b.epa_or_eprtr! <= b.linked!;
+};
+const EVERYDAY_SUMMARY: Shape = {
+  total_products: count, linked_products: count, unlinked_products: count, distinct_generics: count, factories_covered: count, total_factories: count,
+  medicaid_rx_total: count, medicaid_rx_all_us_total: count, medicaid_rx_share_pct: distance, medicaid_spend_usd: count,
+  linked_api_unknown_count: count, linked_api_unknown_pct: distance,
+  non_antibiotic_linked_count: count, non_antibiotic_api_unknown_count: count, non_antibiotic_api_unknown_pct: distance,
+  otc_excluded_count: count, tri_2025_factories: count, tri_2025_products: count,
+  categories: everyValue(everydayBucketOk),
+};
+const everydaySummaryOk: Check = (v) => {
+  if (!shaped(EVERYDAY_SUMMARY)(v)) return false;
+  const s = v as Record<string, number>;
+  return s.linked_products! + s.unlinked_products! === s.total_products! &&
+    s.non_antibiotic_api_unknown_count! <= s.non_antibiotic_linked_count! &&
+    s.linked_api_unknown_count! <= s.linked_products!;
+};
+const META: Shape = { everyday_summary: optional(everydaySummaryOk), geo_summary: optional(geoSummary), supply_note: optional(text), anda_leads_note: optional(text), clinical_notice: optional(text), data_licensing: optional((v) => isObject(v) && Object.values(v).every(text)), benchmark_2026_context: optional(shaped(BENCHMARK)), medicaid_summary: optional(shaped(MEDICAID)), generated_at: text, counts: isObject, sources: listOf(shaped(SOURCE)) };
 // Registrant names can be missing in FDA data. The pages fall back to the FEI.
 const LINK: Shape = { fei: id, name: optional(text), tier, site_registered_operations: optional(listOf(text)), prose_via_source_ndc: optional(text) };
 const DRUG: Shape = {
@@ -99,10 +124,21 @@ const DMR: Shape = {
 const EXPIRY: Shape = { valid_until: optional(text), days_until_expiry: optional(amount) };
 const ORDER: Shape = { case_id: text, authority: text, order_date: text, finding_summary: text, penalty_inr_lakh: optional(amount) };
 const EPRTR_AMOUNT: Shape = { pollutant: text, quantity_kg: amount, year: amount };
+const TRI_CHEM: Shape = {
+  chemical: id, cas: nullable(text), on_site_air_lb: distance, on_site_water_lb: distance, on_site_total_lb: distance,
+  potw_transfer_lb: distance, off_site_transfer_lb: distance,
+};
+const TRI: Shape = {
+  trifd: id, facility_name: text, reporting_year: (v) => count(v) && (v as number) >= 2000, chemical_count: count,
+  on_site_air_lb: distance, on_site_water_lb: distance, on_site_other_lb: distance, on_site_total_lb: distance,
+  potw_transfer_lb: distance, off_site_transfer_lb: distance, off_site_release_lb: distance,
+  chemicals: listOf(shaped(TRI_CHEM)), caveat: id, source_url: id, retrieved_at: text,
+};
 const FACTORY: Shape = {
   fei: id, name: optional(text), tier, ndc_count: amount, antibiotic_ndc_count: amount, evidence: listOf(shaped(EVIDENCE)),
   bsi_amr: optional(shaped({ ...EXPIRY, certificates: optional(listOf(shaped({ number: text, scope: text, ...EXPIRY }))) })),
   epa_echo: optional(shaped({ fac_name: text, epa_caveat_note: optional(text), naics_codes: optional(listOf(text)), programs_flagged: optional(listOf(text)), dmr_summary: optional(shaped(DMR)) })),
+  tri_2025: optional(shaped(TRI)),
   bsi_certificates: optional(listOf(shaped({ number: text, scope: text, ...EXPIRY }))), registration_expiration_date: optional(text),
   registered_operations: optional(listOf(text)), regulatory_orders: optional(listOf(shaped(ORDER))), wastewater_destination: optional(shaped({ type: text })),
   // The caveat is what keeps this archive from reading as antibiotic data, so a record without one is refused.
@@ -145,7 +181,7 @@ const SPL: Shape = {
   label_prose_maker: optional(shaped({ text, role: text })),
 };
 
-const RECORDS: Record<Exclude<DatasetName, "meta" | "factories" | "spl_evidence">, Shape> = {
+const RECORDS: Record<Exclude<DatasetName, "meta" | "factories" | "spl_evidence" | "everyday">, Shape> = {
   search_index: DRUG, companies: COMPANY, hotspots: HOTSPOT, pnec_table: PNEC,
 };
 
@@ -160,6 +196,7 @@ export function validateDataset<K extends DatasetName>(name: K, payload: unknown
     if (field) fail(`${where} has a missing or invalid "${field}"`);
   };
 
+  if (name === "everyday") return validateEverydayPayload(payload) as Datasets[K];
   if (name === "meta") check(payload, META, "the file");
   else if (name === "factories") {
     if (!isObject(payload)) fail("expected factories keyed by FEI");

@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { date, number, place, plural, siteName } from "@/lib/format";
-import type { AndaLeads, EprtrAmount, EprtrArchive as Archive, FactoryMap } from "@/lib/types";
+import type { AndaLeads, EprtrAmount, EprtrArchive as Archive, FactoryMap, TriRecord as TriData } from "@/lib/types";
 import { Fact, Source } from "./ui";
 
 export const EPRTR_TITLE = "EEA E-PRTR historical archive (2007–2019)";
@@ -58,6 +58,81 @@ export function EprtrArchive({ archive: a }: { archive: Archive | null | undefin
           </>
         )}
         {a.retrieved_at && <span className="text-ink-2">, checked {date(a.retrieved_at)}</span>}
+      </p>
+    </section>
+  );
+}
+
+export const TRI_TITLE = "US EPA Toxics Release Inventory (2025)";
+const lb = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: n < 10 && n > 0 ? 1 : 0 })} lb`;
+
+/** Site-wide annual TRI chemical estimates. Strictly separates on-site releases from off-site transfers. */
+export function TriRecord({ tri }: { tri: TriData | null | undefined }) {
+  if (!tri) return null;
+  return (
+    <section aria-label={TRI_TITLE} data-tri-record={tri.trifd}>
+      <h5 className="text-sm font-semibold">
+        {TRI_TITLE.replace("2025", String(tri.reporting_year))}
+      </h5>
+      <p className="mt-1 rounded-md border border-line bg-canvas px-3 py-2 text-[13px] text-ink">
+        {tri.caveat}
+      </p>
+      <dl className="mt-2 divide-y divide-line border-y border-line text-sm">
+        <div className="grid grid-cols-[minmax(0,1.4fr)_auto] gap-3 py-1.5">
+          <dt>
+            On-site releases
+            <span className="block text-[12.5px] text-ink-2">
+              Air {lb(tri.on_site_air_lb)} · Water {lb(tri.on_site_water_lb)}
+              {tri.on_site_other_lb > 0 ? ` · Other ${lb(tri.on_site_other_lb)}` : ""}
+            </span>
+          </dt>
+          <dd className="font-medium whitespace-nowrap tabular-nums">{lb(tri.on_site_total_lb)}</dd>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1.4fr)_auto] gap-3 py-1.5">
+          <dt>
+            Sent to public sewage (POTW)
+            <span className="block text-[12.5px] text-ink-2">Transfers to municipal wastewater treatment</span>
+          </dt>
+          <dd className="font-medium whitespace-nowrap tabular-nums">{lb(tri.potw_transfer_lb)}</dd>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1.4fr)_auto] gap-3 py-1.5">
+          <dt>
+            Off-site transfers (not releases)
+            <span className="block text-[12.5px] text-ink-2">
+              Recycling, energy recovery, treatment{tri.off_site_release_lb > 0 ? ` (${lb(tri.off_site_release_lb)} off-site release/disposal)` : ""}
+            </span>
+          </dt>
+          <dd className="font-medium whitespace-nowrap tabular-nums">{lb(tri.off_site_transfer_lb)}</dd>
+        </div>
+      </dl>
+      {tri.chemicals.length > 0 && (
+        <div tabIndex={0} role="region" aria-label="Reported TRI chemicals" className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[360px] text-[13px]">
+            <caption className="pb-1 text-left font-medium text-ink-2">
+              Top {Math.min(tri.chemicals.length, 6)} of {number(tri.chemical_count)} reported {tri.chemical_count === 1 ? "chemical" : "chemicals"} (site-wide, {tri.reporting_year})
+            </caption>
+            <thead className="border-y border-line text-left text-[12px] text-ink-2">
+              <tr>
+                <th className="py-1 pr-2 font-normal">Chemical</th>
+                <th className="py-1 pr-2 text-right font-normal">On-site</th>
+                <th className="py-1 text-right font-normal">POTW</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {tri.chemicals.slice(0, 6).map((c) => (
+                <tr key={c.chemical}>
+                  <th scope="row" className="py-1.5 pr-2 text-left font-normal break-words">{c.chemical}</th>
+                  <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular-nums">{lb(c.on_site_total_lb)}</td>
+                  <td className="py-1.5 text-right whitespace-nowrap tabular-nums">{lb(c.potw_transfer_lb)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="mt-2 text-sm">
+        <Source href={tri.source_url}>EPA TRI Facility Report ({tri.trifd})</Source>
+        {tri.retrieved_at && <span className="text-ink-2">, checked {date(tri.retrieved_at)}</span>}
       </p>
     </section>
   );

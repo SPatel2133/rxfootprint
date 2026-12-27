@@ -82,13 +82,22 @@ const isUnconfirmed = (f: Factory) => Boolean(f.unconfirmed_address_match || f.b
 /** One ID per labeler. FDA spells some names several ways, and one labeler code belongs to one firm, so either one joins two records. */
 function labelerIds(drugs: Drug[]): Map<Drug, string> {
   const parent = new Map<string, string>();
+  const normalized = new Map<string, string>();
   const root = (k: string): string => {
     let at = k;
     while ((parent.get(at) ?? at) !== at) at = parent.get(at)!;
     return at;
   };
+  const norm = (labeler: string) => {
+    let key = normalized.get(labeler);
+    if (key === undefined) {
+      key = `name:${squash(labeler).replace(/[^\p{L}\p{N} ]+/gu, "").replace(/ (?:incorporated|inc|llc|ltd|limited|corporation|corp|co|lp)\b/g, "")}`;
+      normalized.set(labeler, key);
+    }
+    return key;
+  };
   const code = (d: Drug) => `code:${d.ndc.split("-")[0]}`;
-  for (const d of drugs) parent.set(root(code(d)), root(`name:${squash(d.labeler).replace(/[^\p{L}\p{N} ]+/gu, "").replace(/ (?:incorporated|inc|llc|ltd|limited|corporation|corp|co|lp)\b/g, "")}`));
+  for (const d of drugs) parent.set(root(code(d)), root(norm(d.labeler)));
   return new Map(drugs.map((d) => [d, root(code(d))]));
 }
 
@@ -144,6 +153,7 @@ function everySiteBeats(d: Drug, tier: Tier, index: EquivalenceIndex): boolean {
  * lower emissions.
  */
 export function findAlternatives(drug: Drug, index: EquivalenceIndex): Alternative[] {
+  if (!drug.is_antibiotic) return [];
   const k = equivalenceKey(drug);
   if (!k) return [];
   // Until the factory records say which sites have an order against them, the pipeline's own list, which knows, sets the limit.
@@ -153,7 +163,7 @@ export function findAlternatives(drug: Drug, index: EquivalenceIndex): Alternati
   return (index.groups.get(k) ?? [])
     .filter(
       (d) =>
-        d.ndc !== drug.ndc && teCompatible(drug, d) && !sameApplication(drug, d) && routesCompatible(drug, d) &&
+        d.is_antibiotic && d.ndc !== drug.ndc && teCompatible(drug, d) && !sameApplication(drug, d) && routesCompatible(drug, d) &&
         everySiteBeats(d, drug.best_tier, index) && (!allowed || allowed.has(d.ndc)),
     )
     .map((d) => ({
@@ -175,6 +185,9 @@ export const isInjectable = (d: Drug): boolean => comparableCode(d) === "AP" || 
 
 /** Why findAlternatives came back empty, in words for the reader. */
 export function noAlternativeReason(d: Drug): string {
+  if (!d.is_antibiotic) {
+    return "We found no independent wastewater certification for this type of drug, so we do not compare equivalents on environmental disclosure.";
+  }
   if (d.route === null) return "We cannot compare this product because its route of administration is missing from the FDA record.";
   if (d.ob_group_id === null) return "We cannot compare this product because the FDA Orange Book gives it no equivalence group.";
   if (!equivalenceKey(d)) return "We cannot compare this product because its strength or form is missing from the FDA record.";
@@ -259,6 +272,7 @@ export const DOCUMENTATION_NOTE =
 export type SupplyStatus = "certified_site" | "has_option" | "only_product" | "no_documented_option" | "not_comparable";
 
 export function supplyStatus(drug: Drug, index: EquivalenceIndex): SupplyStatus {
+  if (!drug.is_antibiotic) return "not_comparable";
   if (drug.best_tier === "bsi_certified") return "certified_site";
   if (findAlternatives(drug, index).length > 0) return "has_option";
   const k = equivalenceKey(drug);

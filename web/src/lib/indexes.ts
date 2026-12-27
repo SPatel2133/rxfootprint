@@ -38,7 +38,7 @@ export function indexesFor(drugs: Drug[], factories: FactoryMap | null = null): 
   let own = known.get(factories ?? NOT_LOADED);
   if (!own) {
     const equivalents = buildEquivalenceIndex(drugs, factories);
-    own = { equivalents, withAlternative: new Set(drugs.filter((d) => findAlternatives(d, equivalents).length > 0).map((d) => d.ndc)) };
+    own = { equivalents, withAlternative: new Set(drugs.filter((d) => d.is_antibiotic && findAlternatives(d, equivalents).length > 0).map((d) => d.ndc)) };
     known.set(factories ?? NOT_LOADED, own);
   }
   return { ...base, ...own };

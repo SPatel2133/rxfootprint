@@ -12,7 +12,7 @@ import { useCopy } from "@/lib/useCopy";
 import { EpaRecord } from "../EpaRecord";
 import { CertificateScope } from "../Evidence";
 import { RegulatoryOrders, WastewaterDestination } from "../Orders";
-import { EprtrArchive } from "../SiteRecords";
+import { EprtrArchive, TriRecord } from "../SiteRecords";
 import { Fact, LevelTag, Skeleton, Source, TierBadge } from "../ui";
 import { SiteMark } from "./SiteMark";
 
@@ -209,7 +209,7 @@ export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, as
             </a>
           </>
         )}
-        {linked?.length === 0 && <p className="mt-1 text-sm text-ink-2">None of them is in the searchable index, which holds antibiotics and common generics.</p>}
+        {linked?.length === 0 && <p className="mt-1 text-sm text-ink-2">None of them is in the searchable US prescription index.</p>}
       </Block>
 
       <CertificateScope link={{ fei: f.fei } as FactoryLink} factory={f} asOf={asOf} />
@@ -237,6 +237,7 @@ export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, as
           <EpaRecord echo={echo} flagged={tier === "epa_flagged"} checked={f.evidence.find((e) => e.source_url === echo.source_url)?.retrieved_at} />
         </Block>
       )}
+      {f.tri_2025 && <Block><TriRecord tri={f.tri_2025} /></Block>}
       {(f.regulatory_orders?.length ?? 0) > 0 && <Block><RegulatoryOrders factory={f} /></Block>}
       {f.eprtr_archive && <Block><EprtrArchive archive={f.eprtr_archive} /></Block>}
       {f.hotspot_id && (

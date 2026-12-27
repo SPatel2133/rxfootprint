@@ -54,6 +54,25 @@ function repeatNumbers(drugs: Drug[]): Map<Drug, number> {
 
 export function buildSearch(drugs: Drug[]): SearchEntry[] {
   const repeat = repeatNumbers(drugs);
+  const siteWords = new Map<string, string[]>();
+  const wordsForSite = (f: Drug["factories"][number]) => {
+    let w = siteWords.get(f.fei);
+    if (!w) {
+      w = wordsOf(f.name, f.city, f.region);
+      siteWords.set(f.fei, w);
+    }
+    return w;
+  };
+  const doseCache = new Map<string, Dose[]>();
+  const dosesFor = (strength: string | null, dosageForm: string | null) => {
+    const k = `${strength ?? ""}\0${dosageForm ?? ""}`;
+    let d = doseCache.get(k);
+    if (!d) {
+      d = recordDoses(strength, dosageForm);
+      doseCache.set(k, d);
+    }
+    return d;
+  };
   return drugs
     .map((drug) => ({
       drug,
@@ -61,13 +80,13 @@ export function buildSearch(drugs: Drug[]): SearchEntry[] {
       generic: drug.generic_name.toLowerCase(),
       // FDA's own listings misspell some generics ("ciprofolxacin"), so the reviewed ingredient names count too.
       names: wordsOf(drug.generic_name, drug.brand_or_product_name, drug.brand_name, ...(drug.ingredient_pnecs ?? []).map((p) => p.ingredient)),
-      others: wordsOf(drug.dosage_form, drug.route, drug.labeler, ...drug.factories.flatMap((f) => [f.name, f.city, f.region])),
-      doses: recordDoses(drug.strength, drug.dosage_form),
+      others: [...new Set([...wordsOf(drug.dosage_form, drug.route, drug.labeler), ...drug.factories.flatMap(wordsForSite)])],
+      doses: dosesFor(drug.strength, drug.dosage_form),
     }))
     .sort(
       (a, b) =>
-        Number(b.drug.is_antibiotic) - Number(a.drug.is_antibiotic) ||
         a.generic.localeCompare(b.generic) ||
+        (b.drug.medicaid_rx_2025 ?? 0) - (a.drug.medicaid_rx_2025 ?? 0) ||
         repeat.get(a.drug)! - repeat.get(b.drug)! ||
         a.drug.labeler.localeCompare(b.drug.labeler),
     );

@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import gzip
 import hashlib
 import json
 import re
@@ -12,8 +13,10 @@ from pathlib import Path
 
 if __package__:
     from . import (
+        categories,
         datapackage,
         equivalence,
+        everyday,
         geocode,
         indian_orders,
         label_prose,
@@ -23,14 +26,17 @@ if __package__:
         reviewed_sites,
         spl,
         summaries,
+        tri,
     )
     from . import reference_data as ref
     from . import sources as src
     from .equivalence import TIERS, alternatives
     from .summaries import AMR, PNEC, REGIONAL, reviewed
 else:
+    import categories
     import datapackage
     import equivalence
+    import everyday
     import geocode
     import indian_orders
     import label_prose
@@ -42,11 +48,16 @@ else:
     import sources as src
     import spl
     import summaries
+    import tri
     from equivalence import TIERS, alternatives
     from summaries import AMR, PNEC, REGIONAL, reviewed
 
 OUT = Path(__file__).resolve().parents[1] / "web/public/data"
 BUDGET = 7_000_000
+EVERYDAY_BUDGET = 6_000_000
+EVERYDAY_GZIP_BUDGET = 750_000
+UNLINKED_TARGET_SHARE = 0.90
+UNLINKED_MAX = 600
 ANTIBIOTIC = re.compile(
     r"\b(?:"
     + "|".join(
@@ -177,6 +188,7 @@ def drug_info(row, codes, limits, discontinued=frozenset(), groups=None, applica
         route=route,
         strength=strength,
         is_antibiotic=ab,
+        **({} if ab else {"category": categories.classify(name, ingredients, classes, ab)}),
         ingredient_pnecs=targets,
         who_pnec_res_ng_l=minimum(*(t["who_pnec_res_ng_l"] for t in targets)),
         who_pnec_eco_ng_l=minimum(*(t["who_pnec_eco_ng_l"] for t in targets)),
@@ -210,11 +222,22 @@ def listed(row, build_date):
     )
 
 
-def directory(links=None, build_date=None):
+def active_otc(row, build_date):
+    """An active, finished human over-the-counter listing (outside ProPublica's prescription file)."""
+    today = build_date.strftime("%Y%m%d")
+    return (
+        row.get("product_type") == "HUMAN OTC DRUG"
+        and bool(row.get("finished"))
+        and (row.get("marketing_end_date") or "99991231") >= today
+    )
+
+
+def directory(links=None, build_date=None, *, include_everyday=False):
     """Products with historical links, plus every active antibiotic in the FDA directory.
 
     Returns the products, the number of linked NDCs found, and linked NDCs that FDA now lists
-    under another application. Their historical sites belong to the earlier product.
+    under another application. When include_everyday is True, also returns active finished
+    non-antibiotic Rx listings not in `links` and exact active OTC listing counts by category.
     """
     fda_only, build_date = links is None, build_date or utc_today()
     links = links or {}
@@ -233,6 +256,7 @@ def directory(links=None, build_date=None):
         }
     )
     exact, linked, others = set(), {}, {}
+    otc_seen = {}
     sets = defaultdict(set)
 
     def keep(target, r, applications):
@@ -254,6 +278,10 @@ def directory(links=None, build_date=None):
     for r in src.ndc_directory():
         ndc = r["product_ndc"]
         app = r.get("application_number", "")
+        if include_everyday and active_otc(r, build_date) and ndc not in otc_seen:
+            otc_name = " ".join(r.get("generic_name", "").lower().split())
+            otc_ing = [x.get("name", "").lower() for x in r.get("active_ingredients", [])]
+            otc_seen[ndc] = categories.classify(otc_name, otc_ing, r.get("pharm_class", []), False)
         applications = links.get(ndc, ())
         if ndc in links:
             exact.add(ndc)
@@ -270,6 +298,11 @@ def directory(links=None, build_date=None):
     products = {n: d for n, (_, d) in linked.items()}
     if links and len(products) < 5000:
         raise ValueError("Unexpected NDC directory layout or insufficient overlap")
+    extra_rx = (
+        {n: d for n, (_, d) in others.items() if not d["is_antibiotic"] and n not in products}
+        if include_everyday
+        else {}
+    )
     others = {n: d for n, (_, d) in others.items() if d["is_antibiotic"] and n not in products}
     relisted = {n for n in others if n in links}
     for n, d in products.items():
@@ -280,7 +313,12 @@ def directory(links=None, build_date=None):
         d = products.get(n) or others.get(n)
         if d and not d["_sets"]:
             d["_sets"] = {sid}
-    return {**products, **others}, len(exact) or len(others), relisted
+    if not include_everyday:
+        return {**products, **others}, len(exact) or len(others), relisted
+    otc_counts = {"all": len(otc_seen)}
+    for cat in categories.ALL_CATEGORIES:
+        otc_counts[cat] = sum(1 for c in otc_seen.values() if c == cat)
+    return {**products, **others}, len(exact) or len(others), relisted, extra_rx, otc_counts
 
 
 def epa_flag(epa):
@@ -625,12 +663,13 @@ def source_method(label):
     return "DAILYMED_SPL_SOURCE_2HOP" if len(label.get("source_chain") or ()) > 1 else "DAILYMED_SPL_SOURCE"
 
 
-def link_evidence(site, row, label, prose, certified):
+def link_evidence(site, row, label, prose, certified, is_antibiotic=True):
     """The link fields that depend on how the product was tied to the site.
 
     An establishment ID ties a product to a site. An address match alone does not, so it never raises an
     EPA or regional flag and never makes a product an option. It keeps a company or certificate tier
-    only where the label's own text names the same firm.
+    only where the label's own text names the same firm. Non-antibiotic products never inherit
+    antibiotic-only BSI certification, company antibiotic reporting, or AMR hotspot context.
     """
     method = row["linkage_method"]
     if method == "ADDRESS_MATCH":
@@ -639,10 +678,10 @@ def link_evidence(site, row, label, prose, certified):
                 "linkage_method": found,
                 "source_id": "dailymed_spl",
                 "historical_linkage_method": method,
-                **id_verified(site, certified),
+                **id_verified(site, certified, is_antibiotic),
             }
         status = address_match_status(site, prose)
-        credited = status == "corroborated"
+        credited = is_antibiotic and status == "corroborated"
         reported = credited and ref.reports_for(site)
         return {
             "linkage_method": method,
@@ -668,11 +707,19 @@ def link_evidence(site, row, label, prose, certified):
     return {
         "linkage_method": method,
         **({"source_id": "dailymed_spl"} if row.get("source_id") == "dailymed_spl" else {}),
-        **id_verified(site, certified),
+        **id_verified(site, certified, is_antibiotic),
     }
 
 
-def id_verified(site, certified):
+def id_verified(site, certified, is_antibiotic=True):
+    if not is_antibiotic:
+        flagged = bool(site["epa_violation_flag"])
+        return {
+            "epa_violation_flag": flagged,
+            "hotspot_id": None,
+            "tier": "epa_flagged" if flagged else "undisclosed",
+            "bsi_certified": False,
+        }
     return {
         "epa_violation_flag": site["epa_violation_flag"],
         "hotspot_id": site["hotspot_id"],
@@ -695,7 +742,7 @@ def regional_routing(site):
     return bool(site["hotspot_id"] or destination.get("region_id") in ref.HOTSPOTS)
 
 
-def evidence(sites, factories, verified_stages, finished, label):
+def evidence(sites, factories, verified_stages, finished, label, is_antibiotic=True):
     def facts(site):
         f = factories[site["fei"]]
         if site.get("prose_match_unconfirmed"):
@@ -709,11 +756,15 @@ def evidence(sites, factories, verified_stages, finished, label):
 
     records = [facts(s) for s in sites]
     api = any(s["api_mfr"] for s in sites)
-    certified = any(s["bsi_certified"] for s in sites)
-    channels = [ref.COMPANIES[f["company_slug"]][4] if f["company_slug"] else None for f in records]
-    reported = any(f["company_slug"] in ref.QUANTIFIED for f in records)
+    certified = is_antibiotic and any(s["bsi_certified"] for s in sites)
+    channels = (
+        [ref.COMPANIES[f["company_slug"]][4] if f["company_slug"] else None for f in records]
+        if is_antibiotic
+        else []
+    )
+    reported = is_antibiotic and any(f["company_slug"] in ref.QUANTIFIED for f in records)
     flagged = any(s["epa_violation_flag"] for s in sites)
-    hot = any(s["hotspot_id"] for s in sites)
+    hot = is_antibiotic and any(s["hotspot_id"] for s in sites)
     # The individual facts can coexist even where the displayed tier is overridden.
     conflict = (certified or reported) and (flagged or hot)
     flags = {
@@ -727,12 +778,18 @@ def evidence(sites, factories, verified_stages, finished, label):
     summary = {
         "api_identity": spl.identity(label, spl.API),
         "fdf_identity": spl.identity(label, spl.FDF),
-        "certificate_scope": certificate_scope(sites, verified_stages, finished, label),
-        "company_reporting": "documented"
-        if channels and all(c == "public" for c in channels)
-        else "partially_documented"
-        if reported or {"partial_public", "benchmark_only"} & set(channels)
-        else "unresolved",
+        "certificate_scope": certificate_scope(sites, verified_stages, finished, label)
+        if is_antibiotic
+        else "not_applicable",
+        "company_reporting": (
+            "documented"
+            if channels and all(c == "public" for c in channels)
+            else "partially_documented"
+            if reported or {"partial_public", "benchmark_only"} & set(channels)
+            else "unresolved"
+        )
+        if is_antibiotic
+        else "not_applicable",
         "regulatory_record": "compliance_flag"
         if flagged
         else "documented"
@@ -809,7 +866,9 @@ def search(
             api = row["api_mfr"] == "TRUE"
             declared = spl.operations(spl.established(label), fei)
             cert = matching_certificate(d, f, api, declared, as_of)
-            link = link_evidence(f, row, label, prose, cert_applies(d, cert, api, declared, as_of))
+            link = link_evidence(
+                f, row, label, prose, cert_applies(d, cert, api, declared, as_of), d["is_antibiotic"]
+            )
             if link["bsi_certified"]:
                 verified_stages[fei] = cert["certified_stage"]
             sites.append(
@@ -833,7 +892,7 @@ def search(
         record = dict(
             **d,
             factories=sites,
-            **evidence(sites, factories, verified_stages, d["_finished"], label),
+            **evidence(sites, factories, verified_stages, d["_finished"], label, d["is_antibiotic"]),
             spl_status=spl.status(label),
             site_link_status="linked" if sites else "unlinked_fda_listed",
             # Where another product under the same application is made. Never a link, a tier or an option.
@@ -844,7 +903,7 @@ def search(
             best_tier=min((s["tier"] for s in sites), key=TIERS.index, default="undisclosed"),
             has_more_documented_option=False,
             has_regulatory_order=any(f.get("regulatory_orders") for f in verified),
-            hotspot_linked=any(map(regional_routing, verified)),
+            hotspot_linked=d["is_antibiotic"] and any(map(regional_routing, verified)),
         )
         record.pop("_sets")
         record.pop("_volume")
@@ -1011,6 +1070,189 @@ def display_rows(epa):
     return src.registration_rows(matched)
 
 
+def build_everyday(products, extra_rx, links, factories, labels, volume, index, totals, fda_only):
+    """Build the lazy everyday.json records (remaining linked Rx + top Medicaid unlinked Rx up to 90%)."""
+    if fda_only:
+        return []
+    indexed_ndcs = {d["ndc"] for d in index}
+    chosen = []
+    covered_rx = sum(d.get("medicaid_rx_2025") or 0 for d in index)
+    for ndc, d in sorted(products.items()):
+        if d["is_antibiotic"] or ndc in indexed_ndcs:
+            continue
+        chosen.append((ndc, d, True))
+        covered_rx += volume.get(ndc, (0, 0))[0]
+
+    total_all_rx = sum(rx for rx, _ in totals.values())
+    target_rx = total_all_rx * UNLINKED_TARGET_SHARE
+    if total_all_rx > 0 and covered_rx < target_rx and extra_rx:
+        extra_vol = medicaid.join(extra_rx, totals)
+        ranked = sorted(
+            ((ndc, extra_vol[ndc][0]) for ndc in extra_rx if ndc in extra_vol and ndc not in indexed_ndcs),
+            key=lambda item: (-item[1], item[0]),
+        )
+        added = 0
+        for ndc, rx in ranked:
+            if covered_rx >= target_rx or added >= UNLINKED_MAX:
+                break
+            chosen.append((ndc, extra_rx[ndc], False))
+            covered_rx += rx
+            added += 1
+        for ndc, _ in ranked[:added]:
+            volume[ndc] = extra_vol[ndc]
+
+    records = []
+    for ndc, d, is_linked in chosen:
+        label = labels.get(ndc)
+        prose = label_maker(label, labels)
+        sites = []
+        if is_linked:
+            for fei, row in sorted(links.get(ndc, {}).items()):
+                f = factories[fei]
+                api = row["api_mfr"] == "TRUE"
+                declared = spl.operations(spl.established(label), fei)
+                link = link_evidence(f, row, label, prose, False, False)
+                sites.append(
+                    dict(
+                        **{k: f[k] for k in ("fei", "name", "country", "city", "region")},
+                        api_mfr=api,
+                        **(
+                            {"product_role_declaration": "api_only_declared"}
+                            if api and not declared & spl.FDF
+                            else {}
+                        ),
+                        **link,
+                    )
+                )
+        verified = [factories[s["fei"]] for s in sites if not unconfirmed(s)]
+        rec = {
+            "ndc": d["ndc"],
+            "generic_name": d["generic_name"],
+            "brand_or_product_name": d["brand_or_product_name"],
+            "brand_name": d["brand_name"],
+            "labeler": d["labeler"],
+            "dosage_form": d["dosage_form"],
+            "route": d["route"],
+            "strength": d["strength"],
+            "category": d.get("category") or "other",
+            "te_code": d["te_code"],
+            "ob_group_id": d["ob_group_id"],
+            **({"orange_book_discontinued": True} if d.get("orange_book_discontinued") else {}),
+            "anda": d["anda"],
+            **({"nda": d["nda"]} if d.get("nda") else {}),
+            "factories": sites,
+            **evidence(sites, factories, {}, d["_finished"], label, False),
+            "spl_status": spl.status(label),
+            "site_link_status": "linked" if sites else "unlinked_fda_listed",
+            "medicaid_rx_2025": volume.get(ndc, (None, None))[0],
+            "medicaid_spend_2025": volume.get(ndc, (None, None))[1],
+            "best_tier": min((s["tier"] for s in sites), key=TIERS.index, default="undisclosed"),
+            "has_regulatory_order": any(f.get("regulatory_orders") for f in verified),
+        }
+        records.append(rec)
+    records.sort(key=lambda d: (d["generic_name"], d["ob_group_id"] or "", d["ndc"]))
+    equivalence.mark_shared_applications(records)
+    return records
+
+
+def everyday_summary(index, everyday_records, factories, otc_counts, totals):
+    """Combined US prescription accountability metrics across search_index.json and everyday.json."""
+    combined = [*index, *everyday_records]
+    total_all_rx = sum(rx for rx, _ in totals.values())
+
+    def cat_of(d):
+        return "antibiotics" if d.get("is_antibiotic") else (d.get("category") or "other")
+
+    def empty_bucket(otc):
+        return {
+            "total": 0,
+            "linked": 0,
+            "unlinked": 0,
+            "epa_or_eprtr": 0,
+            "tri_2025": 0,
+            "api_named": 0,
+            "label_read": 0,
+            "otc_excluded": otc,
+        }
+
+    buckets = {"all": empty_bucket(otc_counts.get("all", 0))}
+    for cat in categories.ALL_CATEGORIES:
+        buckets[cat] = empty_bucket(otc_counts.get(cat, 0))
+
+    covered_feis = set()
+    generics = set()
+    medicaid_rx = 0
+    medicaid_spend = 0
+    non_ab_linked = 0
+    non_ab_api_unknown = 0
+    tri_products = 0
+
+    for d in combined:
+        cat = cat_of(d)
+        generics.add(d["generic_name"])
+        medicaid_rx += d.get("medicaid_rx_2025") or 0
+        medicaid_spend += d.get("medicaid_spend_2025") or 0
+        sites = d["factories"]
+        is_linked = bool(sites) and d.get("site_link_status") != "unlinked_fda_listed"
+        api_named = bool(
+            d.get("api_site_declared") or (d.get("evidence_summary") or {}).get("api_identity") == "documented"
+        )
+        label_read = d.get("spl_status") != "not_fetched"
+        verified = [factories[s["fei"]] for s in sites if not unconfirmed(s) and s["fei"] in factories]
+        has_env = any(f.get("epa_echo") or f.get("eprtr_archive") or f.get("tri_2025") for f in verified)
+        has_tri = any(f.get("tri_2025") for f in verified)
+        if has_tri:
+            tri_products += 1
+        if is_linked:
+            for s in sites:
+                covered_feis.add(s["fei"])
+            if not d.get("is_antibiotic"):
+                non_ab_linked += 1
+                if not api_named:
+                    non_ab_api_unknown += 1
+        for key in ("all", cat):
+            b = buckets[key]
+            b["total"] += 1
+            if is_linked:
+                b["linked"] += 1
+                if has_env:
+                    b["epa_or_eprtr"] += 1
+                if has_tri:
+                    b["tri_2025"] += 1
+                if api_named:
+                    b["api_named"] += 1
+            else:
+                b["unlinked"] += 1
+            if label_read:
+                b["label_read"] += 1
+
+    all_b = buckets["all"]
+    linked_api_unknown = all_b["linked"] - all_b["api_named"]
+    return {
+        "total_products": all_b["total"],
+        "linked_products": all_b["linked"],
+        "unlinked_products": all_b["unlinked"],
+        "distinct_generics": len(generics),
+        "factories_covered": len(covered_feis),
+        "total_factories": len(factories),
+        "medicaid_rx_total": medicaid_rx,
+        "medicaid_rx_all_us_total": total_all_rx,
+        "medicaid_rx_share_pct": round(100.0 * medicaid_rx / total_all_rx, 1) if total_all_rx else 0.0,
+        "medicaid_spend_usd": medicaid_spend,
+        "linked_api_unknown_count": linked_api_unknown,
+        "linked_api_unknown_pct": round(100.0 * linked_api_unknown / all_b["linked"], 1) if all_b["linked"] else 0.0,
+        "non_antibiotic_linked_count": non_ab_linked,
+        "non_antibiotic_api_unknown_count": non_ab_api_unknown,
+        "non_antibiotic_api_unknown_pct": (
+            round(100.0 * non_ab_api_unknown / non_ab_linked, 1) if non_ab_linked else 0.0
+        ),
+        "otc_excluded_count": otc_counts.get("all", 0),
+        "tri_2025_factories": sum(bool(f.get("tri_2025")) for f in factories.values()),
+        "tri_2025_products": tri_products,
+        "categories": buckets,
+    }
+
+
 def assemble(refresh=False, *, fda_only=False, build_date=None, spl_seconds=240):
     build_date = build_date or utc_today()
     rows = [] if fda_only else src.historical_links()
@@ -1040,7 +1282,9 @@ def assemble(refresh=False, *, fda_only=False, build_date=None, spl_seconds=240)
             old["linkage_method"] != "SPL_DUNS_FEI",
         ):
             links[ndc][fei] = r
-    products, exact, reused = directory(None if fda_only else applications, build_date)
+    products, exact, reused, extra_rx, otc_counts = directory(
+        None if fda_only else applications, build_date, include_everyday=True
+    )
     for n in reused:
         for fei in links.pop(n):
             supplied[fei].discard(n)
@@ -1060,6 +1304,7 @@ def assemble(refresh=False, *, fda_only=False, build_date=None, spl_seconds=240)
             src.manufacturing_sites(),
         )
     )
+    tri.attach(factories)
     leads = application_leads(products, labels, links, registrations)
     antibiotics = {n for n, d in products.items() if d["is_antibiotic"]}
     for fei, f in factories.items():
@@ -1083,7 +1328,11 @@ def assemble(refresh=False, *, fda_only=False, build_date=None, spl_seconds=240)
         equivalence.applicants(src.orange_rows()),
         leads,
     )
-    print(len(index), len(compact(published(index))), groups, flush=True)
+    everyday_records = build_everyday(
+        products, extra_rx, links, factories, labels, volume, index, totals, fda_only
+    )
+    everyday_stats = everyday_summary(index, everyday_records, factories, otc_counts, totals)
+    print(len(index), len(everyday_records), len(compact(published(index))), groups, flush=True)
     return (
         rows,
         links,
@@ -1093,6 +1342,8 @@ def assemble(refresh=False, *, fda_only=False, build_date=None, spl_seconds=240)
         exact,
         antibiotics,
         index,
+        everyday_records,
+        everyday_stats,
         groups,
         len(echo),
         classes,
@@ -1148,6 +1399,8 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
         exact,
         ab,
         index,
+        everyday_records,
+        everyday_stats,
         groups,
         epa_size,
         classes,
@@ -1199,6 +1452,10 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
         "ndc_directory_hits": exact,
         "matched_drugs": len(drugs),
         "indexed_drugs": len(index),
+        "everyday_indexed_drugs": len(everyday_records),
+        "total_searchable_drugs": len(index) + len(everyday_records),
+        "tri_2025_factories": everyday_stats["tri_2025_factories"],
+        "factories_with_searchable_drugs": everyday_stats["factories_covered"],
         "orange_book_codes": sum(bool(d["te_code"]) for d in drugs.values()),
         "indexed_discontinued": sum(bool(d.get("orange_book_discontinued")) for d in index),
         "indexed_bsi_links": sum(s["bsi_certified"] for d in index for s in d["factories"]),
@@ -1261,6 +1518,7 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
         )
     if cms:
         sources.append(dict(cms, coverage=medicaid.SCOPE_NOTE))
+    sources.append(tri.source_entry())
     if not fda_only:
         sources.extend([*summaries.reviewed_sources(hot), indian_orders.source(), *reviewed_sites.sources()])
     snapshot = geocode.read(geocode.SNAPSHOT)
@@ -1274,8 +1532,10 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
         "search_index_source": src.provenance("ndc.zip", "PRODUCT_NDC"),
         "data_licensing": {
             "fda_epa": "US government data (FDA, DailyMed, EPA, Census, CMS) generally in the public domain. Third-party label content may have separate rights.",
+            "epa_tri": datapackage.THIRD_PARTY_TERMS["epa_tri"],
         },
         "counts": counts,
+        "everyday_summary": None if fda_only else everyday_stats,
         "sources": sources,
         "index_groups": groups,
         "pharm_classes": classes,
@@ -1319,6 +1579,12 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
             "eprtr_note": reviewed_sites.EPRTR_CAVEAT + " An empty list means nothing was reported above the register's "
             "thresholds. It is not a zero.",
         })
+    everyday_payload = everyday.encode(everyday_records, factories)
+    everyday_bytes = compact(everyday_payload)
+    if len(everyday_bytes) > EVERYDAY_BUDGET or len(gzip.compress(everyday_bytes)) > EVERYDAY_GZIP_BUDGET:
+        raise ValueError(
+            f"everyday.json exceeds browser budget: raw={len(everyday_bytes):,}, gz={len(gzip.compress(everyday_bytes)):,}"
+        )
     results = {
         "meta": meta,
         "spl_evidence": spl.browser_records(labels),
@@ -1326,6 +1592,7 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
         "companies": co,
         "hotspots": hot,
         "search_index": published(index),
+        "everyday": everyday_payload,
         "pnec_table": pn,
     }
     by_ndc = {d["ndc"]: d for d in index}

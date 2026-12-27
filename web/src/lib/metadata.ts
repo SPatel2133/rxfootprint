@@ -12,6 +12,6 @@ export function pageMetadata(path: string, title: string | null, description: st
   };
 }
 
-export const HOME_TITLE = "RxFootprint: who made this drug, and what they disclose";
+export const HOME_TITLE = "RxFootprint: who made the medicine in your cabinet?";
 export const HOME_DESCRIPTION =
-  "Look up a US generic to see which factories FDA data links to it and what they have disclosed about antibiotic wastewater.";
+  "Look up everyday US prescription drugs and antibiotics to see which factories FDA data links to them and where public environmental accountability stops.";

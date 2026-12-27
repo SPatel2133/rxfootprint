@@ -201,11 +201,11 @@ class EchoTests(unittest.TestCase):
             meta = json.loads((out / "meta.json").read_bytes())
             self.assertEqual(
                 {s["id"] for s in meta["sources"]},
-                {"openfda_ndc", "fda_decrs", "orange_book", "epa_echo", "epa_frs", "us_census", "dailymed_spl", medicaid.SOURCE_ID},
+                {"openfda_ndc", "fda_decrs", "orange_book", "epa_echo", "epa_tri", "epa_frs", "us_census", "dailymed_spl", medicaid.SOURCE_ID},
             )
             self.assertNotIn("medicaid_summary", meta)
             self.assertNotIn("quality_metrics", meta)
-            self.assertEqual(set(meta["data_licensing"]), {"fda_epa"})
+            self.assertEqual(set(meta["data_licensing"]), {"fda_epa", "epa_tri"})
             self.assertEqual(meta["counts"]["unique_ndc_fei_pairs"], 1)
             self.assertEqual(meta["counts"]["total_factories"], 1)
             self.assertEqual(meta["counts"]["indexed_bsi_links"], 0)
@@ -217,7 +217,7 @@ class EchoTests(unittest.TestCase):
             self.assertEqual(drug["ob_group_id"], "CEFTRIAXONE SODIUM|INJECTION|1 G|AP")
             self.assertEqual((drug["medicaid_rx_2025"], drug["medicaid_spend_2025"]), (60, 601))
             self.assertIsNone(drug["pnec_ng_l"])
-            self.assertEqual(len(list(out.iterdir())), 9)
+            self.assertEqual(len(list(out.iterdir())), 10)
             for file in out.iterdir():
                 self.assertNotRegex(
                     file.read_text().lower(),
@@ -310,14 +310,16 @@ class PipelineTests(unittest.TestCase):
                 self.assertEqual(f.get("unconfirmed_address_match", False), f["linkage_method"] == "ADDRESS_MATCH")
                 self.assertEqual(f.get("prose_match_unconfirmed", False), f["linkage_method"] == "SPL_PROSE_UNIQUE_FEI")
                 unconfirmed = etl.unconfirmed(f)
-                for k in ("hotspot_id", "epa_violation_flag"):
-                    self.assertEqual(f[k], (None if k == "hotspot_id" else False) if unconfirmed else s[k])
+                self.assertEqual(f["epa_violation_flag"], False if unconfirmed else s["epa_violation_flag"])
+                self.assertEqual(f["hotspot_id"], None if (unconfirmed or not d["is_antibiotic"]) else s["hotspot_id"])
                 self.assertEqual(f["bsi_certified"], f["tier"] == "bsi_certified")
                 if f["bsi_certified"]:
                     self.assertTrue(s["bsi_amr"])
                     self.assertTrue(d["is_antibiotic"])
                 elif unconfirmed:
-                    self.assertIn(f["tier"], ("undisclosed", "company_disclosed"))
+                    self.assertIn(f["tier"], ("undisclosed", "company_disclosed") if d["is_antibiotic"] else ("undisclosed",))
+                elif not d["is_antibiotic"]:
+                    self.assertEqual(f["tier"], "epa_flagged" if s["epa_violation_flag"] else "undisclosed")
                 else:
                     self.assertEqual(f["tier"], s["tier"])
                 self.assertIsInstance(f["api_mfr"], bool)
@@ -1080,9 +1082,17 @@ class PipelineTests(unittest.TestCase):
             pair = [dict(d), dict(ab2)]
             etl.alternatives(pair)
             self.assertFalse(pair[0]["has_more_documented_option"], d["ndc"])
+        # Non-antibiotic metformin never gets environmental switching options.
         pair = [dict(self.drugs[n]) for n in ("10135-823", "59651-548")]
         etl.alternatives(pair)
-        self.assertTrue(pair[0]["has_more_documented_option"])
+        self.assertFalse(pair[0]["has_more_documented_option"])
+        # Same equivalence machinery with is_antibiotic=True offers the better-documented option.
+        ab_pair = [
+            dict(pair[0], is_antibiotic=True),
+            dict(pair[1], is_antibiotic=True, factories=[dict(f, tier="company_disclosed") for f in pair[1]["factories"]]),
+        ]
+        etl.alternatives(ab_pair)
+        self.assertTrue(ab_pair[0]["has_more_documented_option"])
 
     def test_orange_book_discontinued_and_ambiguous(self):
         drug = self.drugs["62207-131"]
@@ -1136,8 +1146,12 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(src.normalized_strength(".5g+1.25mg"), "500mg+1.25mg")
 
     def test_multisite_and_discontinued_candidates(self):
-        target = self.drugs["10135-823"]
-        candidate = self.drugs["59651-548"]
+        target = dict(self.drugs["10135-823"], is_antibiotic=True)
+        candidate = dict(
+            self.drugs["59651-548"],
+            is_antibiotic=True,
+            factories=[dict(f, tier="company_disclosed") for f in self.drugs["59651-548"]["factories"]],
+        )
         self.assertEqual(candidate["te_code"], "AB1")
         for tier, expected in [
             ("bsi_certified", True),
@@ -1156,7 +1170,12 @@ class PipelineTests(unittest.TestCase):
             self.assertFalse(pair[0]["has_more_documented_option"])
 
     def test_exclude_other_codes_and_overridden_warning(self):
-        target, candidate = (self.drugs[n] for n in ("10135-823", "59651-548"))
+        target = dict(self.drugs["10135-823"], is_antibiotic=True)
+        candidate = dict(
+            self.drugs["59651-548"],
+            is_antibiotic=True,
+            factories=[dict(f, tier="company_disclosed") for f in self.drugs["59651-548"]["factories"]],
+        )
         for code, expected in (("AP", True), ("AA", False), ("AN", False), ("AT", False), ("AB1,AP", False)):
             pair = [dict(d, te_code=code, ob_group_id="METFORMIN|TABLET;ORAL|500MG|" + code) for d in (target, candidate)]
             etl.alternatives(pair)
@@ -1175,7 +1194,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_options_need_the_same_group(self):
         group = "EXAMPLE|CAPSULE;ORAL|500MG|AB1"
-        base = {"best_tier": "undisclosed", "factories": [{"tier": "undisclosed"}], "ob_group_id": group}
+        base = {"is_antibiotic": True, "best_tier": "undisclosed", "factories": [{"tier": "undisclosed"}], "ob_group_id": group}
         candidate = dict(base, ndc="2", best_tier="company_disclosed", factories=[{"tier": "company_disclosed"}])
         for change, expected in [
             ({}, True),
@@ -1596,7 +1615,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(licenses["pnec-table"], {"CC-BY-NC-SA-3.0-IGO", "AMRIA-all-rights-reserved"})
         pnec = next(r for r in package["resources"] if r["name"] == "pnec-table")
         self.assertIn("permission required for redistribution", pnec["description"])
-        self.assertEqual(package["version"], "9.0.0")
+        self.assertEqual(package["version"], "10.0.0")
         citation = (etl.OUT.parents[2] / "CITATION.cff").read_text(encoding="utf-8")
         self.assertIn(f"\nversion: {datapackage.VERSION}\n", citation)
         self.assertLessEqual(
@@ -2146,7 +2165,10 @@ class EnrichmentTests(unittest.TestCase):
                     self.assertEqual(f["tier"], "undisclosed", d["ndc"])
             if all(f["fei"] in flagged for f in d["factories"]):
                 self.assertNotIn("has_company_disclosed", d["evidence_flags"])
-                self.assertEqual(d["evidence_summary"]["company_reporting"], "unresolved")
+                self.assertEqual(
+                    d["evidence_summary"]["company_reporting"],
+                    "unresolved" if d["is_antibiotic"] else "not_applicable",
+                )
             self.assertNotIn(d["ndc"], offered)
         self.assertFalse(ref.labeler_reports("Fougera Pharmaceuticals Inc."))
         self.assertTrue(ref.labeler_reports("Sandoz Inc"))

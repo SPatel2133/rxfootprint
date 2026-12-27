@@ -33,6 +33,52 @@ export interface BenchmarkContext {
 /** "fda_only" leaves out BSI, Benchmark, WHO and AMRIA data, so nothing about them may be reported as searched for. */
 export type BuildMode = "full" | "fda_only";
 
+export type DrugCategory =
+  | "pain"
+  | "heart"
+  | "cholesterol"
+  | "diabetes"
+  | "mental_health"
+  | "nerve"
+  | "hormones"
+  | "stomach"
+  | "breathing"
+  | "antibiotics"
+  | "other";
+
+export interface CategoryGapStats {
+  total: number;
+  linked: number;
+  unlinked: number;
+  epa_or_eprtr: number;
+  tri_2025: number;
+  api_named: number;
+  label_read: number;
+  otc_excluded: number;
+}
+
+export interface EverydaySummary {
+  total_products: number;
+  linked_products: number;
+  unlinked_products: number;
+  distinct_generics: number;
+  factories_covered: number;
+  total_factories: number;
+  medicaid_rx_total: number;
+  medicaid_rx_all_us_total: number;
+  medicaid_rx_share_pct: number;
+  medicaid_spend_usd: number;
+  linked_api_unknown_count: number;
+  linked_api_unknown_pct: number;
+  non_antibiotic_linked_count: number;
+  non_antibiotic_api_unknown_count: number;
+  non_antibiotic_api_unknown_pct: number;
+  otc_excluded_count: number;
+  tri_2025_factories: number;
+  tri_2025_products: number;
+  categories: Record<"all" | DrugCategory, CategoryGapStats>;
+}
+
 export interface Meta {
   generated_at: string;
   /** Missing in older builds, which were all full. */
@@ -57,7 +103,12 @@ export interface Meta {
     unlinked_without_lead?: number;
     eprtr_archive_factories?: number;
     companies?: number;
+    everyday_indexed_drugs?: number;
+    total_searchable_drugs?: number;
+    tri_2025_factories?: number;
+    factories_with_searchable_drugs?: number;
   };
+  everyday_summary?: EverydaySummary | null;
   benchmark_2026_context?: BenchmarkContext | null;
   spl_coverage?: SplCoverage | null;
   medicaid_summary?: MedicaidSummary | null;
@@ -134,7 +185,7 @@ export interface SplCoverage {
 export type EvidenceStatus = "documented" | "partially_documented" | "unresolved" | "compliance_flag";
 export type EvidenceKey = "api_identity" | "fdf_identity" | "certificate_scope" | "company_reporting" | "regulatory_record";
 
-export type EvidenceSummary = Partial<Record<EvidenceKey, EvidenceStatus>> & {
+export type EvidenceSummary = Partial<Record<EvidenceKey, EvidenceStatus | "not_applicable">> & {
   has_conflicting_evidence?: boolean;
   sole_source_or_no_documented_option?: boolean;
 };
@@ -199,6 +250,8 @@ export interface Drug {
   /** Null means FDA lists none. Missing means an older build that never recorded it. */
   route?: string | null;
   is_antibiotic: boolean;
+  /** Everyday therapeutic category ID. Omitted on antibiotics in search_index.json to save bytes. */
+  category?: DrugCategory;
   pnec_ng_l: number | null;
   te_code: string | null;
   /** Sent only when true: every matching Orange Book entry is discontinued. */
@@ -466,6 +519,35 @@ export interface EprtrArchive {
   retrieved_at?: string | null;
 }
 
+export interface TriChemical {
+  chemical: string;
+  cas: string | null;
+  on_site_air_lb: number;
+  on_site_water_lb: number;
+  on_site_total_lb: number;
+  potw_transfer_lb: number;
+  off_site_transfer_lb: number;
+}
+
+/** US EPA Toxics Release Inventory (2025) site-wide annual estimates. Never alters tier or compliance flags. */
+export interface TriRecord {
+  trifd: string;
+  facility_name: string;
+  reporting_year: number;
+  chemical_count: number;
+  on_site_air_lb: number;
+  on_site_water_lb: number;
+  on_site_other_lb: number;
+  on_site_total_lb: number;
+  potw_transfer_lb: number;
+  off_site_transfer_lb: number;
+  off_site_release_lb: number;
+  chemicals: TriChemical[];
+  caveat: string;
+  source_url: string;
+  retrieved_at: string;
+}
+
 export interface Factory {
   fei: string;
   name: string;
@@ -498,6 +580,7 @@ export interface Factory {
   registration_expiration_date?: string | null;
   registered_operations?: string[];
   epa_echo: EpaEcho | null;
+  tri_2025?: TriRecord | null;
   epa_violation_flag?: boolean;
   hotspot_id: string | null;
   who_pqp_count: number;

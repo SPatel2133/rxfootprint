@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { validateDataset, type DatasetName, type Datasets } from "./datasets";
-import type { BuildMode } from "./types";
+import { decodeEveryday, EMPTY_EVERYDAY, type CompactEverydayPayload } from "./everyday";
+import type { BuildMode, Drug, FactoryMap } from "./types";
 
 export interface Loaded<T> {
   value: T;
@@ -30,8 +31,9 @@ async function load<K extends DatasetName>(name: K): Promise<Loaded<Datasets[K]>
     }
     return { value: validateDataset(name, payload), fallback: false };
   }
-  // Label declarations came with a later build. Without them the other pages still work.
+  // Label declarations and the lazy everyday catalog may be absent from older builds.
   if (res.status === 404 && name === "spl_evidence") return { value: {} as Datasets[K], fallback: false };
+  if (res.status === 404 && name === "everyday") return { value: EMPTY_EVERYDAY as Datasets[K], fallback: false };
   if (res.status === 404 && !(await pipelineHasRun())) {
     const { FALLBACK } = await import("./fallbackData");
     return { value: FALLBACK[name], fallback: true };
@@ -103,3 +105,59 @@ export function useDataset<K extends DatasetName>(
 export const useBuildMode = (): BuildMode | undefined => dataOf(useDataset("meta").state)?.build_mode;
 
 export const dataOf = <T,>(s: DataState<T>): T | null => (s.status === "ready" ? s.data : null);
+
+/** Module-level memo so every page shares one combined Drug[] array reference (and one indexesFor build). */
+const combinedCache = new WeakMap<Drug[], WeakMap<CompactEverydayPayload, WeakMap<FactoryMap, Drug[]>>>();
+
+function combineCatalog(base: Drug[], compact: CompactEverydayPayload, factories: FactoryMap): Drug[] {
+  let byCompact = combinedCache.get(base);
+  if (!byCompact) {
+    byCompact = new WeakMap();
+    combinedCache.set(base, byCompact);
+  }
+  let byFactories = byCompact.get(compact);
+  if (!byFactories) {
+    byFactories = new WeakMap();
+    byCompact.set(compact, byFactories);
+  }
+  let combined = byFactories.get(factories);
+  if (!combined) {
+    if (compact.n === 0) combined = base;
+    else {
+      const seen = new Set(base.map((d) => d.ndc));
+      const extra = decodeEveryday(compact, factories).filter((d) => !seen.has(d.ndc));
+      combined = extra.length === 0 ? base : [...base, ...extra];
+    }
+    byFactories.set(factories, combined);
+  }
+  return combined;
+}
+
+/**
+ * Loads search_index.json immediately for fast first paint, then lazily appends decoded everyday.json
+ * once both everyday.json and factories.json are ready. Keeps CSP worker-free on all routes.
+ */
+export function useFullCatalog(enabled = true) {
+  const baseState = useDataset("search_index", enabled);
+  const factoriesState = useDataset("factories", enabled);
+  const everydayState = useDataset("everyday", enabled && baseState.state.status === "ready");
+  const base = dataOf(baseState.state);
+  const factories = dataOf(factoriesState.state);
+  const compact = dataOf(everydayState.state);
+
+  const drugs = useMemo(() => {
+    if (!base) return null;
+    if (!compact || !factories) return base;
+    return combineCatalog(base, compact, factories);
+  }, [base, compact, factories]);
+
+  return {
+    baseState,
+    factoriesState,
+    everydayState,
+    drugs,
+    factories,
+    everydayReady: Boolean(base && compact && factories && compact.n > 0),
+    everydayLoading: Boolean(base && everydayState.state.status === "loading"),
+  };
+}

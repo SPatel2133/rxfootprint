@@ -22,7 +22,10 @@ export interface Findings {
   flagged: number;
 }
 
-const statusOf = (d: Drug, key: EvidenceKey): EvidenceStatus | undefined => d.evidence_summary?.[key];
+const statusOf = (d: Drug, key: EvidenceKey): EvidenceStatus | undefined => {
+  const raw = d.evidence_summary?.[key];
+  return raw && raw !== "not_applicable" ? raw : undefined;
+};
 
 export function accountabilityFindings(drugs: Drug[]): Findings {
   const antibiotics = drugs.filter((d) => d.is_antibiotic);

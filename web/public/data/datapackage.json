@@ -2,14 +2,16 @@
  "$schema": "https://datapackage.org/profiles/2.0/datapackage.json",
  "profile": "https://datapackage.org/profiles/2.0/datapackage.json",
  "name": "rxfootprint",
- "title": "RxFootprint: antibiotic products, factories and environmental evidence",
- "description": "Links US drug products to manufacturing sites and to public evidence on antibiotic discharge. The canada/ files list Canadian DINs, for which no factory is public. Each resource lists the licenses of its inputs. Where several apply, meet all of them.",
- "version": "9.0.0",
- "created": "2026-12-26T00:00:00Z",
+ "title": "RxFootprint: everyday US prescription drugs, factories and environmental evidence",
+ "description": "Links everyday US prescription drug products and antibiotics to manufacturing sites and to public environmental evidence. The canada/ files list Canadian DINs, for which no factory is public. Each resource lists the licenses of its inputs. Where several apply, meet all of them.",
+ "version": "10.0.0",
+ "created": "2026-12-27T00:00:00Z",
  "keywords": [
+  "pharmaceutical manufacturing",
+  "environmental accountability",
   "antimicrobial resistance",
   "antibiotics",
-  "pharmaceutical manufacturing",
+  "EPA TRI",
   "NDC",
   "FEI",
   "PNEC"
@@ -123,6 +125,10 @@
    "path": "https://download.medicaid.gov/data/sdud2025_updated11242026.csv"
   },
   {
+   "title": "US EPA Toxics Release Inventory (2025)",
+   "path": "https://data.epa.gov/efservice/downloads/tri/mv_tri_basic_download/2025_US/csv"
+  },
+  {
    "title": "AMR Industry Alliance Table 1",
    "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf"
   },
@@ -220,8 +226,8 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 34722,
-   "hash": "sha256:40f28bbb239665c7da49f22adf8b40e6aa158a93dcc78d45fc67c7631545c693",
+   "bytes": 37858,
+   "hash": "sha256:fa19f78492e1c003de98fcff26d0fa46628b7a7438ba286663a5ba72052025e6",
    "layout": "object",
    "record_count": 1,
    "schema": {
@@ -255,6 +261,11 @@
      {
       "name": "counts",
       "type": "object"
+     },
+     {
+      "name": "everyday_summary",
+      "type": "object",
+      "description": "Combined everyday US prescription coverage and accountability-gap counts across search_index.json and everyday.json, plus exact excluded OTC listing counts"
      },
      {
       "name": "sources",
@@ -403,6 +414,10 @@
      "path": "https://download.medicaid.gov/data/sdud2025_updated11242026.csv"
     },
     {
+     "title": "US EPA Toxics Release Inventory (2025)",
+     "path": "https://data.epa.gov/efservice/downloads/tri/mv_tri_basic_download/2025_US/csv"
+    },
+    {
      "title": "AMR Industry Alliance Table 1",
      "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf"
     },
@@ -484,13 +499,13 @@
    "name": "search-index",
    "path": "search_index.json",
    "title": "Searchable products",
-   "description": "Every active FDA-listed prescription antibiotic and selected high-volume drugs, with linked factories, evidence tiers, Orange Book groups, Medicaid volume and discharge targets. Unset optional flags are left out.",
+   "description": "Every active FDA-listed prescription antibiotic and the 21 frozen high-volume drug groups, with linked factories, evidence tiers, Orange Book groups, Medicaid volume and discharge targets. Unset optional flags are left out.",
    "type": "table",
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 6925146,
-   "hash": "sha256:d679048f0d60b915fd02db0e3740e62a6c989f4de75f1580f951df401d95afec",
+   "bytes": 6889873,
+   "hash": "sha256:2ed75b0b51d7b2b251667982a974408c915741b73472a9285826c77704fae9b8",
    "layout": "rows",
    "record_count": 5235,
    "schema": {
@@ -666,6 +681,11 @@
       "name": "orange_book_other_applications",
       "type": "integer",
       "description": "Other marketed applications in the group, given where this index holds no other labeler"
+     },
+     {
+      "name": "category",
+      "type": "string",
+      "description": "Everyday therapeutic category ID (pain, heart, cholesterol, diabetes, mental_health, nerve, hormones, stomach, breathing, antibiotics, or other)"
      }
     ],
     "missingValues": [
@@ -740,15 +760,91 @@
    ]
   },
   {
-   "name": "factories",
-   "path": "factories.json",
-   "title": "Factories",
-   "description": "Establishments keyed by FDA Establishment Identifier (FEI), with registration status, EPA, BSI and regional evidence, Indian pollution board orders, reviewed wastewater routing and the EU pollutant register's archive (2007–2019). Coordinates range from reported facilities to locality proxies.",
+   "name": "everyday",
+   "path": "everyday.json",
+   "title": "Everyday prescription products (compact columnar)",
+   "description": "Remaining linked non-antibiotic US prescription generics plus top high-volume unlinked prescription products by 2025 CMS Medicaid volume, encoded as a lossless columnar payload. Factory name and location fields live in factories.json and join by fei. Antibiotic-only standards do not apply to these products.",
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 1243049,
-   "hash": "sha256:081962a5453a83d88503ecedb894d288f6aada7ef53c83a5bb2c2be177c89b8f",
+   "bytes": 3220194,
+   "hash": "sha256:ee1554df2a7ac690f66d3c56aca39c5dae28de5d6c86215f02337b76d7928f63",
+   "layout": "object",
+   "record_count": 31397,
+   "schema": {
+    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "fields": [
+     {
+      "name": "version",
+      "type": "integer"
+     },
+     {
+      "name": "n",
+      "type": "integer"
+     },
+     {
+      "name": "fei",
+      "type": "array",
+      "description": "FDA Establishment Identifier"
+     },
+     {
+      "name": "links",
+      "type": "array"
+     },
+     {
+      "name": "sites",
+      "type": "array"
+     },
+     {
+      "name": "cols",
+      "type": "object"
+     }
+    ],
+    "missingValues": [
+     ""
+    ]
+   },
+   "licenses": [
+    {
+     "name": "other-pd",
+     "path": "https://www.usa.gov/government-works",
+     "title": "US government data (FDA, DailyMed, EPA, Census, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
+    },
+    {
+     "name": "CC-BY-NC-4.0",
+     "path": "https://creativecommons.org/licenses/by-nc/4.0/",
+     "title": "Creative Commons Attribution-NonCommercial 4.0 (ProPublica Rx Inspector data)"
+    }
+   ],
+   "sources": [
+    {
+     "title": "ProPublica Rx Inspector",
+     "path": "https://raw.githubusercontent.com/propublica/rx-inspector-data/main/ndc_fei.csv"
+    },
+    {
+     "title": "FDA NDC Directory",
+     "path": "https://download.open.fda.gov/drug/ndc/drug-ndc-0001-of-0001.json.zip"
+    },
+    {
+     "title": "FDA Orange Book",
+     "path": "https://www.fda.gov/media/76860/download"
+    },
+    {
+     "title": "CMS Medicaid State Drug Utilization Data 2025",
+     "path": "https://download.medicaid.gov/data/sdud2025_updated11242026.csv"
+    }
+   ]
+  },
+  {
+   "name": "factories",
+   "path": "factories.json",
+   "title": "Factories",
+   "description": "Establishments keyed by FDA Establishment Identifier (FEI), with registration status, EPA ECHO and TRI 2025, BSI and regional evidence, Indian pollution board orders, reviewed wastewater routing and the EU pollutant register's archive (2007–2019). Coordinates range from reported facilities to locality proxies.",
+   "format": "json",
+   "mediatype": "application/json",
+   "encoding": "utf-8",
+   "bytes": 1258885,
+   "hash": "sha256:ec9e5a2c90b199d0c515a346a670de2f894e1d9499adee4779db1521ef74fd69",
    "layout": "keyed by fei",
    "record_count": 995,
    "schema": {
@@ -890,6 +986,11 @@
       "description": "Where a public document says the site sends its wastewater"
      },
      {
+      "name": "tri_2025",
+      "type": "object",
+      "description": "US EPA Toxics Release Inventory (2025) site-wide annual estimates joined strictly by EPA FRS ID. Off-site transfers are not releases. Never alters tier or compliance flags"
+     },
+     {
       "name": "eprtr_archive",
       "type": "object",
       "description": "EU pollutant register archive, 2007–2019. General industrial pollutants only, no antibiotics. Sets no tier or flag"
@@ -977,6 +1078,10 @@
     {
      "title": "DailyMed SPL XML",
      "path": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm"
+    },
+    {
+     "title": "US EPA Toxics Release Inventory (2025)",
+     "path": "https://data.epa.gov/efservice/downloads/tri/mv_tri_basic_download/2025_US/csv"
     },
     {
      "title": "BSI Antibiotic Manufacturing Standard directory",
@@ -1541,6 +1646,10 @@
      "path": "https://download.medicaid.gov/data/sdud2025_updated11242026.csv"
     },
     {
+     "title": "US EPA Toxics Release Inventory (2025)",
+     "path": "https://data.epa.gov/efservice/downloads/tri/mv_tri_basic_download/2025_US/csv"
+    },
+    {
      "title": "AMR Industry Alliance Table 1",
      "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf"
     },
@@ -1972,8 +2081,8 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 4188,
-   "hash": "sha256:228c71f77920416c4ce2523c64a3f2f653d2b6950c88644d8d00fa6c5bedd168",
+   "bytes": 4189,
+   "hash": "sha256:6c17d42c306ba2f827523363fbef6e489698834ad4f1a52c620731bb49406c49",
    "layout": "object",
    "record_count": 1,
    "schema": {

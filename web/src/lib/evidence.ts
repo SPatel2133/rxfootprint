@@ -31,9 +31,14 @@ export interface EvidenceRow {
   detail: string;
   /** This build leaves the source out, so the status is a placeholder, not a search result. */
   unchecked?: true;
+  /** Antibiotic-only standard that does not apply to everyday non-antibiotic drugs. */
+  notApplicable?: true;
+  /** DailyMed label has not yet been read, so unresolved must not imply the label was checked and blank. */
+  notFetched?: true;
 }
 
-export const rowStatusLabel = (r: EvidenceRow): string => (r.unchecked ? "Not checked" : STATUS_LABEL[r.status]);
+export const rowStatusLabel = (r: EvidenceRow): string =>
+  r.notApplicable ? "Not applicable" : r.unchecked ? "Not checked" : r.notFetched && r.status === "unresolved" ? "Label not read" : STATUS_LABEL[r.status];
 
 /** The product record names this site as an API maker. DECRS registrations never count. */
 export const declaresApi = (f: FactoryLink): boolean =>
@@ -252,6 +257,13 @@ export interface MatrixOptions {
  */
 export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site, spl, buildMode }: MatrixOptions = {}): EvidenceRow[] {
   const fdaOnly = isFdaOnly(buildMode);
+  const notApplicable = (key: EvidenceKey): EvidenceRow => ({
+    key,
+    label: EVIDENCE_LABEL[key],
+    status: "unresolved",
+    notApplicable: true,
+    detail: "Antibiotic standard — does not apply to this drug. We found no independent wastewater certification for this type of drug.",
+  });
   const unchecked = (key: EvidenceKey, what: string): EvidenceRow => ({
     key, label: EVIDENCE_LABEL[key], status: "unresolved", unchecked: true, detail: `This FDA-only build does not load ${what}, so this was not checked. Ask the supplier.`,
   });
@@ -259,7 +271,8 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
   const total = sites.length;
   const given = site ? undefined : drug.evidence_summary;
   const row = (key: EvidenceKey, derived: EvidenceStatus, detail: (s: EvidenceStatus) => string): EvidenceRow => {
-    const status = given?.[key] ?? derived;
+    const raw = given?.[key];
+    const status = raw && raw !== "not_applicable" ? raw : derived;
     return { key, label: EVIDENCE_LABEL[key], status, detail: detail(status) };
   };
 
@@ -275,11 +288,20 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
   const sourceFdf = label ? fdfDeclarations(label, "source") : [];
   const sourceApi = label ? apiDeclarations(label, "source") : [];
   /** `direct` is on this product's own label, `viaSource` on the label of the product it was repacked from. */
+  const unreadLabel = drug.spl_status === "not_fetched" && label === null;
   const identity = (key: "api_identity" | "fdf_identity", direct: boolean, viaSource: boolean, detail: (s: EvidenceStatus) => string): EvidenceRow => {
     const fromLabel = direct || (viaSource && label?.source_traversal_status === "verified") ? "documented" : viaSource ? "partially_documented" : "unresolved";
     const fromLink = key === "api_identity" && api.length > 0 ? "documented" : "unresolved";
-    const status = stronger(drug.evidence_summary?.[key] ?? fromLink, fromLabel);
-    return { key, label: EVIDENCE_LABEL[key], status, detail: detail(status) };
+    const raw = drug.evidence_summary?.[key];
+    const summaryStatus = raw && raw !== "not_applicable" ? raw : undefined;
+    const status = stronger(summaryStatus ?? fromLink, fromLabel);
+    return {
+      key,
+      label: EVIDENCE_LABEL[key],
+      status,
+      ...(unreadLabel && status === "unresolved" ? { notFetched: true as const } : {}),
+      detail: detail(status),
+    };
   };
   const viaSource = (found: typeof sourceFdf, role: string) => {
     const chain = sourceChain(label!);
@@ -317,7 +339,7 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
 
   /** These three are questions about a site, so without one there was nothing to look up. */
   const noSite = (r: EvidenceRow): EvidenceRow =>
-    textOnly(sites) && !r.unchecked && r.status === "unresolved" && NOT_CREDITED[r.key] ? { ...r, detail: NOT_CREDITED[r.key]! } : total > 0 || r.unchecked || r.status !== "unresolved" || r.key.endsWith("_identity") ? r : { ...r, detail: "No factory is linked to this product, so there is no site to check." };
+    r.notApplicable ? r : textOnly(sites) && !r.unchecked && r.status === "unresolved" && NOT_CREDITED[r.key] ? { ...r, detail: NOT_CREDITED[r.key]! } : total > 0 || r.unchecked || r.status !== "unresolved" || r.key.endsWith("_identity") ? r : { ...r, detail: "No factory is linked to this product, so there is no site to check." };
 
   const rows = [
     identity("api_identity", labelApi.length > 0, sourceApi.length > 0, (status) => {
@@ -333,6 +355,9 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
       if (status !== "unresolved") return "Our data records an API declaration for this product, but its detail has not loaded.";
       const named = unmatched.filter((d) => apiDeclarations(label!).includes(d));
       if (named.length > 0) return noFacility(named);
+      if (unreadLabel) {
+        return "FDA label on DailyMed has not yet been read for this product. Historical ProPublica records name no active-ingredient maker.";
+      }
       return "No record names the site that made the active ingredient for this NDC.";
     }),
     // A link without a stated role is not evidence of finished-dose manufacture. Only the label's own declaration is.
@@ -345,11 +370,16 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
       if (textOnly(sites)) return `Text on ${textLabel(sites)} names a maker and place that match ${namesEnd(sites)} No facility ID confirms it, so the finished-dose site stays open.`;
       if (label && isRepackLabel(label)) return "The FDA label declares repacking or relabeling, and names no manufacturing site.";
       if (label && declaredOnLabel(label)) return "The FDA label declares operations for this NDC, but none of them is manufacture.";
+      if (unreadLabel) {
+        return unstated.length > 0
+          ? "FDA label on DailyMed has not yet been read for this product. Historical ProPublica records link a site without stating its manufacturing role."
+          : "FDA label on DailyMed has not yet been read for this product, and no factory is on record.";
+      }
       return unstated.length > 0
         ? `FDA data links ${plural(unstated.length, "site")} to this NDC but does not say what ${unstated.length === 1 ? "it" : "each"} did.`
         : "No linked site is identified as the finished-dose maker.";
     }),
-    fdaOnly ? unchecked("certificate_scope", "BSI or other third-party certificates") : row("certificate_scope", scope === "in_scope" ? (certified.length === total ? "documented" : "partially_documented") : scope === "unconfirmed" ? "partially_documented" : "unresolved", () => {
+    !drug.is_antibiotic ? notApplicable("certificate_scope") : fdaOnly ? unchecked("certificate_scope", "BSI or other third-party certificates") : row("certificate_scope", scope === "in_scope" ? (certified.length === total ? "documented" : "partially_documented") : scope === "unconfirmed" ? "partially_documented" : "unresolved", () => {
       if (scope === "in_scope") {
         const cited = certified.map((f) => f.bsi_scope_detail).filter(Boolean).join(" ");
         return cited || `A BSI certificate at ${of(certified.length, total).toLowerCase()} names this drug. It covers only the stage and products it lists.`;
@@ -369,7 +399,7 @@ export function evidenceMatrix(drug: Drug, factories: FactoryMap | null, { site,
       if (sites.some((f) => holdsBsiCertificate(recordOf(f, factories)))) return CERTIFIED_ELSEWHERE;
       return "Not in our reviewed BSI set for this product and stage. The set is not a complete list of certificates.";
     }),
-    fdaOnly ? unchecked("company_reporting", "the AMR Benchmark or company disclosures") : row("company_reporting", isPublic ? "partially_documented" : "unresolved", (status) => {
+    !drug.is_antibiotic ? notApplicable("company_reporting") : fdaOnly ? unchecked("company_reporting", "the AMR Benchmark or company disclosures") : row("company_reporting", isPublic ? "partially_documented" : "unresolved", (status) => {
       if (isPublic) return "A company behind the linked sites publishes some information. It covers the company, not this site or product.";
       if (status !== "unresolved") return "A company behind a linked site publishes general information without results against antibiotic limits, or reported confidentially to the AMR Benchmark. A buyer cannot check it in public.";
       return oneLine(
@@ -397,10 +427,12 @@ export interface Verdict {
 /** The matrix as a count, for the top of the drawer. Built from the same rows, so it cannot say more than they do. */
 export function evidenceVerdict(drug: Drug, rows: EvidenceRow[], spl: SplMap | null | undefined): Verdict {
   const label = splFor(spl, drug.ndc);
-  const status = (key: EvidenceKey) => rows.find((r) => r.key === key && !r.unchecked)?.status;
-  const checked = rows.filter((r) => !r.unchecked);
+  const rowOf = (key: EvidenceKey) => rows.find((r) => r.key === key && !r.unchecked && !r.notApplicable);
+  const status = (key: EvidenceKey) => rowOf(key)?.status;
+  const checked = rows.filter((r) => !r.unchecked && !r.notApplicable);
   const documented = checked.filter((r) => r.status === "documented").length;
-  const [fdf, api, certificate] = [status("fdf_identity"), status("api_identity"), status("certificate_scope")];
+  const [fdfRow, apiRow] = [rowOf("fdf_identity"), rowOf("api_identity")];
+  const [fdf, api, certificate] = [fdfRow?.status, apiRow?.status, status("certificate_scope")];
   const own = label && fdfDeclarations(label).some((d) => d.fei);
   const sourceMatched = label && fdfDeclarations(label, "source").some((d) => d.fei);
   const unmatched = (list: SplDeclaration[]) => list.some((d) => !d.fei);
@@ -411,11 +443,13 @@ export function evidenceVerdict(drug: Drug, rows: EvidenceRow[], spl: SplMap | n
       ? own ? "Label declares finished-dose site" : label ? (sourceMatched || !unmatched(fdfDeclarations(label, "source")) ? "Source product’s label declares finished-dose site" : "Source product’s label declares finished-dose site, with no matched facility") : "Finished-dose site documented"
       : fdf === "partially_documented" ? "Finished-dose site partly documented"
         : label && isRepackLabel(label) ? "Label declares repacking only"
-          : label && unmatched(fdfDeclarations(label)) ? "Label names a finished-dose maker with no matched facility" : "Finished-dose site unresolved",
+          : label && unmatched(fdfDeclarations(label)) ? "Label names a finished-dose maker with no matched facility"
+            : fdfRow?.notFetched ? "Finished-dose site unresolved (FDA label not yet read)" : "Finished-dose site unresolved",
     api === "documented" ? "API maker named"
       : api === "partially_documented" ? "API maker partly documented"
         : drug.factories.some(declaresApi) ? "API maker named only in historical data"
-          : label && unmatched(apiDeclarations(label)) ? "Label names an API maker with no matched facility" : "API maker undisclosed",
+          : label && unmatched(apiDeclarations(label)) ? "Label names an API maker with no matched facility"
+            : apiRow?.notFetched ? "API maker not named (FDA label not yet read)" : "API maker undisclosed",
     certificate === "documented" && "certificate covers this product",
     certificate === "partially_documented" && "certificate scope partly confirmed",
     status("regulatory_record") === "compliance_flag" && "compliance record at a linked site",
@@ -488,14 +522,29 @@ export function plainAnswer(drug: Drug, rows: EvidenceRow[], spl: SplMap | null 
   else if (own.api.unmatched.length > 0) sentences.push(`The FDA label names ${declaredNames(own.api.unmatched)} for the active ingredient, with no FDA facility ID we could match`);
   else apiKnown = false;
 
-  if (makerKnown && !apiKnown) sentences.push("No public record we found says who made the active ingredient");
-  if (!makerKnown && apiKnown) sentences.push("No public record we found says who made the finished product");
+  const unreadLabel = drug.spl_status === "not_fetched" && !label;
+  if (makerKnown && !apiKnown) {
+    sentences.push(
+      unreadLabel
+        ? "Historical ProPublica records do not name who made the active ingredient, and this product’s DailyMed FDA label has not yet been read"
+        : "No public record we found says who made the active ingredient",
+    );
+  }
+  if (!makerKnown && apiKnown) {
+    sentences.push(
+      unreadLabel
+        ? "Historical ProPublica records do not say who made the finished product, and this product’s DailyMed FDA label has not yet been read"
+        : "No public record we found says who made the finished product",
+    );
+  }
   if (!makerKnown && !apiKnown) {
     sentences.push(
       label && isRepackLabel(label) ? "The FDA label declares only repacking or relabeling, so we do not know who made the product or its active ingredient"
         : label && declaredOnLabel(label) ? "The FDA label declares other work but no manufacture, so we do not know who made the product or its active ingredient"
-          : drug.factories.length === 0 || textOnly(drug.factories) ? "We do not know who made it, or who made the active ingredient"
-            : `They do not say what ${drug.factories.length === 1 ? "that site" : "each site"} did, or who made the active ingredient`,
+          : unreadLabel && drug.factories.length > 0 ? "Historical ProPublica records do not say what each linked site did or who made the active ingredient, and this product’s DailyMed FDA label has not yet been read"
+            : unreadLabel ? "This product’s DailyMed FDA label has not yet been read, and no factory is on record"
+              : drug.factories.length === 0 || textOnly(drug.factories) ? "We do not know who made it, or who made the active ingredient"
+                : `They do not say what ${drug.factories.length === 1 ? "that site" : "each site"} did, or who made the active ingredient`,
     );
   }
   return sentences.map(closed).join(" ");
@@ -551,7 +600,7 @@ export function governingTarget(p: IngredientPnec): { value: number; endpoint: "
 export const targetMeaning = (endpoint: "resistance" | "ecology"): string =>
   `Below this, the antibiotic is not expected to ${endpoint === "ecology" ? "harm aquatic life" : "promote resistant bacteria"}. This is a target, not a measurement from any factory.`;
 
-export const openGaps = (rows: EvidenceRow[]): EvidenceRow[] => rows.filter((r) => r.status !== "documented");
+export const openGaps = (rows: EvidenceRow[]): EvidenceRow[] => rows.filter((r) => !r.notApplicable && r.status !== "documented");
 
 /**
  * Reasons one headline badge would mislead: linked sites differ, or a documented

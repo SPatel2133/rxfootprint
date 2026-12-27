@@ -6,7 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { isFdaOnly } from "@/lib/buildMode";
 import { canadianDinIn } from "@/lib/canada/din";
-import { dataOf, useBuildMode, useDataset } from "@/lib/data";
+import { CABINET_CATEGORIES, categoryOf, isCategoryId } from "@/lib/categories";
+import { dataOf, useBuildMode, useDataset, useFullCatalog } from "@/lib/data";
 import { leaveDrawerEntry, pushDrawerEntry, replaceUrl } from "@/lib/drawerHistory";
 import { number, place, plural, siteName } from "@/lib/format";
 import { indexesFor } from "@/lib/indexes";
@@ -14,16 +15,17 @@ import { ndcKeys } from "@/lib/ndc";
 import { FILTERS, filtersFor, matchesFilter, searchDrugs, suggestQueries, type Filter } from "@/lib/search";
 import { unlinkedText } from "@/lib/findings";
 import { isLabelTextLink, LABEL_TEXT_TAG, outsideBsiScope } from "@/lib/tiers";
-import type { Drug, FactoryMap, Tier } from "@/lib/types";
+import type { Drug, DrugCategory, EverydaySummary, FactoryMap, Tier } from "@/lib/types";
 import { DrugDrawer } from "./DrugDrawer";
+import { EverydayGapChart } from "./EverydayGapChart";
 import { MixedTag } from "./Evidence";
 import { FindingsStrip, WorkedExample } from "./Findings";
 import { NdcHelp, NdcHelpToggle } from "./NdcHelp";
 import { SiteLink } from "./SiteLink";
 import { Term } from "./Term";
-import { LoadError, ScopeNote, Skeleton, SkeletonRows, TierBadge, TierBar } from "./ui";
+import { LoadError, RecordStatusBadge, ScopeNote, Skeleton, SkeletonRows, TierBadge, TierBar } from "./ui";
 
-const QUICK = ["Amoxicillin 500 mg", "Augmentin", "Ciprofloxacin", "Ceftriaxone 1 g", "Metformin"];
+const QUICK = ["Ibuprofen", "Metformin", "Atorvastatin", "Sertraline", "Amoxicillin 500 mg", "Augmentin"];
 const PAGE = 25;
 const COLUMNS = "md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_16px_minmax(0,1.25fr)_auto_16px]";
 /** With more labelers than this, a name and a strength do not say which bottle the reader holds. */
@@ -90,10 +92,16 @@ export function ResultRow({ drug: d, factories, onOpen }: { drug: Drug; factorie
             </span>
           )}
         </span>
-        <span className="md:w-[218px]">
-          <TierBadge tier={d.best_tier} />
-          <ScopeNote outside={outsideBsiScope(d, factories)} />
-          <MixedTag drug={d} />
+        <span className="md:w-[236px]">
+          {d.is_antibiotic ? (
+            <>
+              <TierBadge tier={d.best_tier} />
+              <ScopeNote outside={outsideBsiScope(d, factories)} />
+              <MixedTag drug={d} />
+            </>
+          ) : (
+            <RecordStatusBadge drug={d} factories={factories} />
+          )}
         </span>
         <ChevronRight className="hidden size-4 text-ink-2 md:block" aria-hidden="true" />
       </button>
@@ -110,20 +118,28 @@ const TASKS = [
 ];
 
 const filterFrom = (p: { get(name: string): string | null }): Filter => FILTERS.find((f) => f.id === p.get("filter"))?.id ?? "all";
+const catFrom = (p: { get(name: string): string | null }): "all" | DrugCategory => {
+  const c = p.get("cat");
+  return isCategoryId(c) ? c : "all";
+};
 
-export function DrugLookup() {
+export function DrugLookup({ initialEveryday = null }: { initialEveryday?: EverydaySummary | null } = {}) {
   const params = useSearchParams();
-  const { state, retry } = useDataset("search_index");
-  const total = dataOf(useDataset("meta").state)?.counts.total_drugs;
+  const { baseState, factoriesState, drugs: loadedDrugs, factories, everydayLoading } = useFullCatalog();
+  const state = baseState.state;
+  const retry = baseState.retry;
+  const meta = dataOf(useDataset("meta").state);
+  const total = meta?.counts.total_drugs;
+  const everydaySummary = meta?.everyday_summary ?? initialEveryday ?? null;
   const mode = useBuildMode();
   const fdaOnly = isFdaOnly(mode);
   const filters = filtersFor(mode);
-  const drugs = dataOf(state) ?? NO_DRUGS;
-  const factoryData = useDataset("factories", state.status === "ready");
-  const factories = dataOf(factoryData.state);
+  const drugs = loadedDrugs ?? NO_DRUGS;
+  const baseDrugs = dataOf(state) ?? NO_DRUGS;
 
   const [query, setQuery] = useState(() => params.get("q") ?? "");
   const [chosenFilter, setFilter] = useState<Filter>(() => filterFrom(params));
+  const [category, setCategory] = useState<"all" | DrugCategory>(() => catFrom(params));
   // A link can name a filter this build has no data for.
   const filter = filters.some((f) => f.id === chosenFilter) ? chosenFilter : "all";
   const [openNdc, setOpenNdc] = useState(() => params.get("ndc"));
@@ -135,10 +151,11 @@ export function DrugLookup() {
   const address = useCallback((ndc: string | null) => {
     const p = new URLSearchParams();
     if (deferredQuery.trim()) p.set("q", deferredQuery.trim());
+    if (category !== "all") p.set("cat", category);
     if (chosenFilter !== "all") p.set("filter", chosenFilter);
     if (ndc) p.set("ndc", ndc);
     return p.size ? `/?${p}` : "/";
-  }, [deferredQuery, chosenFilter]);
+  }, [deferredQuery, category, chosenFilter]);
 
   useEffect(() => {
     const url = address(openNdc);
@@ -152,6 +169,7 @@ export function DrugLookup() {
       const p = new URLSearchParams(window.location.search);
       setOpenNdc(p.get("ndc"));
       setFilter(filterFrom(p));
+      setCategory(catFrom(p));
       setQuery((q) => (q.trim() === (p.get("q") ?? "") ? q : (p.get("q") ?? "")));
     };
     window.addEventListener("popstate", onPop);
@@ -161,8 +179,10 @@ export function DrugLookup() {
   const hits = useMemo(() => searchDrugs(indexesFor(drugs, factories).search, deferredQuery), [drugs, factories, deferredQuery]);
   const found = useMemo(() => {
     const { withAlternative } = indexesFor(drugs, factories);
-    return hits.filter((d) => matchesFilter(d, filter, (x) => withAlternative.has(x.ndc)));
-  }, [drugs, factories, hits, filter]);
+    return hits.filter((d) =>
+      (category === "all" || categoryOf(d) === category) && matchesFilter(d, filter, (x) => withAlternative.has(x.ndc)),
+    );
+  }, [drugs, factories, hits, category, filter]);
   // A company picked for one search means nothing in the next, unless that one finds it too.
   const labeler = pickedLabeler !== null && deferredQuery.trim() && found.some((d) => d.labeler === pickedLabeler) ? pickedLabeler : null;
   const results = useMemo(() => (labeler === null ? found : found.filter((d) => d.labeler === labeler)), [found, labeler]);
@@ -197,7 +217,7 @@ export function DrugLookup() {
   );
 
   const filterText = filterLabel(FILTERS.find((f) => f.id === filter)!);
-  const missingNdc = state.status === "ready" && openNdc && !openDrug ? openNdc : null;
+  const missingNdc = state.status === "ready" && !everydayLoading && openNdc && !openDrug ? openNdc : null;
 
   const open = (ndc: string) => {
     // An option picked inside the drawer replaces the product, so one Back still closes it.
@@ -278,6 +298,36 @@ export function DrugLookup() {
 
       <section aria-label="Results" className={`shell min-h-[1100px] ${searching ? "pt-3 sm:pt-5" : "pt-5"}`}>
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <div role="group" aria-label="Medicine cabinet category" className="flex gap-1.5 py-0.5 sm:flex-wrap">
+            <button
+              type="button"
+              className="chip px-2.5 text-[13px]"
+              aria-pressed={category === "all"}
+              onClick={() => {
+                setCategory("all");
+                setLimit(PAGE);
+              }}
+            >
+              All drugs
+            </button>
+            {CABINET_CATEGORIES.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className="chip px-2.5 text-[13px]"
+                aria-pressed={category === c.id}
+                onClick={() => {
+                  setCategory(category === c.id ? "all" : c.id);
+                  setLimit(PAGE);
+                }}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="-mx-4 mt-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <div role="group" aria-label="Filter results" className="flex gap-2 py-0.5 sm:flex-wrap">
             {filters.map((f) => (
               <button
@@ -342,7 +392,7 @@ export function DrugLookup() {
               <p className="mt-1 max-w-[70ch] text-sm text-ink-2">
                 {fdaOnly
                   ? "This build holds antibiotics whose FDA label names a registered site."
-                  : "The index holds the antibiotics we could trace and a set of common generics."}{" "}
+                  : "The index holds US prescription antibiotics and everyday prescription generics (over-the-counter products are outside our prescription factory source)."}{" "}
                 A missing product may simply be outside it. Check for dropped leading zeros, or search by drug name.
               </p>
             </div>
@@ -362,14 +412,17 @@ export function DrugLookup() {
         )}
 
         <div className={searching ? "mt-3" : "mt-5"}>
+          {!searching && filter === "all" && (
+            <EverydayGapChart summary={everydaySummary} category={category} />
+          )}
           {state.status === "loading" && (
             <>
-              {!searching && filter === "all" && <Skeleton className="mb-6 min-h-[27rem] !rounded-card md:min-h-[13.5rem]" />}
+              {!searching && filter === "all" && !everydaySummary && <Skeleton className="mb-6 min-h-[24rem] !rounded-card sm:min-h-[21.5rem]" />}
               <SkeletonRows label="Loading the drug index" />
             </>
           )}
           {state.status === "error" && <LoadError what="the drug index" message={state.message} onRetry={retry} />}
-          {state.status === "ready" && results.length === 0 && (
+          {state.status === "ready" && results.length === 0 && !everydayLoading && (
             <div className="card p-6">
               <p className="font-medium">
                 {query.trim() ? `Nothing matches “${query.trim()}”` : "Nothing matches"}
@@ -391,9 +444,14 @@ export function DrugLookup() {
               )}
               <p className="mt-3 max-w-[65ch] text-sm text-ink-2">
                 This search holds {plural(drugs.length, "product")}:{" "}
-                {fdaOnly ? "antibiotics whose FDA label names a registered site" : "the antibiotics we could trace and a set of common generics"}. A missing drug may simply be outside it.
+                {fdaOnly ? "antibiotics whose FDA label names a registered site" : "US prescription antibiotics and everyday prescription generics (over-the-counter products are outside our prescription factory source)"}. A missing drug may simply be outside it.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
+                {category !== "all" && (
+                  <button type="button" className="btn" onClick={() => setCategory("all")}>
+                    All categories
+                  </button>
+                )}
                 {filter !== "all" && (
                   <button type="button" className="btn" onClick={() => setFilter("all")}>
                     Remove filter
@@ -412,16 +470,17 @@ export function DrugLookup() {
           )}
           {results.length > 0 && (
             <>
-              {!searching && filter === "all" && <WorkedExample drugs={drugs} onOpen={open} />}
+              {!searching && filter === "all" && category === "all" && <WorkedExample drugs={drugs} onOpen={open} />}
               {/* One line on a phone, where the first result has to share the screen with the search box. */}
               <p className="mb-2 text-[13px] text-ink-2 sm:text-[15px]">
                 <strong className="font-semibold text-ink">{plural(results.length, "product")}</strong> · {plural(summary.labelers, "labeler")}
                 {/* The split takes a second line on a phone, so it waits until no search is under way. */}
                 {unlinked.length > 0 && ` · ${unlinkedText(unlinked.length, searching ? 0 : unlinked.filter((d) => d.anda_leads).length)}`}
+                {everydayLoading && " · loading full everyday catalog…"}
               </p>
-              {factoryData.state.status === "error" && (
+              {factoriesState.state.status === "error" && (
                 <div className="mb-4">
-                  <LoadError what="the factory records, so BSI certificate scope is not checked" message={factoryData.state.message} onRetry={factoryData.retry} />
+                  <LoadError what="the factory records, so BSI certificate scope is not checked" message={factoriesState.state.message} onRetry={factoriesState.retry} />
                 </div>
               )}
               <div className="card overflow-hidden">
@@ -430,7 +489,7 @@ export function DrugLookup() {
                   <span>Bottle label</span>
                   <span />
                   <span>Linked factory</span>
-                  <span className="w-[218px]">Accountability</span>
+                  <span className="w-[236px]">Accountability</span>
                   <span />
                 </div>
                 <ul className="divide-y divide-line">
@@ -464,7 +523,7 @@ export function DrugLookup() {
               </div>
             </>
           )}
-          {!searching && filter === "all" && <FindingsStrip drugs={dataOf(state)} />}
+          {!searching && filter === "all" && <FindingsStrip drugs={baseDrugs} />}
         </div>
       </section>
 

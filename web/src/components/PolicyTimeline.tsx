@@ -17,6 +17,10 @@ const SUPREME_COURT_ORDER = "https://api.sci.gov.in/supremecourt/2022/25732/2573
 const MINISTRY_AFFIDAVIT =
   "https://www.greentribunal.gov.in/sites/default/files/news_updates/ADDITIONAL%20AFFIDAVIT%20BY%20R-76%20MOEF%20&%20CC%20in%20OA%20NO.%20497%20of%202024%20News%20item%20titled%20Impact%20of%20Pharmaceutical%20toxicity%20on%20the%20environment%20and%20its%20regulatory%20aspects.pdf";
 const EU_DIRECTIVE = "https://eur-lex.europa.eu/eli/dir/2026/2649/oj/eng";
+const EU_UWWTD = "https://eur-lex.europa.eu/eli/dir/2024/3019/oj/eng";
+const EU_WATCHLIST = "https://eur-lex.europa.eu/eli/dec_impl/2025/439/oj/eng";
+const EU_WATER = "https://eur-lex.europa.eu/eli/dir/2026/805/oj/eng";
+const ROPES_GRAY_C193 = "https://www.ropesgray.com/en/insights/viewpoints/2026/10/102o41b/advocate-generals-opinion-raises-evidential-bar-for-eu-environmental-legislation";
 
 /** Checked against the linked sources on 25 December 2026. */
 export const MILESTONES: Milestone[] = [
@@ -62,6 +66,24 @@ export const MILESTONES: Milestone[] = [
     source: { label: "WHO 2024", url: "https://www.who.int/publications/i/item/9789240097254" },
   },
   {
+    when: "28 Feb 2025", dateTime: "2025-02-28", where: "European Union", status: "In effect",
+    what: "Implementing Decision (EU) 2025/439 updates the EU surface-water watch list to include everyday drugs such as metformin, fluoxetine, and propranolol.",
+    limit: "Monitoring only — not a factory discharge limit. It repeals Decision (EU) 2022/1307, which listed venlafaxine.",
+    source: { label: "Implementing Decision (EU) 2025/439", url: EU_WATCHLIST },
+  },
+  {
+    when: "11 May 2026", dateTime: "2026-05-11", where: "European Union", status: "In effect",
+    what: "Directive (EU) 2026/805 enters into force with surface-water quality standards for ibuprofen (0.14 µg/L), diclofenac (0.04 µg/L), carbamazepine (2.5 µg/L), and estradiol (0.00018 µg/L).",
+    limit: "These are EU river standards, not factory effluent limits or US rules. Transposition is due 22 Dec 2027; good status by 22 Dec 2039.",
+    source: { label: "Directive (EU) 2026/805", url: EU_WATER },
+  },
+  {
+    when: "3 Sep 2026", dateTime: "2026-09-03", where: "European Union", status: "Proposed",
+    what: "In CJEU Case C-193/25, the Advocate General proposes annulling Directive (EU) 2024/3019 Article 9 (requiring drug and cosmetics producers to pay at least 80% of quaternary sewage treatment costs, due 31 Dec 2028).",
+    limit: "An Advocate General opinion is not a final judgment. The directive remains formally in force while the court decides.",
+    source: { label: "Case C-193/25 summary (Ropes & Gray); Directive (EU) 2024/3019", url: ROPES_GRAY_C193 },
+  },
+  {
     when: "Nov 2026", dateTime: "2026-11-06", where: "India", status: "Proposed",
     what: "Draft rule G.S.R. 983(E) would treat antimicrobials as “new drugs”. Makers would need central permission before they apply for a state manufacturing licence.",
     limit: "It concerns product quality and licensing. It sets no wastewater limit, and the text was open for comment.",
@@ -69,8 +91,8 @@ export const MILESTONES: Milestone[] = [
   },
   {
     when: "23 Dec 2026", dateTime: "2026-12-23", where: "European Union", status: "In effect",
-    what: "Directive (EU) 2026/2649 enters into force. For an antimicrobial, the environmental risk assessment (ERA) must cover resistance selection from manufacturing, use and disposal.",
-    limit: "Member states do not have to apply it yet. See December 2028.",
+    what: "Directive (EU) 2026/2649 enters into force. Under Article 23(4), environmental risk assessments for antimicrobials must cover resistance selection across the manufacturing supply chain, use, and disposal.",
+    limit: "No matching manufacturing-chain duty appears for non-antibiotic everyday drugs. Member states do not have to apply the directive until December 2028.",
     source: { label: "Directive (EU) 2026/2649", url: EU_DIRECTIVE },
   },
   {
@@ -105,8 +127,13 @@ export function PolicyTimeline() {
     <section id="policy" className="shell mt-16 scroll-mt-28">
       <h2 className="text-[26px] font-semibold sm:text-3xl">Rules are moving from guidance to purchasing</h2>
       <p className="mt-3 max-w-[70ch] text-ink-2 sm:text-base">
-        Few rules limit antibiotics in factory wastewater directly. Buyers and drug regulators are starting to ask for
-        evidence instead. Status is as of 25 December 2026.
+        Few rules limit pharmaceuticals in factory wastewater directly. In the US,{" "}
+        <Source href="https://www.law.cornell.edu/cfr/text/40/439.1">40 CFR 439.1(m)(1)</Source> excludes active anti-microbial materials from regulated process wastewater, and{" "}
+        <Source href="https://www.law.cornell.edu/cfr/text/21/25.31">21 CFR 25.31</Source> exempts many drug approvals expected to stay below 1 ppb in water from environmental assessment.
+        Buyers and regulators are starting to ask for evidence instead. Status is as of 26 December 2026.
+      </p>
+      <p className="mt-2 max-w-[70ch] text-sm text-ink-2">
+        Notice: Directive (EU) 2024/3019 (<Source href={EU_UWWTD}>text</Source>) sets an 80% producer-pays rule for advanced sewage treatment due 31 Dec 2028, currently challenged in CJEU Case C-193/25.
       </p>
       <ol className="mt-6 border-l border-line-strong">
         {MILESTONES.map((m) => (

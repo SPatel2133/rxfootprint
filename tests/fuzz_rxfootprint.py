@@ -12,7 +12,17 @@ from xml.etree import ElementTree
 from xml.etree.ElementTree import ParseError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pipeline import equivalence, geocode, label_prose, medicaid, sources, spl
+from pipeline import (
+    categories,
+    equivalence,
+    everyday,
+    geocode,
+    label_prose,
+    medicaid,
+    sources,
+    spl,
+    tri,
+)
 from pipeline import who_rules as who
 
 ROUNDS = 400
@@ -492,6 +502,77 @@ def polygon(case):
     check(not geocode.verified_pin(dict(site, registered_address="Plot 1, District, Gujarat 382214, India (IND)"), row), proof)
 
 
+def everyday_roundtrip(case):
+    """everyday.encode/decode roundtrips cleanly and keeps non-antibiotic defaults intact."""
+    records, facs = case
+    payload = everyday.encode(records, facs)
+    check(payload["version"] == 1 and payload["n"] == len(records), payload)
+    decoded = everyday.decode(payload, facs)
+    check(len(decoded) == len(records), (len(decoded), len(records)))
+    for orig, got in zip(records, decoded):
+        for k in ("ndc", "generic_name", "labeler", "category", "best_tier", "spl_status", "site_link_status"):
+            check(got.get(k) == orig.get(k), (k, orig.get(k), got.get(k)))
+        for k in everyday.OMIT_FALSE_OR_NULL:
+            expected = orig.get(k)
+            if expected in (None, False):
+                check(k not in got or got[k] in (None, False), (k, got.get(k)))
+            else:
+                check(got.get(k) == expected, (k, expected, got.get(k)))
+        check(got["is_antibiotic"] is False and got["pnec_ng_l"] is None, got)
+        check(got["more_documented_alternatives"] == [] and got["has_more_documented_option"] is False, got)
+        check([f["fei"] for f in got["factories"]] == [f["fei"] for f in orig["factories"]], got["factories"])
+        for of, gf in zip(orig["factories"], got["factories"]):
+            for k in (*everyday.SITE_FIELDS, "tier", "linkage_method"):
+                check(gf.get(k) == of.get(k), (k, of.get(k), gf.get(k)))
+
+
+def category_check(case):
+    """categories.classify is deterministic, valid, and gives antibiotics priority."""
+    name, ingredients, classes, is_ab = case
+    first = categories.classify(name, ingredients, classes, is_ab)
+    second = categories.classify(name, ingredients, classes, is_ab)
+    check(first == second, (first, second))
+    check(first in categories.CATEGORY_LABELS, first)
+    if is_ab:
+        check(first == "antibiotics", first)
+
+
+def non_ab_options_check(case):
+    """Non-antibiotics never receive environmental alternatives even against certified equivalents."""
+    group, tier, te_code = case
+    target = {
+        "ndc": "0001-0001", "is_antibiotic": False, "ob_group_id": group, "te_code": te_code,
+        "anda": "ANDA-1", "best_tier": "undisclosed", "factories": [{"fei": "1", "tier": "undisclosed"}],
+    }
+    cand = {
+        "ndc": "0002-0002", "is_antibiotic": False, "ob_group_id": group, "te_code": te_code,
+        "anda": "ANDA-2", "best_tier": tier, "factories": [{"fei": "2", "tier": tier}],
+    }
+    equivalence.alternatives([target, cand])
+    check(target["has_more_documented_option"] is False and target["more_documented_alternatives"] == [], target)
+
+
+def tri_check(case):
+    """TRI aggregation converts grams accurately, separates off-site transfers, and strips PII."""
+    rows, target, expected_air, expected_transfer = case
+    out = tri.aggregate_rows(rows, {target}, retrieved_at=DAY)
+    check(set(out) <= {target}, set(out))
+    if not out:
+        return
+    rec = out[target]
+    for k in (
+        "on_site_air_lb", "on_site_water_lb", "on_site_other_lb", "on_site_total_lb",
+        "potw_transfer_lb", "off_site_transfer_lb", "off_site_release_lb",
+    ):
+        check(rec[k] >= 0, (k, rec[k]))
+    check(abs(rec["on_site_air_lb"] - round(expected_air, 1)) <= 0.2, (rec["on_site_air_lb"], expected_air))
+    check(abs(rec["off_site_transfer_lb"] - round(expected_transfer, 1)) <= 0.2, (rec["off_site_transfer_lb"], expected_transfer))
+    check(rec["on_site_total_lb"] <= rec["on_site_air_lb"] + rec["on_site_water_lb"] + rec["on_site_other_lb"] + 0.5, rec)
+    blob = json.dumps(rec).lower()
+    for pii in ("contact", "email", "phone", "secret@"):
+        check(pii not in blob, pii)
+
+
 def main(seed):
     rng = random.Random(seed)
     counts, failures = Counter(), Counter()
@@ -739,6 +820,108 @@ def main(seed):
             cleared = dict(conflict, NPDESViolations=[], DMRValueNmbr="1", ExceedencePct=None)
             run("DMR tie", [conflict, cleared], tie)
             run("DMR finite", [row(str(rank), "ENF", rng.choice(["NaN", "Infinity", "1e400"]))], finite)
+
+        # v10.0.0 everyday catalog, category classifier, non-antibiotic option gate, and TRI aggregation.
+        fac_keys = feis[:5]
+        sample_facs = {k: {s: factories[k][s] for s in everyday.SITE_FIELDS} for k in fac_keys}
+        batch = []
+        for j in range(rng.randint(0, 6)):
+            linked = rng.random() < 0.75
+            links = []
+            if linked:
+                for fk in rng.sample(fac_keys, rng.randint(1, min(3, len(fac_keys)))):
+                    links.append({
+                        "fei": fk,
+                        **sample_facs[fk],
+                        "tier": rng.choice(("undisclosed", "epa_flagged")),
+                        "linkage_method": rng.choice(("SPL_DUNS_FEI", "ADDRESS_MATCH")),
+                        "api_mfr": rng.random() < 0.1,
+                        "bsi_certified": False,
+                    })
+            batch.append({
+                "ndc": f"{1000 + j:04d}-{rng.randrange(1000, 9999)}",
+                "generic_name": rng.choice(["ibuprofen", "metformin hydrochloride", "atorvastatin calcium", "sertraline"]),
+                "brand_or_product_name": rng.choice([None, "Advil", "Glucophage"]),
+                "brand_name": rng.choice([None, "Advil"]),
+                "labeler": rng.choice(["Acme Pharma", "Generic Corp"]),
+                "dosage_form": rng.choice(["TABLET", "CAPSULE", None]),
+                "route": rng.choice(["ORAL", None]),
+                "strength": rng.choice(["500 mg", "20 mg", None]),
+                "category": rng.choice(tuple(categories.ALL_CATEGORIES)),
+                "te_code": rng.choice([None, "AB", "AB1"]),
+                "ob_group_id": rng.choice([None, "GRP|TABLET;ORAL|500MG|AB"]),
+                "orange_book_discontinued": rng.random() < 0.2,
+                "anda": rng.choice([None, "ANDA-123456"]),
+                "nda": rng.choice([None, "NDA-012345"]),
+                "best_tier": "epa_flagged" if any(x["tier"] == "epa_flagged" for x in links) else "undisclosed",
+                "spl_status": rng.choice(["not_fetched", "direct_match"]),
+                "site_link_status": "linked" if links else "unlinked_fda_listed",
+                "api_site_declared": rng.random() < 0.05,
+                "has_regulatory_order": rng.random() < 0.05,
+                "medicaid_rx_2025": rng.choice([None, rng.randint(1, 500000)]),
+                "medicaid_spend_2025": rng.choice([None, round(rng.uniform(10, 900000), 2)]),
+                "shared_anda_labeler_count": rng.randint(0, 5),
+                "evidence_summary": {"api_identity": "unresolved", "certificate_scope": "not_applicable"},
+                "evidence_flags": [],
+                "factories": links,
+            })
+        run("everyday roundtrip", (batch, sample_facs), everyday_roundtrip)
+        run(
+            "category classify",
+            (
+                rng.choice(["Ibuprofen", "Atorvastatin calcium", "Metformin", "Amoxicillin", "Unknownium", ""]),
+                rng.sample(["aspirin", "lisinopril", "gabapentin", "levothyroxine", "omeprazole", "albuterol"], rng.randint(0, 2)),
+                rng.sample(["NSAID", "SSRI", "Proton Pump Inhibitor", "Statin", ""], rng.randint(0, 2)),
+                rng.random() < 0.2,
+            ),
+            category_check,
+        )
+        run(
+            "non-ab option gate",
+            ("METFORMIN|TABLET;ORAL|500MG|AB", rng.choice(["bsi_certified", "company_disclosed", "undisclosed"]), rng.choice(["AB", "AB1", "AP"])),
+            non_ab_options_check,
+        )
+        target_frs = "110000000001"
+        tri_rows = []
+        exp_air = 0.0
+        exp_trans = 0.0
+        for j in range(rng.randint(0, 5)):
+            frs = target_frs if rng.random() < 0.7 else "119999999999"
+            unit = rng.choice(["Pounds", "Grams"])
+            fug = rng.choice(["", "0", str(rng.randint(-5, 1000))])
+            stk = str(rng.randint(0, 500))
+            wat = str(rng.randint(0, 200))
+            trans = str(rng.randint(0, 50000))
+            air_val = (max(0.0, float(fug)) if fug else 0.0) + float(stk)
+            if unit == "Grams":
+                air_val *= tri.GRAMS_TO_LB
+                tr_val = float(trans) * tri.GRAMS_TO_LB
+            else:
+                tr_val = float(trans)
+            on_site = air_val + (float(wat) * (tri.GRAMS_TO_LB if unit == "Grams" else 1.0))
+            if frs == target_frs:
+                exp_air += air_val
+                exp_trans += tr_val
+            tri_rows.append({
+                "1. YEAR": str(tri.YEAR),
+                "2. TRIFD": "12345TESTF",
+                "3. FRS ID": frs,
+                "4. FACILITY NAME": "Test Plant",
+                "37. CHEMICAL": rng.choice(["METHANOL", "TOLUENE", "AMMONIA"]),
+                "40. CAS#": "67-56-1",
+                "51. UNIT OF MEASURE": unit,
+                "52. 5.1 - FUGITIVE AIR": fug,
+                "53. 5.2 - STACK AIR": stk,
+                "54. 5.3 - WATER": wat,
+                "66. ON-SITE RELEASE TOTAL": str(round(on_site / (tri.GRAMS_TO_LB if unit == "Grams" else 1.0), 4)),
+                "69. POTW - TOTAL TRANSFERS": "10",
+                "89. OFF-SITE RELEASE TOTAL": "0",
+                "107. 6.2 - TOTAL TRANSFER": trans,
+                "PUBLIC CONTACT NAME": "Jane Doe",
+                "EMAIL ADDRESS": "secret@example.invalid",
+                "PHONE NUMBER": "555-0100",
+            })
+        run("TRI aggregate", (tri_rows, target_frs, exp_air, exp_trans), tri_check)
     print(json.dumps({"seed": seed, "trials": sum(counts.values()), "counts": counts, "failures": failures}))
     return int(bool(failures))
 
