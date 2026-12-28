@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "web/public/data"
 REVIEW = Path(__file__).with_name("accuracy_review.csv")
 SEED = 20261225
-BASELINE = "2fababf"  # The last v5 commit.
+BASELINE = "89ded41"  # The last v5 commit.
 # First match wins, so the rare groups are filled before the common ones.
 STRATA = (
     ("bsi_certified", 15),

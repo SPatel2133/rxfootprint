@@ -2,7 +2,7 @@
 
 ## Resolution status
 
-**Added 25 December 2026, after the audit below. All 11 failing groups now pass, and cheat 4 is closed. Cheat 1 is narrower, not closed.** These fixes are uncommitted. The audit text below is unchanged and describes commit `436c123`.
+**Added 25 December 2026, after the audit below. All 11 failing groups now pass, and cheat 4 is closed. Cheat 1 is narrower, not closed.** These fixes are uncommitted. The audit text below is unchanged and describes commit `d046f3c`.
 
 **Confirmed on final v4 verification run (25 December 2026):** All 65 Python unit tests, all 300 Vitest tests, all 6 fuzzer seeds (23,838 trials total: Python `42`/`1337`/`99999` + Web `42`/`1337`/`99999`), 3 additional unseen seeds (`7`/`2026`/`31337`), `tsc --noEmit`, `next build`, and all 14 headless-Chrome E2E journey steps exited 0 with 0 failures.
 
@@ -37,7 +37,7 @@ The trial counts match the audit, and both harness files predate this report, so
 
 **Open findings.** Across three seeds the two harnesses ran 23,838 trials and printed 1,437 failing inputs in 11 groups. All six runs exited 1. Repeated counterexamples are counted separately. These totals cannot estimate error rates in real data. The largest risks were accepting unsupported evidence, assigning a product on an overflowing dose, and changing an enforcement count by reversing conflicting rows.
 
-The baseline was a clean export of commit `436c123` with the installed web dependencies. I also tested the shared checkout while other changes were in progress. Every fuzzer log matched its baseline replay byte for byte, including the failures. Only the two harnesses and this report are in scope. All recommended fixes below remain for the production owners.
+The baseline was a clean export of commit `d046f3c` with the installed web dependencies. I also tested the shared checkout while other changes were in progress. Every fuzzer log matched its baseline replay byte for byte, including the failures. Only the two harnesses and this report are in scope. All recommended fixes below remain for the production owners.
 
 ## Results
 
@@ -65,7 +65,7 @@ One trial is one generated case, which may invoke several functions and include 
 
 ## Ranked findings and regression cases
 
-Line numbers refer to `436c123`. Where parallel edits shifted the relevant lines, the observed working-copy numbers follow in parentheses. Each **guard** is the case group printed by the corresponding fuzzer. Severity reflects the possible consequence of accepting an input. The synthetic cases do not establish that the published dataset contains it.
+Line numbers refer to `d046f3c`. Where parallel edits shifted the relevant lines, the observed working-copy numbers follow in parentheses. Each **guard** is the case group printed by the corresponding fuzzer. Severity reflects the possible consequence of accepting an input. The synthetic cases do not establish that the published dataset contains it.
 
 | Severity | Location and input | Observed result | Recommended fix and guard |
 | --- | --- | --- | --- |
@@ -136,7 +136,7 @@ uvx --offline ruff check tests/fuzz_rxfootprint.py
 node --check web/tests/fuzz_web.mjs
 ```
 
-For the clean replay I exported `git archive 436c123` into a temporary directory, symlinked the installed web dependencies, and copied only the harnesses into that export. I compared stdout with `cmp` for every seed. On that baseline, two unit-suite passes each reported 52 Python passes and one skipped raw-cache reconciliation, plus 228 Vitest passes. Both harness syntax/lint checks passed.
+For the clean replay I exported `git archive d046f3c` into a temporary directory, symlinked the installed web dependencies, and copied only the harnesses into that export. I compared stdout with `cmp` for every seed. On that baseline, two unit-suite passes each reported 52 Python passes and one skipped raw-cache reconciliation, plus 228 Vitest passes. Both harness syntax/lint checks passed.
 
 The final shared-checkout run passed **57 Python tests and 228 Vitest tests**. Four temporary integration failures in an earlier run during concurrent changes had cleared by then. I replayed all six fuzz commands after that suite pass. All six still exited 1 with byte-identical logs.
 

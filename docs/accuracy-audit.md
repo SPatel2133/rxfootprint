@@ -114,7 +114,7 @@ This says nothing new about AP-rated strength matching in general. No person has
 
 ## Second pass by an AI reviewer (v8.0.1)
 
-**The reviewer was an independent AI model (Claude), not a human second reader.** It was a separate, read-only session that checked the v8.0.0 dataset on 26 December 2026 and changed no code. Do not cite this as a second person's reading. The [AI-assisted readings and findings](v801-ai-label-audit.json) cover v8.0.0 (`c0a25c6`), before both parser fixes. No practitioner review is included.
+**The reviewer was an independent AI model (Claude), not a human second reader.** It was a separate, read-only session that checked the v8.0.0 dataset on 26 December 2026 and changed no code. Do not cite this as a second person's reading. The [AI-assisted readings and findings](v801-ai-label-audit.json) cover v8.0.0 (`b454b6e`), before both parser fixes. No practitioner review is included.
 
 To reproduce the maker and country counts from the repository root with that commit available locally, score the original labels against the saved readings. The current parser has already been tuned on these examples.
 
@@ -126,7 +126,7 @@ from pathlib import Path
 from pipeline.accuracy_audit import score_prose
 
 audit = json.loads(Path("docs/v801-ai-label-audit.json").read_bytes())
-labels = json.loads(subprocess.check_output(["git", "show", "c0a25c6:web/public/data/spl_evidence.json"]))
+labels = json.loads(subprocess.check_output(["git", "show", "b454b6e:web/public/data/spl_evidence.json"]))
 rows = audit["label_audit_summary"]["readings"]
 review = {r["ndc"]: dict(r, country=r["country"] or "") for r in rows}
 print(score_prose([(r["stratum"], r) for r in rows], labels, review))
@@ -171,7 +171,7 @@ On the same 95 readings after both patches, the parser agrees on 81 maker statem
 - All 120 earlier EPA matches, 16 BSI sites, 14 E-PRTR sites and 188 label-text matches retain their addresses and links. Carlsbad Technology's manufacturing address at 5923 Balfour Court also matches [EPA registry 110028198439](https://echo.epa.gov/detailed-facility-report?fid=110028198439). This adds regulatory evidence for 17 products. No tier, flag or option changed.
 - ProPublica's raw coverage now counts the CSV before removing two reassigned rows or adding any label evidence.
 
-The following addresses and FEI-wide operation lists changed from v8.0.1 (`881f6d4`). An FEI can cover several buildings, so a listed operation may take place at a different address.
+The following addresses and FEI-wide operation lists changed from v8.0.1 (`f2f31ea`). An FEI can cover several buildings, so a listed operation may take place at a different address.
 
 | FEI | Registered address before → after | Registered operations before → after |
 |---|---|---|
