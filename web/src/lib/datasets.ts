@@ -1,6 +1,6 @@
 import { validateEverydayPayload, type CompactEverydayPayload } from "./everyday";
 import { TIERS } from "./tiers";
-import type { Company, Drug, FactoryMap, GeoPrecision, GeoSource, GeoSummary, Hotspot, Meta, Pnec, SplMap } from "./types";
+import type { Community, CommunityEvidenceKind, Company, Drug, FactoryMap, GeoPrecision, GeoSource, GeoSummary, Hotspot, Meta, Pnec, SplMap } from "./types";
 
 export interface Datasets {
   meta: Meta;
@@ -10,6 +10,8 @@ export interface Datasets {
   companies: Company[];
   hotspots: Hotspot[];
   pnec_table: Pnec[];
+  /** Optional file: absent from older builds, and empty in an FDA-only one. */
+  communities: Community[];
   /** Optional file: absent from older builds. */
   spl_evidence: SplMap;
 }
@@ -167,6 +169,28 @@ const HOTSPOT: Shape = {
   id, name: text, region: text, lat: latitude, lng: longitude, factory_count: optional(amount), ndc_count: optional(amount), antibiotic_ndc_count: optional(amount),
   key_contaminants: listOf(text), studies: listOf(shaped({ measured_ng_l: optional(amount) })),
 };
+const COMMUNITY_KINDS: Record<CommunityEvidenceKind, true> = {
+  manufacturing_watershed: true, manufacturing_effluent: true, mixed_watershed: true, regulatory_cleanup: true, mixed_river_burden: true, regulatory_records: true,
+};
+const secureUrl: Check = (v) => typeof v === "string" && /^https:\/\/\S+$/.test(v);
+const COMMUNITY_STUDY: Shape = {
+  citation: id, finding: id, url: secureUrl, basis_reviewed: (v) => v === "full_text" || v === "abstract", data_url: optional(secureUrl),
+  measured_api: optional(text), measured_ng_l: optional(distance), cumulative_mean_ng_l: optional(distance), cumulative_max_ng_l: optional(distance),
+  who_pnec_res_ng_l: optional(amount), who_pnec_eco_ng_l: optional(amount), amria_pnec_mic_ng_l: optional(amount), amria_pnec_env_ng_l: optional(amount),
+  pmid: optional(text), pmcid: optional(text),
+};
+const COMMUNITY: Shape = {
+  id, name: id, region: text, country: id, evidence_kind: (v) => typeof v === "string" && Object.hasOwn(COMMUNITY_KINDS, v), feis: listOf(id),
+  factory_count: count, ndc_count: count, antibiotic_ndc_count: count, key_contaminants: listOf(text), summary: text, studies: listOf(shaped(COMMUNITY_STUDY)),
+  lat: nullable(latitude), lng: nullable(longitude), coord_basis: nullable(id),
+  wilkinson_rank: optional(count), cumulative_mean_ng_l: optional(distance), cumulative_max_ng_l: optional(distance),
+  epa_echo_count: optional(count), epa_flagged_count: optional(count), tri_2025_count: optional(count),
+};
+/** A point needs both coordinates and a word on what it stands for. The field at fault, or null. */
+function badMarker({ lat, lng, coord_basis: basis }: Record<string, unknown>): string | null {
+  if (lat === null && lng === null) return basis === null ? null : "coord_basis";
+  return lat === null ? "lat" : lng === null ? "lng" : basis === null ? "coord_basis" : null;
+}
 const PNEC: Shape = {
   generic_name: text, pnec_env_ng_l: nullable(amount), pnec_mic_ng_l: nullable(amount), lowest_pnec_ng_l: nullable(amount),
   who_pnec_res_ng_l: optional(amount), who_pnec_eco_ng_l: optional(amount),
@@ -182,7 +206,7 @@ const SPL: Shape = {
 };
 
 const RECORDS: Record<Exclude<DatasetName, "meta" | "factories" | "spl_evidence" | "everyday">, Shape> = {
-  search_index: DRUG, companies: COMPANY, hotspots: HOTSPOT, pnec_table: PNEC,
+  search_index: DRUG, companies: COMPANY, hotspots: HOTSPOT, communities: COMMUNITY, pnec_table: PNEC,
 };
 
 /** Returns the payload typed, or throws a message fit to show the reader. */
@@ -211,7 +235,19 @@ export function validateDataset<K extends DatasetName>(name: K, payload: unknown
     else for (const [ndc, record] of Object.entries(payload)) check(record, SPL, `label ${ndc}`);
   } else {
     if (!Array.isArray(payload)) fail("expected a list");
-    else payload.forEach((record, i) => check(record, RECORDS[name as keyof typeof RECORDS], `record ${i + 1}`));
+    else {
+      const seen = new Map<unknown, number>();
+      payload.forEach((record, i) => {
+        check(record, RECORDS[name as keyof typeof RECORDS], `record ${i + 1}`);
+        if (name !== "communities") return;
+        const field = badMarker(record as Record<string, unknown>);
+        if (field) fail(`record ${i + 1} has a missing or invalid "${field}"`);
+        // Links, markers and the join with the hotspots all find a place by its ID.
+        const { id: key } = record as { id: string };
+        if (seen.has(key)) fail(`record ${i + 1} has the same "id" as record ${seen.get(key)}: "${key}"`);
+        seen.set(key, i + 1);
+      });
+    }
   }
   return payload as Datasets[K];
 }

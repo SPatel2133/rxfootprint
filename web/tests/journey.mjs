@@ -431,6 +431,15 @@ const includesAll = (text, wanted, where) => {
   for (const w of wanted) check(text.includes(w), `${where} does not show "${w}"`);
 };
 
+/**
+ * Follows a link to another part of the same page. After a press that names itself in the address, Next.js writes that address
+ * once more, about 2 ms later, and undoes a hash set in between. No reader is that quick, but this script is.
+ */
+async function followHash(page, hash) {
+  await sleep(100);
+  await page.evaluate((h) => { location.hash = h; }, hash);
+}
+
 async function visitRoute(page, route) {
   await page.goto(route);
   check((await page.text("main")).trim().length > 200, `${route} rendered almost nothing`);
@@ -442,16 +451,19 @@ async function visitRoute(page, route) {
   check((canadian > 0) === (route === "/canada"), `${route} made ${canadian} requests for Canadian data`);
   // The tile host is for /map alone, and even there only once the reader zooms in. The map library loads nowhere else.
   check(page.tileRequests.length === 0, `${route} asked the tile host for ${page.tileRequests[0]}`);
-  const withMap = await page.evaluate(async () => {
-    const urls = performance.getEntriesByType("resource").map((e) => e.name).filter((u) => /\.(js|css)(\?|$)/.test(u));
-    const texts = await Promise.all(urls.map((u) => fetch(u).then((r) => r.text())));
-    return urls.filter((_, i) => /maplibre/i.test(texts[i]));
-  });
+  const withMap = await mapLibraryFiles(page);
   check((withMap.length > 0) === (route === "/map"), `${route} loaded ${withMap.length} files with MapLibre in them. ${withMap.join(" ")}`);
   if (route === "/") await checkHeroGlobe(page);
   await checkNavigation(page, route);
   await page.shot(`route-${route.slice(1) || "home"}`);
 }
+
+/** The scripts and styles on the page that hold MapLibre. Their names are hashes, so this reads what is in them. */
+const mapLibraryFiles = (page) => page.evaluate(async () => {
+  const urls = performance.getEntriesByType("resource").map((e) => e.name).filter((u) => /\.(js|css)(\?|$)/.test(u));
+  const texts = await Promise.all(urls.map((u) => fetch(u).then((r) => r.text())));
+  return urls.filter((_, i) => /maplibre/i.test(texts[i]));
+});
 
 /** The home page's globe is drawn on a plain canvas, so it must be there although no map library is. */
 async function checkHeroGlobe(page) {
@@ -1363,14 +1375,16 @@ async function readExplainers(page) {
   }
   check(small.length === 0, `Controls smaller than ${MIN_TARGET}px: ${[...new Set(small)].join(", ")}`);
   // Every region has a button, and choosing one shows its own map and studies.
-  const regions = await page.evaluate(() => [...document.querySelectorAll("[aria-label='Choose a hotspot'] button")].map((b) => b.firstElementChild.textContent));
+  const regions = await page.evaluate(() => [...document.querySelectorAll("[aria-label='Choose a place'] button")].map((b) => b.firstElementChild.textContent));
+  check(regions.length > 0, "The list of places has no buttons, so none was tried");
+  check(regions.length === atlasPlaces().length, `The list holds ${regions.length} places, and the data ${atlasPlaces().length}`);
   for (const name of regions) {
-    await page.click("[aria-label='Choose a hotspot'] button", { text: name });
+    await page.click("[aria-label='Choose a place'] button", { text: name });
     await page.waitFor(`the ${name} studies`, (n) => document.querySelector("#regions article h2")?.textContent.startsWith(n), name);
     await page.shot(`region-${regions.indexOf(name)}`);
   }
   // An address with an anchor opens the tab that holds it, from inside the page and from outside.
-  await page.evaluate(() => (location.hash = "#open-data"));
+  await followHash(page, "#open-data");
   await page.waitFor("the anchor to open its tab", () => document.getElementById("open-data").getClientRects().length > 0);
   await page.click("button", { text: "Copy BibTeX" });
   await page.waitFor("the citation to be copied", () => window.__copied?.startsWith("@misc{rxfootprint"));
@@ -1391,6 +1405,27 @@ async function readExplainers(page) {
     await page.shot(`section-${id}`);
   }
   includesAll(await page.text("#policy"), ["121 antibiotics", "National Green Tribunal", "stays the tribunal’s order"], "The policy timeline");
+}
+
+/** The two reference tabs on the narrowest phone, where a long address in the reuse terms once ran off the page. */
+async function readReferenceTabs(page) {
+  await page.goto("/hotspots");
+  for (const tab of ["Methods & Standards", "Policy & Open Data"]) {
+    await page.click("[role=tab]", { text: tab });
+    await page.waitFor(`the reuse terms on the ${tab} tab`, (t) => {
+      const panel = [...document.querySelectorAll("[role=tabpanel]")].find((p) => !p.hidden);
+      return document.getElementById(panel.getAttribute("aria-labelledby")).textContent === t && panel.querySelector("[data-license]") !== null;
+    }, tab);
+    await page.settled();
+    const { width, cut } = await page.evaluate(() => ({
+      width: document.body.scrollWidth,
+      cut: [...document.querySelectorAll("[data-license], [data-license] *")].filter((el) => el.getBoundingClientRect().right > 320).map((el) => el.textContent.slice(0, 60)),
+    }));
+    check(width <= 320, `${tab}: the page is ${width}px wide on a 320px phone`);
+    check(cut.length === 0, `${tab}: reuse terms run off the page: ${cut.join(", ")}`);
+    await page.clean(`${tab} tab`);
+    await page.shot(`reference-${tab.split(" ")[0].toLowerCase()}`);
+  }
 }
 
 /** Canada: a DIN that Excel shortened, the hospital list, a letter in both languages, and the tender questions. */
@@ -2296,6 +2331,279 @@ async function useFlatMap(page, x) {
   await page.clean("Record beside the flat map");
 }
 
+// ---------- the documented places ----------
+
+/** The kinds of evidence behind each filter tab. Written out here, so that a change in the app has to be made twice. */
+const ATLAS_TABS = {
+  manufacturing: ["antibiotic_hotspot", "manufacturing_watershed", "manufacturing_effluent"], mixed: ["mixed_watershed"], cleanup: ["regulatory_cleanup"], rivers: ["mixed_river_burden"], records: ["regulatory_records"],
+};
+const CONTINENTS = { Europe: ["HR", "IT"], Asia: ["CN", "IN", "BD", "PK", "JO"], Africa: ["ET", "TN", "KE", "NG"], "North America": ["US", "MX"], "South America": ["BO"] };
+const SAVA = "sava_zapresic";
+/** Metronidazole from a plant that the Sava record lists. */
+const SAVA_NDC = "0245-0860";
+const SAVA_FEI = "3002807904";
+
+const atlasPlaces = () => [...readData("hotspots").map((h) => ({ ...h, evidence_kind: "antibiotic_hotspot" })), ...readData("communities")];
+const onMap = (places) => places.filter((p) => p.lat !== null && p.lng !== null);
+const pinsShown = (page) => page.evaluate(() => [...document.querySelectorAll("[data-atlas] svg [data-place]")].map((g) => g.dataset.place));
+const waitForPins = (page, n) => page.waitFor(`${n} markers on the atlas`, (want) => document.querySelectorAll("[data-atlas] svg [data-place]").length === want && !document.querySelector("[data-atlas]").textContent.includes("Loading"), n);
+const recordOpen = (page, id) => page.waitFor(`the record of ${id}`, (i) => document.querySelector("#regions article")?.id === i, id);
+const sameSet = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
+
+/** Nothing of the globe may come with the atlas: no request, no script and no canvas. */
+async function noMapLibrary(page, where) {
+  const asked = page.sent.map((r) => JSON.parse(r)[0]).filter((u) => /maplibre|openfreemap/i.test(u));
+  check(asked.length === 0 && page.tileRequests.length === 0, `${where} asked for ${asked[0] ?? page.tileRequests[0]}`);
+  const files = await mapLibraryFiles(page);
+  check(files.length === 0, `${where} loaded MapLibre in ${files.join(", ")}`);
+  check(await page.evaluate(() => !document.querySelector("[data-atlas] canvas, .maplibregl-map")), `${where} draws the atlas with something other than SVG`);
+}
+
+/** Every place with a point has a marker, every tab counts what it shows, and both agree with the data. */
+async function exploreAtlas(page) {
+  const all = atlasPlaces();
+  const pinned = onMap(all);
+  check(pinned.length === 34 && all.length === 35, `The data holds ${pinned.length} places with a point among ${all.length}, expected 34 of 35`);
+  await page.goto("/hotspots");
+  await waitForPins(page, 34);
+  const markers = await page.evaluate(() => [...document.querySelectorAll("[data-atlas] svg [data-place]")].map((g) => ({ id: g.dataset.place, role: g.getAttribute("role"), tab: g.getAttribute("tabindex"), kind: g.getAttribute("aria-label").split(". ").at(-1), drawn: g.getBoundingClientRect().width > 0 })));
+  check(sameSet(markers.map((m) => m.id), pinned.map((p) => p.id)), "The markers are not the places of the data");
+  check(markers.every((m) => m.role === "button" && m.tab === "0" && m.drawn), "A marker cannot be reached, or is not drawn");
+  check(new Set(markers.map((m) => m.kind)).size === new Set(pinned.map((p) => p.evidence_kind)).size && new Set(markers.map((m) => m.kind)).size >= 6, "The markers do not name every kind of evidence");
+  for (const [name, countries] of Object.entries(CONTINENTS)) check(pinned.some((p) => countries.includes(p.country) && markers.some((m) => m.id === p.id)), `No marker stands in ${name}`);
+  const atlas = await page.text("[data-atlas]");
+  includesAll(atlas, ["35 documented places · 15 countries", "A marker shows an area, not a source of pollution."], "The atlas");
+  const { name } = all.find((p) => p.id === "us_pharma_wwtps");
+  includesAll(atlas, [`“${name}” has no pin, because the studies do not name the sampled plants.`], "The note on the place without a point");
+
+  const list = "[aria-label='Choose a place'] button";
+  const tab = async (id, places) => {
+    await page.click(`[data-filter=${id}]`);
+    await page.waitFor(`the ${places.length} places under ${id}`, (f, s, n) => {
+      const pressed = [...document.querySelectorAll("[data-filter][aria-pressed=true]")];
+      return pressed.length === 1 && pressed[0].dataset.filter === f && document.querySelectorAll(s).length === n;
+    }, id, list, places.length);
+    check((await page.text(`[data-filter=${id}] .font-mono`)) === String(places.length), `The ${id} tab counts ${await page.text(`[data-filter=${id}] .font-mono`)} places, and the data ${places.length}`);
+    check(sameSet(await pinsShown(page), onMap(places).map((p) => p.id)), `The ${id} tab shows other markers than its places`);
+    const open = await page.evaluate(() => { const a = document.querySelector("#regions article"); return { id: a.id, kind: a.dataset.kind }; });
+    check(places.some((p) => p.id === open.id && p.evidence_kind === open.kind), `The ${id} tab leaves ${open.id} open, which it hides`);
+    check((await page.text("[data-atlas-count]")) === "35 documented places · 15 countries", "A filter changes the total");
+  };
+  check((await page.evaluate(() => [...document.querySelectorAll("[data-filter]")].map((b) => b.dataset.filter).join())) === ["all", ...Object.keys(ATLAS_TABS)].join(), "The filter tabs are not All and the five categories");
+  for (const [id, kinds] of Object.entries(ATLAS_TABS)) {
+    const places = all.filter((p) => kinds.includes(p.evidence_kind));
+    check(places.length > 0, `The data has no place for ${id}`);
+    await tab(id, places);
+    await page.clean(`${id} tab of the atlas`);
+  }
+  await tab("all", all);
+
+  // A marker opens its record and names it in the address, by pointer and by keyboard.
+  await page.click("[data-atlas] [data-place=bo_la_paz]");
+  await recordOpen(page, "bo_la_paz");
+  check(await page.evaluate(() => location.hash === "#bo_la_paz" && document.querySelector("[data-place=bo_la_paz]").getAttribute("aria-pressed") === "true"), "The chosen marker is not in the address, or is not marked");
+  await page.evaluate(() => document.querySelector("[data-atlas] [data-place=ke_nairobi]").focus());
+  await page.press("Enter");
+  await recordOpen(page, "ke_nairobi");
+  const small = await smallControls(page);
+  check(small.length === 0, `Controls smaller than ${MIN_TARGET}px: ${[...new Set(small)].join(", ")}`);
+  await noMapLibrary(page, "The atlas");
+  await page.clean("Atlas");
+  await page.shot("atlas");
+}
+
+/** A link names one place. It opens on that record, with the limits of its kind above the figures. */
+async function openPlaceLinks(page) {
+  const arrive = async (id) => {
+    await page.goto("/leaderboard"); // a new page, so the hash is read on arrival and not as a change
+    await page.goto(`/hotspots#${id}`);
+    await recordOpen(page, id);
+    await page.waitFor(`the record of ${id} on screen`, () => { const { top, bottom } = document.querySelector("#regions article").getBoundingClientRect(); return top < innerHeight * 0.75 && bottom > 0; });
+    await page.waitFor(`the marker of ${id}`, (i) => document.querySelector(`[data-atlas] [data-place='${i}']`)?.getAttribute("aria-pressed") === "true", id);
+    await page.clean(`/hotspots#${id}`);
+    await page.shot(`place-${id}`);
+    return { note: await page.text("#regions article [data-scope-note]"), text: await page.text("#regions article"), trace: await page.evaluate(() => document.querySelector("#regions article [data-region-trace]")?.getAttribute("href") ?? null) };
+  };
+  const listed = (id) => readData("communities").find((c) => c.id === id);
+
+  const sava = await arrive(SAVA);
+  includesAll(sava.note, ["no result can be attributed to one listed factory"], "The note on the Sava");
+  check(sava.trace === `/map#feis=${sava.trace?.match(/feis=([\d,]+)/)?.[1]}&unconfirmed=&place=${SAVA}` && sameSet(sava.trace.match(/feis=([\d,]+)/)[1].split(","), listed(SAVA).feis), `The Sava record leads to ${sava.trace}`);
+
+  const karst = await arrive("pr_barceloneta_karst");
+  includesAll(karst.note, ["industrial solvents, not drug residues", "Check each record for site history and current status."], "The note on Barceloneta");
+  includesAll(karst.text, ["The linked site has no known map point, so the globe cannot show it.", "They do not measure medicines."], "The Barceloneta record");
+  check(karst.trace === null, `The Barceloneta record offers a trace that has nothing to show: ${karst.trace}`);
+
+  const lahore = await arrive("pk_lahore");
+  includesAll(lahore.note.toLowerCase(), ["not linked to any factory"], "The note on Lahore");
+  includesAll(await page.text("#regions article [data-place-stats]"), ["#1", "of 137 areas surveyed"], "The Lahore figures");
+  includesAll(lahore.text, ["Highest single drug: Paracetamol", "No discharge target exists for a total of many drugs, so we compare it with none."], "The Lahore record");
+  check(!/PNEC/.test(lahore.text), "The Lahore record sets a discharge target beside paracetamol, which has none");
+  check(lahore.trace === null && !/FDA-registered factories|US products linked here|Factories we place/.test(lahore.text), "The Lahore record counts or traces factories");
+
+  const jersey = await arrive("us_nj");
+  includesAll(jersey.note, ["not a water study", "a compliance flag is not proof of harm to neighbors"], "The note on New Jersey");
+  includesAll(await page.text("#regions article [data-place-stats]"), ["FDA-registered factories", "with an EPA compliance flag"], "The New Jersey figures");
+
+  // A link to a place that the filter hides wins over the filter. One that the filter shows leaves it alone.
+  const pressed = () => page.evaluate(() => document.querySelector("[data-filter][aria-pressed=true]").dataset.filter);
+  await page.click("[data-filter=rivers]");
+  await page.waitFor("the river surveys", () => document.querySelector("#regions article").dataset.kind === "mixed_river_burden");
+  await followHash(page, "#in_delhi");
+  await recordOpen(page, "in_delhi");
+  check((await pressed()) === "rivers", "A link to a river survey clears the filter for river surveys");
+  await followHash(page, "#pr_caguas");
+  await recordOpen(page, "pr_caguas");
+  await waitForPins(page, 34);
+  check((await pressed()) === "all", "A link to a hidden place leaves the filter on");
+  await noMapLibrary(page, "The place records");
+  await page.clean("Links between places");
+}
+
+/** Without the community file the three antibiotic regions stay, the page says what is missing, and one press brings the rest. */
+async function loseCommunities(page) {
+  const three = readData("hotspots").map((h) => h.id);
+  const notice = "#regions [role=alert][data-cause*='communities.json']";
+  let undo = await page.refuseFiles(["/data/communities.json"]);
+  await page.goto("/hotspots");
+  await page.waitFor("the notice", (s) => document.querySelector(s)?.textContent.includes("Could not load the other studied places and permit records."), notice);
+  await waitForPins(page, three.length);
+  check(sameSet(await pinsShown(page), three), "The three antibiotic regions are not the ones on the map");
+  includesAll(await page.text("[data-atlas]"), ["3 documented places", "Incomplete: some places did not load."], "The atlas with a file down");
+  check(await page.evaluate(() => ["mixed", "cleanup", "rivers", "records"].every((f) => document.querySelector(`[data-filter=${f}]`).disabled)), "A tab with nothing behind it can be pressed");
+  check((await page.text("#regions article")).length > 200, "No record is open with a file down");
+  await page.clean("Atlas with a file down");
+  await page.shot("atlas-503");
+  await page.answerAgain();
+  await page.click(`${notice} button`, { text: "Try again" });
+  await waitForPins(page, 34);
+  check(await page.evaluate((s) => !document.querySelector(s), notice) && !(await page.text("[data-atlas]")).includes("Incomplete"), "The notice stays after the places came back");
+  await undo();
+  await page.clean("Atlas back");
+
+  // A build from before the file existed answers 404. That is no fault to report, and it must not bring in the sample data.
+  undo = await page.refuseFiles(["/data/communities.json"], 404);
+  await page.goto("/leaderboard");
+  await page.goto("/hotspots#pk_lahore"); // names a place that this build does not have
+  await waitForPins(page, three.length);
+  check(sameSet(await pinsShown(page), three) && await page.evaluate(() => !document.querySelector("#regions [role=alert]") && Boolean(document.querySelector("#regions article h2"))), "An older build without the file breaks the page");
+  await page.clean("Atlas of an older build");
+  await undo();
+}
+
+/** The places near a cabinet's factories: context below the counts, and never a condition for them. */
+async function readCabinetPlaces(page) {
+  const section = "[data-cabinet-communities]";
+  const ready = async (ndc) => {
+    await page.waitFor("the product", (n) => document.querySelector(`[data-cabinet-items] [data-ndc='${n}']`) !== null, ndc);
+    await previewDrawn(page);
+    includesAll(await page.text("[data-cabinet-stats]"), ["1 of 1"], "The counts");
+  };
+  await page.goto(`/cabinet#items=${SAVA_NDC}`);
+  await ready(SAVA_NDC);
+  await page.waitFor("the places", (s) => document.querySelector(s) !== null, section);
+  includesAll(await page.text(section), ["Regional water studies and EPA cleanups describe an area, not emissions from any single factory listed on your bottle.", "Sava River", "Water near drug manufacturing", "1 linked factory in this area"], "The places in the cabinet");
+  check((await page.evaluate((s) => [...document.querySelectorAll(`${s} a`)].map((a) => a.getAttribute("href")).join(), section)) === `/hotspots#${SAVA}`, "The cabinet does not link to the Sava record alone");
+  await page.clean("Places in the cabinet");
+  await page.evaluate((s) => document.querySelector(s).scrollIntoView({ block: "center" }), section);
+  await page.shot("cabinet-places");
+  await page.click(`${section} a`, { text: "Sava River" });
+  await recordOpen(page, SAVA);
+  nothingSent(page, [SAVA_NDC], "The places in the cabinet");
+
+  // A link that nothing confirms ties no place to the reader's medicine.
+  const studied = new Set(readData("communities").filter((c) => !["regulatory_records", "mixed_river_burden"].includes(c.evidence_kind)).flatMap((c) => c.feis));
+  const weak = readData("search_index").find((d) => d.factories.length > 0 && d.factories.some((f) => studied.has(f.fei)) && d.factories.every((f) => f.unconfirmed_address_match || f.prose_match_unconfirmed));
+  check(weak, "The data has no unconfirmed link into a studied place, so that rule was not tried");
+  await page.goto(`/cabinet#items=${weak.ndc}`);
+  await ready(weak.ndc);
+  await page.settled();
+  check(await page.evaluate((s) => !document.querySelector(s), section), `An unconfirmed link ties ${weak.ndc} to a studied place`);
+
+  for (const status of [503, 404]) {
+    const undo = await page.refuseFiles(["/data/communities.json"], status);
+    await page.goto("/leaderboard"); // a new address after the hash alone would not load the page again
+    await page.goto(`/cabinet#items=${SAVA_NDC}`);
+    await ready(SAVA_NDC);
+    await page.settled();
+    check(await page.evaluate((s) => !document.querySelector(s) && !document.querySelector("main [role=alert]") && Boolean(document.querySelector("[data-cabinet-share]")), section), `With a ${status} for the places, the cabinet shows them, or shows an error`);
+    await page.clean(`Cabinet with a ${status} for the places`);
+    await undo();
+  }
+}
+
+/** The same places on a site's card in the drawer and on its record on the map. */
+async function readSitePlaces(page) {
+  const places = (root) => page.waitFor(`the places on the site in ${root}`, (r, id) => {
+    const el = document.querySelector(`${r} [data-site-communities]`);
+    return el?.querySelector(`a[href='/hotspots#${id}']`) && el.textContent.includes("It describes the area, not this site.");
+  }, root, SAVA);
+  await page.goto(`/?ndc=${SAVA_NDC}`);
+  await page.click(`dialog[open] button[aria-controls='site-${SAVA_FEI}']`);
+  await places(`dialog[open] #site-${SAVA_FEI}`);
+  await page.clean("Places in the drawer");
+  await page.goto(`/map?fei=${SAVA_FEI}`);
+  await places("[data-site]");
+  await mapReady(page);
+  await page.clean("Places on the site record");
+}
+
+/** From a region to its sites on the globe. The map names the region only while every site in the link is on its record. */
+async function traceRegion(page) {
+  await page.goto(`/hotspots#${SAVA}`);
+  await recordOpen(page, SAVA);
+  await page.waitFor("the trace button", () => document.querySelector("[data-region-trace]") !== null);
+  const href = await page.evaluate(() => document.querySelector("[data-region-trace]").getAttribute("href"));
+  await page.click("[data-region-trace]");
+  await page.waitFor("the map of the region", (h) => location.pathname + location.hash === h && document.querySelector("[data-trace-region]") !== null, href);
+  await page.settled();
+  await mapReady(page);
+  includesAll(await page.text("[data-cabinet-trace]"), ["Showing 3 of 3 factories listed under Sava River", "Being in the area is context, not a finding against a site."], "The region trace");
+  check(!/medicine cabinet/i.test(await page.text("[data-cabinet-trace]")), "The region trace speaks of a medicine cabinet");
+  check((await page.evaluate(() => document.querySelector("[data-trace-region] a").getAttribute("href"))) === `/hotspots#${SAVA}`, "The region trace does not lead back to its record");
+  check(!page.sent.some((r) => r.includes("feis=")), "The trace sent its factories to the server");
+  await page.clean("Region on the map");
+  await page.picture("region-trace");
+
+  // Someone else's site, another region, a river survey, and a site that does not exist.
+  const foreign = readData("communities").find((c) => c.id === "dhaka_gazipur_narayanganj").feis[0];
+  const feis = href.match(/feis=([\d,]+)/)[1];
+  for (const [list, place] of [[`${feis},${foreign}`, SAVA], [foreign, SAVA], [feis, "dhaka_gazipur_narayanganj"], [feis, "pk_lahore"], [`${feis},99999999999`, SAVA], [feis, "constructor"]]) {
+    await page.goto("/leaderboard");
+    await page.goto(`/map#feis=${list}&unconfirmed=&place=${place}`);
+    await page.waitFor(`the edited link to ${place}`, () => /Showing \d+ of \d+ factories/.test(document.querySelector("[data-cabinet-trace]")?.textContent));
+    await page.waitFor("the community records", (s) => Number(document.querySelector(s)?.dataset.communities) > 0, FRAME); // the name could only come after them
+    const text = await page.text("[data-cabinet-trace]");
+    check(text.includes("factories from this link") && !/listed under/.test(text) && !(await page.evaluate(() => document.querySelector("[data-trace-region]"))), `An edited link ties ${list} to ${place}: ${text}`);
+  }
+  await page.clean("Edited region links");
+}
+
+/** The six shortcuts that came with the community records, and the rings around their places. */
+async function jumpToNewHubs(page) {
+  await page.goto("/map");
+  await mapReady(page);
+  const rings = onMap(readData("communities")).filter((c) => c.evidence_kind !== "regulatory_records").length;
+  await page.waitFor(`${rings} places on the globe`, (s, n) => document.querySelector(s).dataset.communities === String(n), FRAME, rings);
+  await page.clean("Map with the places");
+  for (const hub of ["Puerto Rico", "Dhaka", "Taizhou", "Shijiazhuang", "Bengaluru", "Zagreb / Sava"]) {
+    await page.click("[aria-label='Go to'] button", { text: hub });
+    await page.waitFor(`${hub} to be chosen`, (h) => window.__find("[aria-label='Go to'] button", h).getAttribute("aria-pressed") === "true", hub);
+    const view = await atRest(page);
+    check(Number(view.zoom) >= 7 && Number(view.zoom) <= 9 && view.street === "ready", `${hub} is shown at zoom ${view.zoom} with streets ${view.street}`);
+    check(await page.evaluate((r) => document.querySelectorAll(r).length > 0, ROW), `No site is listed for ${hub}`);
+    await page.clean(`${hub} on the map`);
+  }
+  await page.picture("hub-zagreb");
+  // Beside the sites of one everyday medicine a ring would read as a finding about it.
+  await page.goto(`/map?ndc=${CABINET[0]}`);
+  await page.waitFor("the product trace", () => document.querySelector("[data-drug-trace]") !== null);
+  await mapReady(page);
+  await page.waitFor("the rings to go", (s) => document.querySelector(s).dataset.communities === "0", FRAME);
+  await page.clean("Everyday trace without rings");
+}
+
 async function main() {
   if (shots) mkdirSync(shots, { recursive: true });
   const port = await freePort();
@@ -2379,6 +2687,10 @@ async function main() {
       await step("audit a list with contract terms", size, auditContracts);
       await step("audit while the company file is down", size, auditWithoutCompanies);
       await step("look up a DIN, audit in two languages and open the RFP insert", size, useCanada);
+      await step("explore the atlas of documented places", size, exploreAtlas);
+      await step("open links to single places", size, openPlaceLinks);
+      await step("lose the community records and get them back", size, loseCommunities);
+      await step("see the places near a cabinet's factories", size, readCabinetPlaces);
       if (expiring) await step(`warn that ${expiring.number} needs renewal`, size, (p) => checkExpiry(p, expiring));
     }
     await step("visit /cabinet", SMALL, (p) => visitRoute(p, "/cabinet"));
@@ -2386,6 +2698,9 @@ async function main() {
     await step("open a shared cabinet and trace it", SMALL, openSharedCabinet);
     await step("meet an error 503 on the cabinet", SMALL, refuseCabinet);
     await step("share one record and add it to a cabinet", SMALL, shareRecord);
+    await step("explore the atlas of documented places", SMALL, exploreAtlas);
+    await step("open links to single places", SMALL, openPlaceLinks);
+    await step("read the methods and the open data", SMALL, readReferenceTabs);
     const x = mapExamples();
     const bare = await browse("Chrome without WebGL", "bare", "--disable-gpu", "--disable-3d-apis", "--disable-software-rasterizer");
     for (const size of SIZES) {
@@ -2401,9 +2716,13 @@ async function main() {
       await map("trace everyday drug and inspect TRI 2025", traceEverydayAndTri);
       await map("carry on with the tile host blocked", (p) => loseStreets(p, x, "blocked"));
       await map("carry on when only the tiles fail", (p) => loseStreets(p, x, "broken"));
+      await map("see the places on a site's card and record", readSitePlaces);
+      await map("trace a region from the atlas, and not from an edited link", traceRegion);
+      await map("jump to the new hubs", jumpToNewHubs);
       await map("use the flat map without WebGL", useFlatMap, { browser: bare });
     }
     await step("map: trace a medicine cabinet and save its card", SMALL, (p) => traceCabinet(p, x), { scale: 2 });
+    await step("map: jump to the new hubs", SMALL, jumpToNewHubs, { scale: 2 });
     bare.close();
     if (!expiring) console.log("  skip  certificate renewal warning: no certificate in the data is near its end date");
     cdp.close();

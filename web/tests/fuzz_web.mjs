@@ -39,7 +39,8 @@ const { findAlternatives } = await lib("alternatives");
 const { evidenceMatrix, evidenceVerdict } = await lib("evidence");
 const { circleRing, discRing, drawnSites, geoFrom, groupByPoint, kmBetween, mapHref, parseMapLink, pickFrom,
   placedAt, pointOf, precisionText, regionLabel, searchSites, searchView, sharedWith, uncertaintyKm, uniqueFeis,
-  viewFor, zoomCaps, greatCircleArc, feisHref, parseFeisLink, parseFeisParam } = await lib("map");
+  viewFor, zoomCaps, greatCircleArc, feisHref, parseFeisLink, parseFeisParam, MAX_MAP_FEIS, parseTracePlace, regionTraceHref } = await lib("map");
+const { ATLAS_GROUPS, communitiesByFei, countryCountOf, groupOf, inFilter, linkedPlacesForFeis, regionFeis, resolveTracePlace, unifyAtlasRegions } = await lib("communities");
 const { cabinetPath, cabinetTweetText, drugTweetText, MAX_CABINET_ITEMS, parseCabinetParam, readCabinetLink, serializeCabinetParam, summarizeCabinet, xIntentUrl } = await lib("cabinet");
 const { buildSearch, searchDrugs, suggestQueries } = await lib("search");
 const { canadaIndex, searchCanada } = await lib("canada/search");
@@ -856,6 +857,178 @@ for (let i = 0; i < 500; i++) {
         if (j) assert.ok(Math.abs(lng - line[j - 1][0]) <= 180, `Jumps from ${line[j - 1][0]} to ${lng}`);
       });
     }
+  });
+}
+// ---------- community records ----------
+const KINDS = ["manufacturing_watershed", "manufacturing_effluent", "mixed_watershed", "regulatory_cleanup", "mixed_river_burden", "regulatory_records"];
+const communityStudy = (fields = {}) => ({ citation: "A et al. (2020)", finding: "Found.", url: "https://doi.org/10.1/x", basis_reviewed: "full_text", ...fields });
+const community = (fields = {}) => ({
+  id: "place", name: "Place", region: "Region", country: "HR", evidence_kind: "mixed_watershed", feis: [], factory_count: 0, ndc_count: 0, antibiotic_ndc_count: 0,
+  key_contaminants: [], summary: "", studies: [communityStudy()], lat: 45, lng: 15, coord_basis: "River reach", ...fields,
+});
+const without = (record, key) => Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+/** The second record is at fault, so the message must name it and the field. */
+const refusesCommunity = (record, field) => assert.throws(() => validateDataset("communities", [community(), record]), (e) => e.message.includes(`record 2 has a missing or invalid "${field}"`), `accepted, or blamed another field than ${field}`);
+const latitudes = () => pick([-90, 0, 90, int(1800001) / 10000 - 90]);
+const longitudesOf = () => pick([-180, 0, 180, int(3600001) / 10000 - 180]);
+for (const evidence_kind of KINDS) for (const at of [{}, { lat: null, lng: null, coord_basis: null }, { lat: 0, lng: 0 }]) {
+  run("community valid", { evidence_kind, ...at }, (fields) => assert.equal(validateDataset("communities", [community(fields)]).length, 1));
+}
+run("community valid", [], (list) => assert.deepEqual(validateDataset("communities", list), []));
+for (const payload of [null, {}, "[]", 0, { 0: community() }]) run("community payload", payload, (p) => assert.throws(() => validateDataset("communities", p), /expected a list/));
+for (let i = 0; i < 120; i++) {
+  const lat = latitudes(), lng = longitudesOf();
+  run("community half coordinates", i % 2 ? { lat, lng: null } : { lat: null, lng }, (at) => {
+    // With a basis or without one, half a point is no point, and the empty half is the fault.
+    for (const coord_basis of ["Sampled reach", null]) refusesCommunity(community({ ...at, coord_basis }), i % 2 ? "lng" : "lat");
+    const absentKey = i % 2 ? "lng" : "lat";
+    refusesCommunity(without(community(at), absentKey), absentKey);
+  });
+  run("community coordinate basis", { lat, lng, coord_basis: pick([null, "", undefined, 0, false, [], {}]) }, (fields) => {
+    refusesCommunity(community(fields), "coord_basis");
+    refusesCommunity(without(community(fields), "coord_basis"), "coord_basis");
+    refusesCommunity(community({ lat: null, lng: null, coord_basis: "A point that is not there" }), "coord_basis");
+  });
+}
+for (const [key, limit] of [["lat", 90], ["lng", 180]]) for (const v of [NaN, Infinity, -Infinity, "0", "", false, [], {}, limit + 0.01, -limit - 0.01]) {
+  run("community coordinate", { [key]: v }, (fields) => refusesCommunity(community(fields), key));
+}
+for (const evidence_kind of [...prototypeKeys, "hasOwnProperty", "antibiotic_hotspot", "Mixed_Watershed", " mixed_watershed", "mixed", "", null, undefined, 1, {}, ["mixed_watershed"]]) {
+  run("community evidence kind", String(evidence_kind), () => refusesCommunity(community({ evidence_kind }), "evidence_kind"));
+}
+const insecure = ["http://doi.org/x", "HTTP://doi.org/x", "ftp://doi.org/x", "javascript:alert(1)", "data:text/html,https://x", "//doi.org/x", "doi.org/x", "https://", "https:/doi.org", "https:// doi.org", " https://doi.org/x",
+  "https://doi.org/a b", "https://doi.org/x\njavascript:alert(1)", "https://doi.org/x\n", "xhttps://doi.org", "", null, undefined, 1, {}, ["https://doi.org/x"]];
+for (const url of insecure) {
+  run("community study URL", String(url), () => {
+    refusesCommunity(community({ studies: [communityStudy(), communityStudy({ url })] }), "studies");
+    if (url != null) refusesCommunity(community({ studies: [communityStudy({ data_url: url })] }), "studies");
+  });
+}
+for (const basis_reviewed of [...prototypeKeys, "Full_text", "full text", "fulltext", "title", "", null, undefined, true, 1, {}, ["abstract"]]) {
+  run("community basis reviewed", String(basis_reviewed), () => refusesCommunity(community({ studies: [communityStudy({ basis_reviewed })] }), "studies"));
+}
+for (const feis of [null, undefined, "3002837900", 3002837900, {}, { 0: "1", length: 1 }, [""], [null], [undefined], [3002837900], [["1"]], [{ fei: "1" }], [NaN], [false]]) {
+  run("community FEIs", feis ?? null, () => {
+    refusesCommunity(community({ feis }), "feis");
+    if (Array.isArray(feis)) refusesCommunity(community({ feis: ["3002837900", ...feis, "3010630287"] }), "feis");
+  });
+}
+
+for (let i = 0; i < 60; i++) {
+  const ids = [...new Set(Array.from({ length: 1 + int(8) }, () => pick([...hostile, ...prototypeKeys, digits(3)])).filter((v) => typeof v === "string" && v !== ""))];
+  if (ids.length === 0) ids.push("place");
+  run("community repeated ID", ids, (ids) => {
+    const list = ids.map((id) => community({ id }));
+    assert.equal(validateDataset("communities", list).length, ids.length, "different IDs were refused");
+    const first = int(ids.length);
+    const at = first + 1 + int(ids.length - first);
+    assert.throws(() => validateDataset("communities", list.toSpliced(at, 0, community({ id: ids[first], name: "Another" }))),
+      (e) => e.message.includes(`record ${at + 1} has the same "id" as record ${first + 1}: `), "a repeated ID was accepted, or the wrong record was blamed");
+  });
+}
+
+/**
+ * Places, sites and a cabinet that overlap at random. A river survey may carry sites that it must never pass on.
+ * IDs repeat only on request, because validateDataset refuses a communities file that repeats one.
+ */
+function atlasTrial(repeatIds = false) {
+  const pool = [...new Set(Array.from({ length: 6 + int(20) }, () => digits(7 + int(4))))];
+  const some = (n) => Array.from({ length: int(n) }, () => pick(pool));
+  const hotspots = Array.from({ length: int(4) }, (_, i) => ({ ...hotspot, id: `hot_${i}`, name: `Hotspot ${i}`, country: pick(["IN", "CN"]), summary: "" }));
+  const communities = Array.from({ length: 1 + int(12) }, (_, i) => community({ id: !repeatIds || int(8) ? `place_${i}` : pick(["hot_0", "place_0"]), name: `Place ${i}`, country: pick(["HR", "US", "PK"]), evidence_kind: pick(KINDS), feis: some(8) }));
+  const factories = Object.fromEntries(pool.filter(() => int(5)).map((fei) => [fei, factory(fei, { hotspot_id: pick([null, null, "hot_0", "hot_1", "hot_9"]) })]));
+  return { pool, hotspots, communities, factories, cabinet: [...some(12), ...(int(4) ? [] : [pick([...prototypeKeys, "0", ""])])], unconfirmed: some(6) };
+}
+for (let i = 0; i < 400; i++) {
+  const t = atlasTrial();
+  validateDataset("communities", t.communities);
+  const regions = unifyAtlasRegions(t.hotspots, t.communities);
+  const twice = atlasTrial(true);
+  run("unifyAtlasRegions", { hotspots: twice.hotspots.map((h) => h.id), communities: twice.communities.map((c) => [c.id, c.evidence_kind]) }, () => {
+    const { hotspots, communities } = twice;
+    const regions = unifyAtlasRegions(hotspots, communities);
+    const ids = regions.map((r) => r.id);
+    assert.deepEqual(ids, [...new Set([...hotspots, ...communities].map((r) => r.id))]);
+    for (const r of regions) {
+      const h = hotspots.find((x) => x.id === r.id);
+      const source = h ?? communities.find((c) => c.id === r.id);
+      assert.deepEqual(r, { ...source, kind: h ? "antibiotic_hotspot" : source.evidence_kind }, "a community took the place of a hotspot, or lost a field");
+      assert.equal(source.kind, undefined, "the source record was changed");
+      assert.equal(ATLAS_GROUPS.filter((g) => inFilter(r, g.id)).length, 1, "a place is in no filter, or in two");
+      assert.ok(inFilter(r, "all") && inFilter(r, groupOf(r.kind).id));
+    }
+    assert.equal(countryCountOf(regions), new Set(regions.map((r) => r.country)).size);
+    assert.deepEqual(unifyAtlasRegions(null, undefined), []);
+    assert.deepEqual(unifyAtlasRegions(hotspots, null).map((r) => r.id), hotspots.map((h) => h.id));
+  });
+  run("communitiesByFei", t.communities.map((c) => [c.id, c.evidence_kind, c.feis]), () => {
+    const index = communitiesByFei(t.communities);
+    for (const fei of [...t.pool, ...prototypeKeys]) {
+      assert.deepEqual(index.get(fei) ?? [], t.communities.filter((c) => c.evidence_kind !== "mixed_river_burden" && c.feis.includes(fei)));
+    }
+    assert.ok(![...index.values()].flat().some((c) => c.evidence_kind === "mixed_river_burden"), "a river survey was tied to a factory");
+    assert.equal(communitiesByFei(null).size + communitiesByFei(undefined).size, 0);
+  });
+  run("linkedPlacesForFeis", { cabinet: t.cabinet, unconfirmed: t.unconfirmed }, () => {
+    const excluded = new Set(t.unconfirmed);
+    const { communities, regulatoryHubs } = linkedPlacesForFeis(t.cabinet, t.factories, t.hotspots, t.communities, excluded);
+    assert.ok(regulatoryHubs.every((p) => p.kind === "regulatory_records"), "a study is listed as a permit summary");
+    assert.ok(communities.every((p) => p.kind !== "regulatory_records" && p.kind !== "mixed_river_burden"), "a permit summary or a river survey is listed as a community");
+    const confirmed = [...new Set(t.cabinet)].filter((fei) => !excluded.has(fei));
+    for (const p of [...communities, ...regulatoryHubs]) {
+      assert.ok(p.matchedFeis.length > 0 && p.matchedFeis.every((fei) => confirmed.includes(fei)), "an unconfirmed or foreign site ties a place to the cabinet");
+      assert.equal(new Set(p.matchedFeis).size, p.matchedFeis.length);
+    }
+    // Nothing is left out either: worked out again from the records, place by place.
+    const listed = new Set([...communities, ...regulatoryHubs].map((p) => p.id));
+    for (const r of regions) {
+      const own = confirmed.filter((fei) => (Object.hasOwn(t.factories, fei) && t.factories[fei].hotspot_id === r.id) || t.communities.some((c) => c.id === r.id && c.evidence_kind !== "mixed_river_burden" && c.feis.includes(fei)));
+      if (r.kind !== "mixed_river_burden") assert.equal(listed.has(r.id), own.length > 0, r.id);
+    }
+    // Every site unconfirmed, no site at all, or no file: no place.
+    for (const none of [linkedPlacesForFeis(t.cabinet, t.factories, t.hotspots, t.communities, new Set(t.cabinet)), linkedPlacesForFeis([], t.factories, t.hotspots, t.communities), linkedPlacesForFeis(t.cabinet, null, null, null)]) {
+      assert.deepEqual(none, { communities: [], regulatoryHubs: [] });
+    }
+  });
+}
+
+/** Reads the address as FactoryMap does, then asks the function that FactoryMap asks. */
+function namedRegion(hash, { hotspots, communities, factories }) {
+  const link = parseFeisLink("", hash);
+  return resolveTracePlace(parseTracePlace(hash), link ? parseFeisParam(link.feis) : [], factories, hotspots, communities)?.id ?? null;
+}
+for (let i = 0; i < 400; i++) {
+  const t = atlasTrial();
+  const regions = unifyAtlasRegions(t.hotspots, t.communities);
+  const r = pick(regions);
+  const own = [...new Set(regionFeis(r, t.factories))].filter((fei) => Object.hasOwn(t.factories, fei));
+  run("region trace link", { place: r.id, kind: r.kind, own }, () => {
+    if (r.kind === "mixed_river_burden") assert.deepEqual(own, []);
+    const hash = (feis, place = r.id) => regionTraceHref(place, feis).slice("/map".length);
+    const honest = hash(own);
+    assert.equal(parseTracePlace(honest), r.id);
+    assert.equal(namedRegion(honest, t), own.length > 0 ? r.id : null);
+    if (own.length) assert.deepEqual(parseFeisLink("", honest), { feis: own.slice(0, MAX_MAP_FEIS).join(","), unconfirmed: "" });
+    // One foreign or unknown site is enough to take the name away, wherever it stands in the list.
+    const foreign = [...Object.keys(t.factories).filter((fei) => !own.includes(fei)), "99999999999"];
+    for (const fei of foreign) for (const feis of [[fei], [...own, fei], [fei, ...own]]) assert.equal(namedRegion(hash(feis), t), null, `an edited link tied ${fei} to ${r.id}`);
+    for (const other of regions) {
+      const theirs = new Set(regionFeis(other, t.factories));
+      if (own.some((fei) => !theirs.has(fei))) assert.equal(namedRegion(hash(own, other.id), t), null, `an edited link tied ${r.id}'s sites to ${other.id}`);
+    }
+    for (const place of prototypeKeys) assert.equal(namedRegion(hash(own, place), t), null);
+  });
+}
+for (const place of [...hostile, "", " ", "Sava", "sava-zapresic", "sava zapresic", "sava_zapresic#x", "sava_zapresic\n", "é", "a".repeat(61), "%", "../x"]) {
+  run("trace place", place, (value) => assert.equal(parseTracePlace(`#feis=3002837900&place=${encodeURIComponent(value)}`), /^[a-z0-9_]{1,60}(?![\s\S])/.test(value) ? value : null));
+}
+for (const hash of ["", "#", "#place=sava_zapresic", "#fei=1&place=sava_zapresic", "#drug=x&feis=1&place=sava_zapresic", "?feis=1&place=sava_zapresic", "#FEIS=1&place=sava_zapresic", "#feis=1", "#feis=1&PLACE=sava_zapresic", "#feis=1&place=", "#feis=1&place=%E0%A4%A"]) {
+  run("trace place", hash, (value) => assert.equal(parseTracePlace(value), null));
+}
+for (let i = 0; i < 240; i++) {
+  run("trace place", `${pick(["#", "?", ""])}${pick(["feis", "fei", "drug", ...prototypeKeys])}=${pick(badValues)}&place=${pick([...badValues, "sava_zapresic"])}${pick(["", "&place=x", "#", "%"])}`, (hash) => {
+    const place = parseTracePlace(hash);
+    assert.ok(place === null || (hash.startsWith("#feis=") && /^[a-z0-9_]{1,60}$/.test(place)));
   });
 }
 console.log(JSON.stringify({ seed, trials: Object.values(counts).reduce((a, b) => a + b), counts, failures }));

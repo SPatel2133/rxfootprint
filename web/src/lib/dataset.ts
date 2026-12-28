@@ -27,6 +27,7 @@ const FILES: [string, string][] = [
   ["factories.json", "Factories with registrations, map points, certificates and EPA records"],
   ["companies.json", "Company reporting and certificate counts"],
   ["hotspots.json", "Regional water studies"],
+  ["communities.json", "Global community water studies, EPA cleanup records and state permit hubs"],
   ["pnec_table.json", "WHO and AMR Industry Alliance discharge targets"],
   ["spl_evidence.json", "Operations declared on DailyMed labels"],
   ["meta.json", "Sources, retrieval dates and counts"],

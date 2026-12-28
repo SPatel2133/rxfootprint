@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -182,6 +182,49 @@ describe("what a reader shares", () => {
       expect(meta.openGraph?.images).toEqual([{ url: image, width: 1200, height: 630, type: "image/png", alt: "Alt" }]);
       const png = readFileSync(`public${image}`);
       expect([png.toString("latin1", 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual(["PNG", 1200, 630]);
+    }
+  });
+});
+
+describe("studied places", () => {
+  const places = validateDataset("communities", read("communities"));
+  const isTarget = (k: string) => /pnec/.test(k);
+
+  it("never tells a permit summary as an affected community or a measurement", () => {
+    const records = places.filter((c) => c.evidence_kind === "regulatory_records");
+    expect(records).toHaveLength(7);
+    for (const c of records) {
+      expect(`${c.name} ${c.summary}`, c.id).not.toMatch(/affected|communit/i);
+      expect(c.summary, c.id).toContain("do not measure drug residues");
+      expect([c.studies, c.key_contaminants], c.id).toEqual([[], []]);
+    }
+  });
+
+  it("gives a target only to one measured antibiotic, and never to a total or another medicine", () => {
+    const antibiotics = new Set(validateDataset("pnec_table", read("pnec_table")).map((p) => p.generic_name.toLowerCase()));
+    let compared = 0;
+    for (const c of places) {
+      expect(Object.keys(c).filter(isTarget), c.id).toEqual([]);
+      for (const s of c.studies.filter((x) => Object.keys(x).some(isTarget))) {
+        compared++;
+        expect(antibiotics.has(s.measured_api!.toLowerCase()), `${c.id} ${s.measured_api}`).toBe(true);
+        expect(s.measured_ng_l, c.id).toBeGreaterThan(0);
+      }
+    }
+    expect(compared).toBe(10);
+  });
+
+  it("offers the home page link with the number of places, and no number in a build without them", () => {
+    const hero = (communities: number | null) => words(renderToStaticMarkup(createElement(HeroFinding, { initial: { apiUnknown: 1, linked: 2, unlinked: 0, leads: 0, labelText: 0, everyday: summary, communities } })));
+    expect(hero(places.length)).toContain(`Water studies & hubs (${places.length + (read("hotspots") as unknown[]).length} places)`);
+    expect(hero(0)).toContain("Methods & regional studies");
+    expect(hero(null)).toContain("Affected communities");
+    for (const n of [0, null]) expect(hero(n)).not.toMatch(/\d+ places/);
+  });
+
+  it("keeps the old lime out of every page", () => {
+    for (const dir of ["src/app", "src/components"]) {
+      for (const f of readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((x) => /\.(tsx?|css)$/.test(x))) expect(readFileSync(`${dir}/${f}`, "utf8"), f).not.toMatch(/e4f222|f5ff78/i);
     }
   });
 });

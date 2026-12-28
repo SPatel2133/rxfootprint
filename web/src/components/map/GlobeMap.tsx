@@ -13,7 +13,7 @@ import {
   uniqueFeis, US_MARKET_POINT, type SiteDrugsEntry, type View,
 } from "@/lib/map";
 import { tierRank } from "@/lib/tiers";
-import type { Factory, FactoryMap, GeoSummary, Hotspot } from "@/lib/types";
+import type { Community, Factory, FactoryMap, GeoSummary, Hotspot } from "@/lib/types";
 
 /** "off" until the reader zooms in, then "ready" or "failed". */
 export type StreetState = "off" | "loading" | "ready" | "failed";
@@ -33,6 +33,8 @@ export interface GlobeMapProps {
   sites: Factory[];
   geo: GeoSummary | null;
   hotspots: Hotspot[];
+  /** Other studied places. Drawn apart from the hotspots, and never tied to a site. */
+  communities?: Community[];
   /** Sites in full colour. The others fade. */
   shown: ReadonlySet<string>;
   selected: string | null;
@@ -113,6 +115,7 @@ const localStyle = (): StyleSpecification => ({
   sources: {
     world: { type: "geojson", data: "/geo/world-50m.json", maxzoom: 6 },
     basins: { type: "geojson", data: EMPTY },
+    communities: { type: "geojson", data: EMPTY },
     discs: { type: "geojson", data: EMPTY },
     arcs: { type: "geojson", data: EMPTY },
     sites: { type: "geojson", data: EMPTY, maxzoom: 12 },
@@ -126,6 +129,10 @@ const localStyle = (): StyleSpecification => ({
     { id: "coast", type: "line", source: "world", filter: kind("land", "coast"), paint: { "line-color": MAP_COLORS.coast, "line-width": byZoom([1, 0.5], [5, 0.9]) } },
     // Street layers go in here.
     { id: "basins", type: "line", source: "basins", minzoom: 5, paint: { "line-color": MAP_COLORS.hotspot, "line-width": 1.25, "line-dasharray": [4, 3], "line-opacity": 0.8 } },
+    // Wider than any site mark and hollow, so a pin inside it stays readable. It takes no clicks.
+    { id: "community-markers", type: "circle", source: "communities", paint: {
+      "circle-radius": byZoom([1, 6.5], [5, 11], [9, 18]), "circle-color": MAP_COLORS.community, "circle-opacity": 0.08, "circle-stroke-width": 1.5, "circle-stroke-color": MAP_COLORS.community, "circle-stroke-opacity": 0.75,
+    } },
     { id: "discs", type: "fill", source: "discs", minzoom: 8, paint: { "fill-color": ["get", "color"], "fill-opacity": 0.05 } },
     { id: "disc-edges", type: "line", source: "discs", minzoom: 8, paint: { "line-color": ["get", "color"], "line-width": 1, "line-opacity": 0.3 } },
     { id: "supply-arcs", type: "line", source: "arcs", filter: ["==", "$type", "LineString"], paint: {
@@ -312,7 +319,7 @@ export default function GlobeMap(props: GlobeMapProps) {
     };
     const source = (id: string) => map.getSource(id) as GeoJSONSource;
     const sync = () => {
-      const { sites, factories, shown, geo, hotspots, tracedSites = [], arcFeis, nonAntibioticTrace = false } = latest.current;
+      const { sites, factories, shown, geo, hotspots, communities = [], tracedSites = [], arcFeis, nonAntibioticTrace = false } = latest.current;
       const groups = groupByPoint(sites);
       const discs = new Map<string, GeoJSON.Feature>();
       const tracedSet = new Set(tracedSites.map((t) => t.fei));
@@ -345,6 +352,11 @@ export default function GlobeMap(props: GlobeMapProps) {
       source("discs").setData(collection([...discs.values()]));
       // AMR hotspot regions are antibiotic-only context and are hidden during everyday drug traces.
       source("basins").setData(collection(nonAntibioticTrace ? [] : hotspots.map((h) => disc(h.lng, h.lat, BASIN_KM, {}))));
+      // Hidden with them: beside the sites of one medicine, a ring would read as a finding about it.
+      const places = nonAntibioticTrace ? [] : communities.flatMap((c): GeoJSON.Feature[] =>
+        c.lat === null || c.lng === null ? [] : [{ type: "Feature", properties: { id: c.id }, geometry: { type: "Point", coordinates: [c.lng, c.lat] } }]);
+      source("communities").setData(collection(places));
+      state.communities = String(places.length);
       for (const r of regions) r.element.style.display = nonAntibioticTrace ? "none" : "";
       if (!nonAntibioticTrace) placeRegions();
     };
@@ -572,8 +584,8 @@ export default function GlobeMap(props: GlobeMapProps) {
     };
   }, []);
 
-  const { sites, shown, geo, hotspots, selected, hovered, flight, retry, cooperative, tracedSites, arcFeis, nonAntibioticTrace } = props;
-  useEffect(() => api.current?.sync(), [sites, shown, geo, hotspots, tracedSites, arcFeis, nonAntibioticTrace]);
+  const { sites, shown, geo, hotspots, communities, selected, hovered, flight, retry, cooperative, tracedSites, arcFeis, nonAntibioticTrace } = props;
+  useEffect(() => api.current?.sync(), [sites, shown, geo, hotspots, communities, tracedSites, arcFeis, nonAntibioticTrace]);
   useEffect(() => api.current?.trace(), [tracedSites]);
   useEffect(() => api.current?.marks(), [selected, hovered]);
   const flown = useRef(flight);

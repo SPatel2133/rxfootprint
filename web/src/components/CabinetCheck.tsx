@@ -4,7 +4,8 @@ import { X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cabinetPath, MAX_CABINET_ITEMS, readCabinetLink, serializeCabinetParam, storeCabinet, storedCabinet, summarizeCabinet, withProduct, type CabinetEntry } from "@/lib/cabinet";
-import { useFullCatalog } from "@/lib/data";
+import { linkedPlacesForFeis } from "@/lib/communities";
+import { dataOf, useDataset, useFullCatalog } from "@/lib/data";
 import { leaveDrawerEntry, onDrawerEntry, pushDrawerEntry, replaceUrl } from "@/lib/drawerHistory";
 import { plural } from "@/lib/format";
 import { indexesFor } from "@/lib/indexes";
@@ -85,6 +86,14 @@ export function CabinetCheck() {
     const examples = new Set(entries.filter((e) => e.example).map((e) => byNdc?.get(keyOf(e.ndc))?.ndc ?? e.ndc));
     return summarizeCabinet(chosen, factories, { queries, examples });
   }, [chosen, factories, queries, entries, byNdc]);
+
+  // Context only. The counts, the charts and the card never wait for these two files, and an error in them stays quiet.
+  const hotspots = dataOf(useDataset("hotspots").state);
+  const communities = dataOf(useDataset("communities").state);
+  const places = useMemo(
+    () => (complete ? linkedPlacesForFeis(summary.uniqueFeis, factories, hotspots, communities, new Set(summary.unconfirmedFeis)).communities : []),
+    [complete, summary, factories, hotspots, communities],
+  );
 
   // Read from the address itself, so two quick presses never work from the same old list.
   const write = (change: (entries: CabinetEntry[]) => CabinetEntry[]) => {
@@ -187,6 +196,7 @@ export function CabinetCheck() {
         )}
         <CabinetSummary
           summary={summary}
+          places={places}
           shared={shared}
           drugs={chosen}
           complete={complete}

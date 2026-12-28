@@ -43,6 +43,8 @@
 }
 
 @layer base {
+  /* A floor, not a fix: nothing scrolls the page sideways. Clip makes no scroll container, so sticky parts still stick. */
+  html, body { overflow-x: clip; }
   html {
     background: var(--color-surface);
     color: var(--color-ink);

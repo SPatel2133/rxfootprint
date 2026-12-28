@@ -15,8 +15,8 @@ import { baseUrl, publicUrl } from "@/lib/site";
 
 export const metadata = pageMetadata(
   "/hotspots",
-  "Pollution hotspots and methods",
-  `Regions where published studies examined pharmaceutical pollution, how antibiotic wastewater reaches people, ${
+  "Affected communities & water studies",
+  `Places where researchers tested water near drug manufacturing, river surveys, EPA solvent cleanups and US state permit records, how antibiotic wastewater reaches people, ${
     isFdaOnly(readMeta().build_mode) ? "" : "WHO’s Good and Stringent levels, "
   }a glossary, and how RxFootprint attributes evidence.`,
 );
@@ -28,9 +28,10 @@ export default function Page() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(datasetJsonLd(meta, baseUrl(), hasPackage)) }} />
-      <PageIntro title="Where researchers have tested for drug pollution">
-        Medicines are made in these regions, and researchers have sampled the water. The findings describe places. They do not
-        show that any one factory polluted.
+      <PageIntro title="Affected communities & water studies">
+        {fdaOnly
+          ? "This FDA-only build loads no regional studies. The methods, standards and policy history are below."
+          : "Studies of water near drug factories and in mixed city and industrial rivers, EPA solvent cleanups in Puerto Rico, river surveys across the Global South, and permit records for seven US states. Regional records describe places. They cannot be attributed to one factory."}
       </PageIntro>
       <SectionTabs
         tabs={[

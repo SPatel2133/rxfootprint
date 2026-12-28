@@ -4,11 +4,13 @@ import { ChevronRight, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { NO_SWITCH_NOTE } from "@/lib/brands";
 import { API_STATUS_LABEL, cabinetPath, cabinetTweetText, exampleNote, GAP_CAVEAT, NOT_ADVICE, UNCONFIRMED_TAG, unconfirmedNote, type CabinetItemSummary, type CabinetSummary as Summary } from "@/lib/cabinet";
-import { number, plural } from "@/lib/format";
+import type { LinkedPlace } from "@/lib/communities";
+import { countryName, number, plural } from "@/lib/format";
 import { feisHref, MAX_MAP_FEIS } from "@/lib/map";
 import { CARD_HEIGHT, CARD_WIDTH, canvasToDataUrl, drawCard, renderCabinetCard } from "@/lib/shareCard";
 import { SITE_FLAG } from "@/lib/tiers";
 import type { Drug } from "@/lib/types";
+import { KindMark } from "./CommunityAtlas";
 import { Bar, makerSegments } from "./EverydayGapChart";
 import { CopyLink, PostToX, SaveCard, ShareCard } from "./ShareControls";
 import { SiteLink } from "./SiteLink";
@@ -118,6 +120,28 @@ function Charts({ summary: s }: { summary: Summary }) {
   );
 }
 
+/** Places that list one of the cabinet's confirmed factories. Exported for tests. */
+export function CabinetCommunities({ places }: { places: LinkedPlace[] }) {
+  return (
+    <section aria-labelledby="communities-title" data-cabinet-communities className="border-t-2 border-ink pt-4">
+      <h3 id="communities-title" className="font-serif text-[22px] leading-tight tracking-[-0.02em]">Communities &amp; water studies near your cabinet’s factories</h3>
+      <p className="mt-2 text-sm">Regional water studies and EPA cleanups describe an area, not emissions from any single factory listed on your bottle.</p>
+      <ul className="mt-3 divide-y divide-line border-y border-line text-sm">
+        {places.map((p) => (
+          <li key={p.id} data-place={p.id} className="flex items-start gap-2.5 py-2.5">
+            <KindMark kind={p.kind} className="mt-1" />
+            <span className="min-w-0">
+              <SiteLink href={`/hotspots#${p.id}`} className="link font-medium break-words">{p.name}</SiteLink>
+              <span className="block text-ink-2">{p.region}, {countryName(p.country)}</span>
+              <span className="block text-[13px] text-ink-2">{p.evidenceLabel} · {plural(p.matchedFeis.length, "linked factory", "linked factories")} in this area</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 const FILENAME = "rxfootprint-medicine-cabinet.png";
 
 function Share({ summary, shared }: { summary: Summary; shared: boolean }) {
@@ -159,8 +183,10 @@ function Share({ summary, shared }: { summary: Summary; shared: boolean }) {
   );
 }
 
-export function CabinetSummary({ summary, shared, drugs, complete, failed, empty, onOpen, onRemove }: {
+export function CabinetSummary({ summary, places = [], shared, drugs, complete, failed, empty, onOpen, onRemove }: {
   summary: Summary;
+  /** Studied places near the confirmed factories. Empty while those files load. */
+  places?: LinkedPlace[];
   /** The products of `summary.perItem`, in the same order. */
   drugs: Drug[];
   /** The list came from a link, and the reader has not changed it. */
@@ -204,7 +230,7 @@ export function CabinetSummary({ summary, shared, drugs, complete, failed, empty
             </ul>
           </section>
           {ready && <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1"><Share summary={summary} shared={shared} /></div>}
-          {ready && <div className="min-w-0"><Charts summary={summary} /></div>}
+          {ready && <div className="min-w-0 space-y-8"><Charts summary={summary} />{places.length > 0 && <CabinetCommunities places={places} />}</div>}
         </div>
       )}
     </>

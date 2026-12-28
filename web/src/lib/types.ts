@@ -107,6 +107,10 @@ export interface Meta {
     total_searchable_drugs?: number;
     tri_2025_factories?: number;
     factories_with_searchable_drugs?: number;
+    /** Records in communities.json. The regions in hotspots.json are not counted. Zero in an FDA-only build. */
+    communities_count?: number;
+    communities_with_factories?: number;
+    community_linked_factories?: number;
   };
   everyday_summary?: EverydaySummary | null;
   benchmark_2026_context?: BenchmarkContext | null;
@@ -677,6 +681,52 @@ export interface Hotspot {
   summary: string;
   key_contaminants: string[];
   studies: Study[];
+}
+
+/** What kind of record a place rests on. Only the first three are studies of water near drug factories. */
+export type CommunityEvidenceKind =
+  | "manufacturing_watershed"
+  | "manufacturing_effluent"
+  | "mixed_watershed"
+  | "regulatory_cleanup"
+  | "mixed_river_burden"
+  | "regulatory_records";
+
+export interface CommunityStudy extends Study {
+  basis_reviewed: "full_text" | "abstract";
+  pmid?: string;
+  pmcid?: string;
+  data_url?: string;
+  /** Every detected drug added up. No PNEC exists for such a sum. */
+  cumulative_mean_ng_l?: number;
+  cumulative_max_ng_l?: number;
+}
+
+/** One place in communities.json. It sets no tier, flag or alternative on any factory or product. */
+export interface Community {
+  id: string;
+  name: string;
+  region: string;
+  country: string;
+  /** Null, with coord_basis, where the study does not name the place. */
+  lat: number | null;
+  lng: number | null;
+  coord_basis: string | null;
+  evidence_kind: CommunityEvidenceKind;
+  /** Listed factories in the area. Never the ones a study found to be a source. */
+  feis: string[];
+  factory_count: number;
+  ndc_count: number;
+  antibiotic_ndc_count: number;
+  key_contaminants: string[];
+  summary: string;
+  studies: CommunityStudy[];
+  wilkinson_rank?: number;
+  cumulative_mean_ng_l?: number;
+  cumulative_max_ng_l?: number;
+  epa_echo_count?: number;
+  epa_flagged_count?: number;
+  tri_2025_count?: number;
 }
 
 export interface Pnec {

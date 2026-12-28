@@ -253,7 +253,7 @@ describe("counts and shortcuts", () => {
     expect(geoFrom(sites)).toMatchObject({ total_factories: geo.total_factories, mapped_count: geo.mapped_count, unlocated_count: geo.unlocated_count, by_precision: p, by_source: geo.by_source });
   });
   it("lists sites for every shortcut, and never hides that an area's addresses did not resolve", () => {
-    expect(HUBS.map((h) => h.name)).toEqual(["Patancheru", "Baddi", "Ahmedabad", "Jinan", "Northern Italy", "New Jersey"]);
+    expect(HUBS.map((h) => h.name)).toEqual(["Patancheru", "Baddi", "Ahmedabad", "Jinan", "Northern Italy", "New Jersey", "Puerto Rico", "Dhaka", "Taizhou", "Shijiazhuang", "Bengaluru", "Zagreb / Sava"]);
     for (const h of HUBS) {
       expect(sites.filter((f) => isNear(f, h)).length, h.name).toBeGreaterThan(2);
       expect(h.view.zoom).toBeLessThanOrEqual(9);

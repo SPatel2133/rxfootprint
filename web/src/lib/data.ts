@@ -31,9 +31,10 @@ async function load<K extends DatasetName>(name: K): Promise<Loaded<Datasets[K]>
     }
     return { value: validateDataset(name, payload), fallback: false };
   }
-  // Label declarations and the lazy everyday catalog may be absent from older builds.
+  // Label declarations, the lazy everyday catalog and the community records may be absent from older builds.
   if (res.status === 404 && name === "spl_evidence") return { value: {} as Datasets[K], fallback: false };
   if (res.status === 404 && name === "everyday") return { value: EMPTY_EVERYDAY as Datasets[K], fallback: false };
+  if (res.status === 404 && name === "communities") return { value: [] as unknown as Datasets[K], fallback: false };
   if (res.status === 404 && !(await pipelineHasRun())) {
     const { FALLBACK } = await import("./fallbackData");
     return { value: FALLBACK[name], fallback: true };

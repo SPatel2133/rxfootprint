@@ -63,6 +63,7 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 | `reference_data.py` | Reviewed site matches (`BSI_SITES`), near misses (`BSI_NOT_MATCHED`), companies, subsidiaries and studies |
 | `who_rules.py` | WHO and AMRIA effluent rules |
 | `canada.py` | Builds `web/public/data/canada/` and updates `datapackage.json`. Run `python3 -m pipeline.canada` |
+| `communities.py` | Reviewed records of 32 more places, written to `communities.json`. It sets no tier, flag or alternative |
 | `datapackage.py` | Writes `datapackage.json`, and holds the version and the third-party terms |
 | `coverage_guard.py` | Fails a refresh if label coverage drops by more than 5% |
 
@@ -77,7 +78,8 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 | `factories.json` | Sites by FEI: address, `registered_address`, `lat`, `lng`, `geo_precision`, `geo_source`, `registered_operations`, `registration_active`, `bsi_amr.certificates[]`, `epa_echo.dmr_summary`, `tri_2025`, `hotspot_id`, `evidence[]`, `regulatory_orders[]`, `wastewater_destination`, `eprtr_archive` and `parent_disclosure_unconfirmed` |
 | `spl_evidence.json` | Label records by NDC: `direct_declarations`, `source_declarations`, `source_traversal_status`, `source_discrepancy_note`, `source_chain`, `repack_operation_declared`, `label_sets`, `label_prose_maker` and `prose_site_match` |
 | `companies.json` | 44 companies: site counts, current registrations, reporting channel, Benchmark review or own report, and company-level BSI counts |
-| `hotspots.json` | Three study regions and their studies |
+| `hotspots.json` | Three antibiotic study regions and their studies. Only these regions set a site's `hotspot_id` and the `hotspot_undisclosed` tier |
+| `communities.json` | 32 more documented places: water studies, EPA solvent cleanups, river surveys and state permit summaries. Context only, as described below |
 | `pnec_table.json` | 134 targets (125 WHO, 126 AMRIA) in ng/L |
 | `meta.json` | Build mode, counts, sources, `geo_summary`, `data_licensing`, `spl_coverage`, `application_counts`, `bsi_certificate_review`, `global_context_studies`, `medicaid_summary` and `quality_metrics` |
 | `sample_formulary.csv` | 25 real NDCs, 16 of them injectables, with made-up quantities |
@@ -87,6 +89,24 @@ Python 3.9+, standard library only. [pipeline/README.md](pipeline/README.md) hol
 The ProPublica coverage note in `meta.json` counts rows and distinct NDCs in the raw CSV before any filtering or label additions.
 
 `spl_status` is `direct_declared`, `source_linked`, `repack_only`, `no_operations` or `not_fetched`. Product equivalence uses `ob_group_id` alone.
+
+### Documented places (`communities.json`)
+
+With the three regions of `hotspots.json`, the app shows **35 documented places in 15 countries**. The two files stay apart on purpose. `pipeline/communities.py` writes a companion dataset that never feeds `HOTSPOTS` in `reference_data.py`, so it changes no tier, flag, alternative, audit count or letter, and `hotspots.json` and `factories.json` keep the same bytes.
+
+| Filter on `/hotspots` | `evidence_kind` | Places |
+|---|---|---:|
+| Manufacturing hubs | the regions of `hotspots.json` (3), `manufacturing_watershed` (3), `manufacturing_effluent` (2) | 8 |
+| Mixed watersheds | `mixed_watershed` | 9 |
+| EPA solvent cleanups | `regulatory_cleanup` | 3 |
+| Global river burden | `mixed_river_burden` | 8 |
+| US permit & TRI hubs | `regulatory_records` | 7 |
+
+- **Record:** `id`, `name`, `region`, `country`, `evidence_kind`, `feis[]`, `factory_count`, `ndc_count`, `antibiotic_ndc_count`, `key_contaminants[]`, `summary`, `studies[]`, `lat`, `lng` and `coord_basis`. River surveys add `wilkinson_rank` and the cumulative concentrations. State summaries add ECHO, compliance-flag and TRI counts.
+- **Points:** `lat`, `lng` and `coord_basis` are all set or all `null`. 34 of the 35 places have a point, which marks an area and never a source. `us_pharma_wwtps` has none, because the studies do not name the sampled plants.
+- **Studies:** each has an `https` address and `basis_reviewed`, either `full_text` or `abstract`, which the page shows.
+- **Factory links:** a river survey never ties to a factory, whatever its `feis` hold. State permit summaries are returned apart from the communities (`regulatoryHubs` in `linkedPlacesForFeis`), and a cabinet does not list them. Sites in `unconfirmedFeis` tie no place to a product.
+- **Optional file:** a 404 means an older build and reads as an empty list. Any other error leaves the three regions on the page with a retry, and never holds up the cabinet's counts or card. The `--fda-only` build writes an empty list.
 
 ### Fields added in version 10
 
@@ -246,6 +266,8 @@ Reads the FDA NDC Directory, DailyMed, DECRS, the Orange Book, EPA ECHO, US Cens
   - **Client-side search safety:** typed queries stay in `#` URL hash fragments, never sent to any server. All word-lookup tables across US and Canada search (`web/src/lib/lookup.ts`) use `wordTable()` (`Object.create(null)`) so prototype keys such as `"constructor"` or `"toString"` cannot throw or match.
   - **Arcs:** dashed great circles join the linked sites outside the US to one point in the US, for a product or a cabinet. They are not shipping routes. The note stands in the trace panel on a desktop and above the globe on a phone. The legend repeats it only when that copy is covered: by a site or picker panel on a desktop, or by the full-screen map on a phone, where it sits inside the closed “Legend” control. Two copies never show at once, and a journey step checks that the first screen of a trace shows exactly one.
   - **Cabinet traces:** `/map#feis=<fei>,…&unconfirmed=<fei>,…`. The second list names the sites that no confirmed link ties to the cabinet. A link without it, such as an older `?feis=` link, says that some links may be unconfirmed.
+  - **Region traces:** `/map#feis=<fei>,…&unconfirmed=&place=<id>`. The map names the region only if the region's own record lists every site in the link. Otherwise it says "factories from this link", so an edited address cannot tie a factory to a place.
+  - **Studied places:** hollow rings for the 24 mapped records in `communities.json` that are not state permit summaries. They take no clicks and are hidden during an everyday drug trace. `data-communities` on the globe frame holds their number.
   - **Bidirectional Drug ↔ Factory linkage:** `siteDrugsIndex` / `siteDrugsLine` power linked-drug previews on every factory row and hover tooltip. Focusing one product renders `[data-drug-trace]` (matching `DrugDrawer`'s API-declaration logic across `search_index.json` and lazy-loaded `spl_evidence.json`), clickable collision-clamped numbered `.map-trace-pin` callouts on the globe (no invented shipping routes), a `Reset globe view` control, and a Prev/Next site stepper in `SiteInspector`. Multi-product queries offer a collapsible bottle picker; every linked drug in `SiteInspector` offers a **Trace** button. On `/` and `/audit`, `DrugMiniMap` renders a pure-SVG adaptive preview card inside `DrugDrawer` with zero MapLibre dependency.
 - **`/audit`:** column mapping, five optional contract columns (`contract_number`, `award_tier`, `contract_expiry`, `unit_price`, `unit_of_measure`), a CSV report and a P&T brief.
   - A contract with fewer than 180 days left is in its renewal window, and its letter comes first. Quantities in different units are never added.
@@ -254,11 +276,11 @@ Reads the FDA NDC Directory, DailyMed, DECRS, the Orange Book, EPA ECHO, US Cens
   - The recipient is a contract supplier, a repackager or unconfirmed. A contract number in the list settles it as a contract supplier, unless every product is repackaged.
 - **Follow-Up Register** (`/audit` and `/canada`): saved in `localStorage`, under a separate key for each market. It can be exported as CSV or JSON. A request is `not_contacted`, `sent`, `no_response`, `refused`, `claimed_confidential` or `replied`. Each of five subjects is `not_answered`, `refused`, `claimed_confidential`, `claimed_not_evidenced` or `evidenced`.
 - **`/leaderboard`:** reporting by 44 companies, with a `General ESG only` filter, the split between Benchmark reviews and own reports, coverage notes and ZLD claims, linked and currently registered sites, worldwide certificates, and the 2026 AMR Benchmark figures.
-- **`/hotspots`:** study regions, global river and policy explainers, pathway diagram, policy timeline, glossary, methodology, WHO Good and Stringent levels, sources, license terms, data package download and BibTeX.
+- **`/hotspots`:** pure-SVG atlas of the 35 documented places with filters for five evidence categories, one record per place under a note on what its kind of evidence cannot say, and links such as `/hotspots#pk_lahore`, which clear a filter that would hide the place. MapLibre never loads here. Below it: global river and policy explainers, pathway diagram, policy timeline, glossary, methodology, WHO Good and Stringent levels, sources, license terms, data package download and BibTeX.
 - **`/canada`:** DIN lookup, DIN formulary audit with register, and GPO RFP insert with a Canada, US and EU comparison and Canadian water evidence.
 
 The audit's "Hotspot-linked" count and its `hotspot_linked` CSV column use a factory's registered address. They do not read the product field `hotspot_linked`, which also covers wastewater routing. The app shows routing as a separate fact.
 
 ## Verification
 
-`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. At version 10.0.0 that is 191 Python tests (3.9 and 3.15), 835 web tests, 54,882 fuzzer trials over three seeds with 0 failures (`9,160 × 3` Python + `9,134 × 3` web), and 97 browser journey steps. CI omits the journey, and runs the Python tests on 3.9 and 3.12. A quarterly workflow refreshes the data and opens a pull request.
+`./scripts/verify_all.sh` runs the Python and web tests, both fuzzers, lint when Ruff is installed, type check, production build and the browser journey. At version 10.0.0 that is 206 Python tests (3.9 and 3.15), 869 web tests, 61,743 fuzzer trials over three seeds with 0 failures (`9,160 × 3` Python + `11,421 × 3` web), and 115 browser journey steps. CI omits the journey, and runs the Python tests on 3.9 and 3.12. A quarterly workflow refreshes the data and opens a pull request.

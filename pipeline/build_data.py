@@ -14,6 +14,7 @@ from pathlib import Path
 if __package__:
     from . import (
         categories,
+        communities,
         datapackage,
         equivalence,
         everyday,
@@ -34,6 +35,7 @@ if __package__:
     from .summaries import AMR, PNEC, REGIONAL, reviewed
 else:
     import categories
+    import communities
     import datapackage
     import equivalence
     import everyday
@@ -1385,8 +1387,8 @@ SAMPLE = [
 ]
 
 
-def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
-    build_date = utc_today()
+def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240, build_date=None):
+    build_date = build_date or utc_today()
     files = ("ndc.zip", "decrs.zip", "orange.zip", "echo.json") if fda_only else tuple(src.FILES)
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(lambda name: src.acquire(name, refresh), files))
@@ -1410,7 +1412,7 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
         raw_coverage,
     ) = assemble(refresh, fda_only=fda_only, build_date=build_date, spl_seconds=spl_seconds)
     if fda_only:
-        who, co, hot, pn = [], [], [], []
+        who, co, hot, comm, pn = [], [], [], [], []
     else:
         who = src.csv_rows("who.csv")
         if not who or not who[0].get("WHO Reference Number"):
@@ -1427,6 +1429,7 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
             for fei, ndcs in supplied.items()
         }
         hot = summaries.hotspots(factories, verified, ab)
+        comm = communities.build(factories, verified, ab)
         pn = pnecs()
     fs = list(factories.values())
     api_rows = [r for r in rows if r["api_mfr"] == "TRUE"]
@@ -1479,6 +1482,12 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
         "parent_disclosure_unconfirmed_factories": sum(bool(f.get("parent_disclosure_unconfirmed")) for f in fs),
         "companies": len(co),
         "factories_with_regulatory_orders": sum(bool(f.get("regulatory_orders")) for f in fs),
+        "communities_count": len(comm),
+        "communities_with_factories": sum(bool(c["feis"]) for c in comm),
+        # State permit records are left out: a registered site there is not evidence about a community.
+        "community_linked_factories": len(
+            {fei for c in comm if c["evidence_kind"] != "regulatory_records" for fei in c["feis"]}
+        ),
     }
     coverage = {
         "ndc.csv": raw_coverage,
@@ -1521,6 +1530,8 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
     sources.append(tri.source_entry())
     if not fda_only:
         sources.extend([*summaries.reviewed_sources(hot), indian_orders.source(), *reviewed_sites.sources()])
+        known = {s["id"] for s in sources}
+        sources.extend(s for s in communities.sources() if s["id"] not in known)
     snapshot = geocode.read(geocode.SNAPSHOT)
     geo_summary = geocode.summarize(factories, snapshot, fda_only)
     sources.extend(geocode.attribution(snapshot, fda_only))
@@ -1591,6 +1602,7 @@ def build(refresh=False, *, fda_only=False, out=OUT, spl_seconds=240):
         "factories": factories,
         "companies": co,
         "hotspots": hot,
+        "communities": comm,
         "search_index": published(index),
         "everyday": everyday_payload,
         "pnec_table": pn,

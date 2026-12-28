@@ -5,12 +5,13 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, ty
 import { brandBreakdown, brandMatchTag, brandSummary, drugBrandHint, ingredientText, matchedBrandQuery, NO_SWITCH_NOTE, ownBrandName, routeText } from "@/lib/brands";
 import { displayStrength } from "@/lib/brandTerms";
 import { CABINET_CATEGORIES, categoryOf } from "@/lib/categories";
+import { communitiesByFei, isPlaceStudy, resolveTracePlace } from "@/lib/communities";
 import { dataOf, useDataset, useFullCatalog } from "@/lib/data";
 import { replaceUrl } from "@/lib/drawerHistory";
 import { expiryAsOf } from "@/lib/evidence";
 import { number, plural, siteName } from "@/lib/format";
 import {
-  countTiers, feisHref, filterSites, focusedProduct, geoFrom, groupByPoint, HUBS, isForeignMarketSite, isNear, mapHref, mapTier, MAX_MAP_FEIS, matchingProducts, matchesRecordsHeld, parseFeisLink, parseFeisParam, parseMapLink, placedAt, placedSummary, precisionGroup, precisionSkew, PRECISION_LABEL, PRECISIONS, RECORDS_HELD, RECORDS_HELD_LABEL, searchSites, searchView,
+  countTiers, feisHref, filterSites, focusedProduct, geoFrom, groupByPoint, HUBS, isForeignMarketSite, isNear, mapHref, mapTier, MAX_MAP_FEIS, matchingProducts, matchesRecordsHeld, parseFeisLink, parseFeisParam, parseMapLink, parseTracePlace, placedAt, placedSummary, precisionGroup, precisionSkew, PRECISION_LABEL, PRECISIONS, RECORDS_HELD, RECORDS_HELD_LABEL, regionTraceHref, searchSites, searchView,
   sharedWith, siteDrugsIndex, siteDrugsLine, siteRoleBadge, TIER_COLOR, TRACE_EXAMPLES, viewFor, type PrecisionGroup, type PrecisionSkew, type RecordsHeldFilter, type SiteSearch, type View,
 } from "@/lib/map";
 import { UNCONFIRMED_TAG, unconfirmedNote } from "@/lib/cabinet";
@@ -74,8 +75,8 @@ export interface FactoryMapProps {
 const TRACE_BUTTON = "btn min-h-8 px-2.5 text-[12.5px]";
 
 /** `sites` holds every site of the product or cabinet, mapped or not and whatever the filters hide, because the card counts them. */
-function TraceActions({ drug, sites, unconfirmed, href }: {
-  drug: Drug | null; sites: Factory[]; unconfirmed: ReadonlySet<string> | null; href: string;
+function TraceActions({ drug, region = null, sites, unconfirmed, href }: {
+  drug: Drug | null; region?: string | null; sites: Factory[]; unconfirmed: ReadonlySet<string> | null; href: string;
 }) {
   const url = new URL(href, window.location.origin).href;
   return (
@@ -84,10 +85,10 @@ function TraceActions({ drug, sites, unconfirmed, href }: {
       {sites.length > 0 && (
         <SaveCard
           className={TRACE_BUTTON}
-          filename={`rxfootprint-map-trace-${drug?.ndc ?? "medicine-cabinet"}.png`}
+          filename={`rxfootprint-map-trace-${drug?.ndc ?? (region ? "region" : "medicine-cabinet")}.png`}
           draw={(canvas) => renderMapTraceCard(canvas, {
-            query: drug ? `NDC ${drug.ndc}` : "Medicine cabinet",
-            title: drug ? `${drug.generic_name.charAt(0).toUpperCase()}${drug.generic_name.slice(1)} · ${drug.labeler}` : "Factories linked to my medicine cabinet",
+            query: drug ? `NDC ${drug.ndc}` : region ? "Region sites" : "Medicine cabinet",
+            title: drug ? `${drug.generic_name.charAt(0).toUpperCase()}${drug.generic_name.slice(1)} · ${drug.labeler}` : region ?? "Factories linked to my medicine cabinet",
             factories: sites,
             unconfirmedFeis: unconfirmed,
           })}
@@ -103,6 +104,10 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
   const factories = useDataset("factories");
   const meta = useDataset("meta");
   const hotspots = useDataset("hotspots");
+  // Context only: the map never waits for it.
+  const communities = dataOf(useDataset("communities").state);
+  const placesByFei = useMemo(() => communitiesByFei(communities), [communities]);
+  const ringed = useMemo(() => communities?.filter(isPlaceStudy) ?? [], [communities]);
   const byFei = dataOf(factories.state);
   const sites = useMemo(() => (byFei ? Object.values(byFei) : NO_SITES), [byFei]);
   const groups = useMemo(() => groupByPoint(sites), [sites]);
@@ -111,6 +116,8 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
 
   const [query, setQuery] = useState("");
   const [cabinetLink, setCabinetLink] = useState<ReturnType<typeof parseFeisLink>>(null);
+  /** Set where the link came from a region on /hotspots, and not from a cabinet. */
+  const [tracePlace, setTracePlace] = useState<string | null>(null);
   const [tier, setTier] = useState<Tier | "">("");
   const [precision, setPrecision] = useState<PrecisionGroup | "">("");
   const [category, setCategory] = useState<"" | DrugCategory>("");
@@ -141,6 +148,7 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
     const read = () => {
       const link = parseMapLink(window.location.search, window.location.hash);
       setCabinetLink(link.query ? null : parseFeisLink(window.location.search, window.location.hash));
+      setTracePlace(parseTracePlace(window.location.hash));
       setQuery(link.query);
       setSelected(link.fei);
       setPick(null);
@@ -158,10 +166,16 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
     return {
       unconfirmed: unconfirmed && new Set(unconfirmed),
       sites: known.map((fei) => byFei[fei]!),
+      requested,
       total: requested.length,
-      href: feisHref(requested, unconfirmed),
+      href: tracePlace ? regionTraceHref(tracePlace, requested) : feisHref(requested, unconfirmed),
     };
-  }, [cabinetLink, byFei]);
+  }, [cabinetLink, tracePlace, byFei]);
+  /** The region behind the link, if every site of the link is its own. */
+  const traceRegion = useMemo(
+    () => resolveTracePlace(tracePlace, cabinet?.requested ?? [], byFei, dataOf(hotspots.state), communities),
+    [tracePlace, cabinet, hotspots.state, communities, byFei],
+  );
   const deferredQuery = useDeferredValue(query);
   useEffect(() => {
     if (!started || deferredQuery !== query) return;
@@ -491,14 +505,14 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
             >
               {renderer.kind === "globe" && settled ? (
                 <renderer.View
-                  factories={byFei} sites={sites} geo={geo} hotspots={dataOf(hotspots.state) ?? []} shown={shown} selected={selected ?? (pick?.samePoint ? pick.feis[0]! : null)} hovered={hovered}
+                  factories={byFei} sites={sites} geo={geo} hotspots={dataOf(hotspots.state) ?? []} communities={ringed} shown={shown} selected={selected ?? (pick?.samePoint ? pick.feis[0]! : null)} hovered={hovered}
                   flight={flight} retry={retry} cooperative={narrow && !expanded}
                   drugsIndex={drugsIndex} tracedSites={tracedSites} arcFeis={arcFeis} nonAntibioticTrace={nonAntibioticTrace}
                   onResetGlobe={() => { setHub(null); setSelected(null); setPick(null); fly(null); }}
                   onPick={onPick} onStreet={setStreet} onUnavailable={goFlat}
                 />
               ) : renderer.kind === "flat" && byFei ? (
-                <renderer.View factories={byFei} sites={sites} shown={shown} selected={selected ?? (pick?.samePoint ? pick.feis[0]! : null)} onPick={onPick} />
+                <renderer.View factories={byFei} sites={sites} communities={ringed} shown={shown} selected={selected ?? (pick?.samePoint ? pick.feis[0]! : null)} onPick={onPick} />
               ) : (
                 <div role="status" className="absolute inset-0 grid place-items-center">
                   <span className="sr-only">Loading the map</span>
@@ -569,9 +583,9 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
           </div>
 
           <div ref={rail} data-behind-map className="flex min-h-0 scroll-mt-24 flex-col [grid-area:rail]">
-            <div role="group" aria-label="Go to" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 sm:py-1.5">
+            <div role="group" aria-label="Go to" className="-mx-4 flex shrink-0 flex-nowrap gap-1.5 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] sm:mr-0 sm:-ml-1 sm:px-1 sm:py-1.5 lg:pb-1 lg:[scrollbar-width:thin]">
               {[null, ...HUBS.map((h) => h.name)].map((name) => (
-                <button key={name ?? "Global"} type="button" className="chip min-h-8 px-2.5 text-[13px]" aria-pressed={name === null ? hubName === null && !searching && selected === null : hubName === name} onClick={() => goHub(name)}>
+                <button key={name ?? "Global"} type="button" onFocus={intoView} className="chip min-h-9 shrink-0 px-2.5 text-[13px]" aria-pressed={name === null ? hubName === null && !searching && selected === null : hubName === name} onClick={() => goHub(name)}>
                   {name ?? "Global"}
                 </button>
               ))}
@@ -614,9 +628,9 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
                 {precision === "unlocated" && <p className="text-ink-2">These have no point, so none is on the map. We do not guess a city or country center.</p>}
               </div>
               {cabinet && (
-                <section data-cabinet-trace aria-label="Medicine cabinet" className="border-b border-line bg-surface px-4 py-3 text-sm">
+                <section data-cabinet-trace aria-label={tracePlace ? "Region sites" : "Medicine cabinet"} className="border-b border-line bg-surface px-4 py-3 text-sm">
                   <p className="font-semibold">
-                    {cabinet.total ? `Showing ${mappedListed} of ${cabinet.total} factories from your medicine cabinet` : "No valid factory IDs in this medicine cabinet link."}
+                    {cabinet.total ? `Showing ${mappedListed} of ${cabinet.total} ${tracePlace ? (traceRegion ? `factories listed under ${traceRegion.name}` : "factories from this link") : "factories from your medicine cabinet"}` : `No valid factory IDs in this ${tracePlace ? "" : "medicine cabinet "}link.`}
                   </p>
                   <p className="mt-1 text-[12.5px] text-ink-2">
                     {[
@@ -625,13 +639,18 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
                       cabinet.sites.length > listed.length && `${cabinet.sites.length - listed.length} filtered out`,
                     ].filter(Boolean).join(" · ")}
                   </p>
+                  {traceRegion && (
+                    <p data-trace-region className="mt-1 text-[12.5px]">
+                      Being in the area is context, not a finding against a site. <a href={`/hotspots#${traceRegion.id}`} className="link font-medium">Read the regional record</a>
+                    </p>
+                  )}
                   {cabinet.sites.length > 0 && (cabinet.unconfirmed === null || cabinet.unconfirmed.size > 0) && (
                     <p data-trace-unconfirmed className="mt-1 text-[12.5px] font-medium text-amber-900">{cabinet.unconfirmed ? unconfirmedNote(cabinet.unconfirmed.size) : UNCONFIRMED_UNKNOWN}</p>
                   )}
                   {showArcs && <ArcNote className="mt-1.5 text-[12.5px] leading-[18px] max-lg:hidden" />}
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <button type="button" className="link min-h-8 text-[12.5px] font-medium" onClick={showAllFactories}>Show all factories</button>
-                    {cabinet.total > 0 && <TraceActions key={cabinet.href} drug={null} sites={cabinet.sites} unconfirmed={cabinet.unconfirmed} href={cabinet.href} />}
+                    {cabinet.total > 0 && <TraceActions key={cabinet.href} drug={null} region={tracePlace ? traceRegion?.name ?? "Linked factories" : null} sites={cabinet.sites} unconfirmed={cabinet.unconfirmed} href={cabinet.href} />}
                   </div>
                 </section>
               )}
@@ -798,7 +817,7 @@ export function FactoryMap({ initialGeo, initialSkew = null }: FactoryMapProps) 
             {site && (
               <div data-panel="site" className="mt-2 min-h-0 flex-1 overflow-y-auto rounded-card border border-line">
                 <SiteInspector
-                  key={site.fei} factory={site} sharing={sharedWith(site, groups)} geo={geo} drugs={complete ? drugs : null} drugsFailed={index.state.status === "error" || everydayError !== null} asOf={expiryAsOf(dataOf(meta.state)?.generated_at)} buildMode={buildMode}
+                  key={site.fei} factory={site} communities={placesByFei.get(site.fei)} sharing={sharedWith(site, groups)} geo={geo} drugs={complete ? drugs : null} drugsFailed={index.state.status === "error" || everydayError !== null} asOf={expiryAsOf(dataOf(meta.state)?.generated_at)} buildMode={buildMode}
                   backLabel={pick ? `Back to ${plural(picked.length, "site")}` : "All sites"} onBack={back}
                   onZoom={renderer.kind === "globe" ? (zoom) => { const at = placedAt(site)!; fly({ center: [at.lng, at.lat], zoom }); } : null}
                   onShowSharing={() => { setPick({ feis: sharedWith(site, groups).map((f) => f.fei), samePoint: true }); setSelected(null); }}

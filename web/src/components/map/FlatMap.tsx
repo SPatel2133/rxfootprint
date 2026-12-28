@@ -2,13 +2,15 @@
 
 import { projectWorld } from "@/lib/geo/projections";
 import { WORLD, WORLD_BORDERS, WORLD_LAND } from "@/lib/geo/shapes";
-import { drawnSites, groupByPoint, isExact, mapTier, pickFrom, placedAt, TIER_COLOR } from "@/lib/map";
-import type { Factory, FactoryMap } from "@/lib/types";
+import { drawnSites, groupByPoint, isExact, MAP_COLORS, mapTier, pickFrom, placedAt, TIER_COLOR } from "@/lib/map";
+import type { Community, Factory, FactoryMap } from "@/lib/types";
 
 /** Stands in for the globe where a browser has no WebGL2. Every site is in the list beside it too. */
-export default function FlatMap({ factories, sites, shown, selected, onPick }: {
+export default function FlatMap({ factories, sites, communities = [], shown, selected, onPick }: {
   factories: FactoryMap;
   sites: Factory[];
+  /** Places to ring. Permit summaries and river surveys with no point are left out by the caller. */
+  communities?: Community[];
   shown: ReadonlySet<string>;
   selected: string | null;
   onPick: (pick: { feis: string[]; samePoint: boolean }) => void;
@@ -23,6 +25,10 @@ export default function FlatMap({ factories, sites, shown, selected, onPick }: {
       <svg viewBox={`0 0 ${WORLD.width} ${WORLD.height}`} className="h-auto max-h-full w-full" role="img" aria-label="World map of the sites. The list holds the same information.">
         <path d={WORLD_LAND} fill="#fff" className="stroke-map-coast" strokeWidth={0.4} />
         <path d={WORLD_BORDERS} fill="none" stroke="#e2e8f0" strokeWidth={0.6} />
+        {communities.map((c) => {
+          const p = c.lat !== null && c.lng !== null ? projectWorld(c.lng, c.lat) : null;
+          return p && <ellipse key={c.id} data-community={c.id} cx={p[0].toFixed(1)} cy={p[1].toFixed(1)} rx={7} ry={7} fill="none" stroke={MAP_COLORS.community} strokeWidth={1.4} className="pointer-events-none" />;
+        })}
         {placed.map((f) => {
           const at = placedAt(f)!;
           const p = projectWorld(at.lng, at.lat);

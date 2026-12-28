@@ -1,5 +1,5 @@
-import type { Mode } from "@/lib/buildMode";
-import { BASIN_KM, DISC_NOTE, TIER_COLOR } from "@/lib/map";
+import { isFdaOnly, type Mode } from "@/lib/buildMode";
+import { BASIN_KM, DISC_NOTE, MAP_COLORS, TIER_COLOR } from "@/lib/map";
 import { tierInfo, TIERS } from "@/lib/tiers";
 
 export const GAP_NOTE = "Undisclosed is a gap in the record. It is not proof of pollution, and not proof of clean operations.";
@@ -44,6 +44,7 @@ export function Legend({ buildMode, stacked = false, showArcs = false }: { build
           </Entry>
           <Entry mark={<span className="mt-1 size-3 shrink-0 rounded-full border-[1.5px] border-teal-700" />}>EPA TRI 2025 filer (site-wide)</Entry>
           <Entry mark={<span className="mt-1 size-3 shrink-0 rounded-full border-[1.5px] border-dashed border-map-hotspot" />}>Study region, {BASIN_KM} km around its marker</Entry>
+          {!isFdaOnly(buildMode) && <Entry mark={<span className="mt-1 size-3 shrink-0 rounded-full border-2" style={{ borderColor: MAP_COLORS.community }} />}>Other water study or EPA cleanup area, not a factory</Entry>}
         </ul>
       </div>
       {showArcs && <ArcNote className="col-span-full" />}

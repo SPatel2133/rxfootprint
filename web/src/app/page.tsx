@@ -42,7 +42,7 @@ function readHome(): Home | null {
     return {
       counts: {
         apiUnknown, linked, unlinked, leads, labelText, everyday: meta.everyday_summary ?? null, asOf: meta.generated_at,
-        linkedRxPct: everyday && all ? linkedMedicaidShare(catalog, all) : null, labels: antibioticLabels(drugs),
+        linkedRxPct: everyday && all ? linkedMedicaidShare(catalog, all) : null, labels: antibioticLabels(drugs), communities: meta.counts.communities_count ?? null,
       },
       specimens: factories ? buildSpecimens(catalog, factories) : [],
       sites: factories ? sitePoints(factories) : [],

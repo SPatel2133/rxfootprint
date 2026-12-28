@@ -17,7 +17,7 @@ export const STREET_STYLE = `${TILE_HOST}/styles/positron`;
 
 /** Shown while the page is prerendered and by the canvas, which cannot read CSS variables. Same values as globals.css. */
 export const MAP_COLORS = {
-  ocean: "#dce5ee", land: "#ffffff", coast: "#9aa7b6", border: "#e2e8f0", graticule: "#cfd8e3", ink: "#111827", hotspot: "#b45309",
+  ocean: "#dce5ee", land: "#ffffff", coast: "#9aa7b6", border: "#e2e8f0", graticule: "#cfd8e3", ink: "#111827", hotspot: "#b45309", community: "#6b4a6e",
 } as const;
 
 /** Red is for EPA flags alone. */
@@ -540,6 +540,18 @@ export function parseFeisLink(search: string, hash: string): { feis: string; unc
   return feis ? { feis, unconfirmed: p.get("unconfirmed") } : null;
 }
 
+/**
+ * A region's sites, in the same form as a cabinet's. `place` says that no
+ * cabinet is behind them. The map names the region only if its own record
+ * lists every site, so an edited link cannot tie a factory to it.
+ */
+export const regionTraceHref = (place: string, feis: readonly string[]): string => `${feisHref(feis, [])}&place=${place}`;
+
+export function parseTracePlace(hash: string): string | null {
+  const place = /^#feis=/.test(hash) ? new URLSearchParams(hash.slice(1)).get("place") : null;
+  return place && /^[a-z0-9_]{1,60}$/.test(place) ? place : null;
+}
+
 export interface MapLink { fei: string | null; query: string; ndc: boolean }
 
 /** Reads ?fei=, ?ndc= and ?drug=. After a hash the same words work, and the browser never sends those to our server. */
@@ -626,6 +638,13 @@ export const HUBS: Hub[] = [
   { name: "Jinan", view: { center: [117.1, 36.68], zoom: 8 }, km: 100, address: /jinan|zibo/i },
   { name: "Northern Italy", view: { center: [9.8, 45.4], zoom: 7 }, km: 150, address: /\b(milan|milano|lombard\w*|bergamo|brescia|varese|lodi|pavia|piacenza|parma|torino|novara|vicenza|verona|padova)\b.*italy/i },
   { name: "New Jersey", view: { center: [-74.5, 40.4], zoom: 8 }, km: 100, address: /new jersey/i },
+  { name: "Puerto Rico", view: { center: [-66.4, 18.22], zoom: 8 }, km: 120, address: /puerto rico/i },
+  { name: "Dhaka", view: { center: [90.42, 23.9], zoom: 9 }, km: 50, address: /dhaka|gazipur|narayanganj/i },
+  // Jiangsu has a Taizhou too, 400 km away.
+  { name: "Taizhou", view: { center: [121.35, 28.75], zoom: 8 }, km: 80, address: /linhai|(taizhou|jiaojiang|xianju)\b.*zhejiang/i },
+  { name: "Shijiazhuang", view: { center: [114.55, 38.03], zoom: 8 }, km: 80, address: /shijiazhuang/i },
+  { name: "Bengaluru", view: { center: [77.6, 12.98], zoom: 9 }, km: 50, address: /bengaluru|bangalore/i },
+  { name: "Zagreb / Sava", view: { center: [15.85, 45.85], zoom: 9 }, km: 50, address: /zagreb|prigorje brdovecko/i },
 ];
 
 /** Along the ground. */

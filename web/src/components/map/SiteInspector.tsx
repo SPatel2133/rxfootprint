@@ -2,12 +2,13 @@
 
 import { ArrowLeft, ChevronLeft, ChevronRight, LocateFixed } from "lucide-react";
 import { useMemo } from "react";
+import { EVIDENCE_KIND_LABEL, isPlaceStudy } from "@/lib/communities";
 import { NO_SWITCH_NOTE } from "@/lib/brands";
 import { number, date, place, plural, siteName, titleCase } from "@/lib/format";
 import { DISC_NOTE, drugsAt, isExact, mapHref, mapTier, nearText, placedAt, precisionText, UNCONFIRMED_LABEL, uncertaintyKm, zoomCaps } from "@/lib/map";
 import { certificatesOf } from "@/lib/evidence";
 import { siteTierMeaning } from "@/lib/tiers";
-import type { Drug, Factory, FactoryLink, GeoSummary } from "@/lib/types";
+import type { Community, Drug, Factory, FactoryLink, GeoSummary } from "@/lib/types";
 import type { Mode } from "@/lib/buildMode";
 import { useCopy } from "@/lib/useCopy";
 import { EpaRecord } from "../EpaRecord";
@@ -44,7 +45,7 @@ export interface TracedDrugContext {
 }
 
 /** All that the records hold on one site. Nothing here is about a product, except the list of products itself. */
-export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, asOf, buildMode, backLabel, onBack, onZoom, onShowSharing, tracedDrug = null, onTraceDrug }: {
+export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, asOf, buildMode, backLabel, onBack, onZoom, onShowSharing, tracedDrug = null, onTraceDrug, communities = [] }: {
   factory: Factory;
   /** Every site at the same point, this one included. */
   sharing: Factory[];
@@ -62,8 +63,12 @@ export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, as
   onShowSharing: () => void;
   tracedDrug?: TracedDrugContext | null;
   onTraceDrug?: (drugName: string) => void;
+  /** Every record of a place that lists this site. */
+  communities?: Community[];
 }) {
   const tier = mapTier(f);
+  const places = communities.filter((c) => isPlaceStudy(c) && c.id !== f.hotspot_id);
+  const stateRecords = communities.filter((c) => !isPlaceStudy(c));
   const where = precisionText(f);
   const caps = zoomCaps(f);
   const km = uncertaintyKm(f, geo);
@@ -244,11 +249,26 @@ export function SiteInspector({ factory: f, sharing, geo, drugs, drugsFailed, as
       {f.tri_2025 && <Block><TriRecord tri={f.tri_2025} /></Block>}
       {(f.regulatory_orders?.length ?? 0) > 0 && <Block><RegulatoryOrders factory={f} /></Block>}
       {f.eprtr_archive && <Block><EprtrArchive archive={f.eprtr_archive} /></Block>}
-      {f.hotspot_id && (
+      {(f.hotspot_id || places.length > 0 || stateRecords.length > 0) && (
         <Block>
-          <p className="text-sm">
-            <a href={`/hotspots#${f.hotspot_id}`} className="link">See the regional studies for this area</a>
-          </p>
+          <div data-site-communities className="space-y-1.5 text-sm">
+            {f.hotspot_id && (
+              <p>
+                <a href={`/hotspots#${f.hotspot_id}`} className="link">See the regional studies for this area</a>
+              </p>
+            )}
+            {places.map((c) => (
+              <p key={c.id}>
+                <a href={`/hotspots#${c.id}`} className="link">{c.name}</a>{" "}
+                <span className="text-ink-2">· {EVIDENCE_KIND_LABEL[c.evidence_kind]}. It describes the area, not this site.</span>
+              </p>
+            ))}
+            {stateRecords.map((c) => (
+              <p key={c.id} data-state-records className="text-[13px] text-ink-2">
+                Also counted in <a href={`/hotspots#${c.id}`} className="link">{c.name}</a>, a summary of state permit and TRI records, not a water study.
+              </p>
+            ))}
+          </div>
         </Block>
       )}
     </article>

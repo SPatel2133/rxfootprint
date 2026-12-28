@@ -5,6 +5,11 @@ import hashlib
 import json
 import re
 
+if __package__:
+    from . import communities
+else:
+    import communities
+
 PROFILE = "https://datapackage.org/profiles/2.0/datapackage.json"
 TABLE_SCHEMA = "https://datapackage.org/profiles/2.0/tableschema.json"
 VERSION = "10.0.0"
@@ -69,6 +74,11 @@ KNEIS = {
     "path": KNEIS_URL,
     "title": "Creative Commons Attribution 4.0 (Kneis et al. 2025, The ISME Journal, doi:10.1093/ismejo/wraf172)",
 }
+WILKINSON = {
+    "name": "CC-BY-4.0",
+    "path": "https://doi.org/10.1073/pnas.2113947119",
+    "title": "Creative Commons Attribution 4.0 (Wilkinson et al. 2022, PNAS, doi:10.1073/pnas.2113947119)",
+}
 LICENSES = {
     "government": GOVERNMENT,
     "propublica": PROPUBLICA,
@@ -86,6 +96,7 @@ LICENSES = {
         "path": "https://github.com/purushottammohanty/indiapost-gis",
         "title": "India Post GIS via DataMeet and Purushottam Mohanty. Check upstream reuse terms.",
     },
+    "wilkinson": WILKINSON,
     "canada": CANADA,
     "canada_web": CANADA_WEB,
     "kneis": KNEIS,
@@ -113,6 +124,8 @@ THIRD_PARTY_TERMS = {
     "eea_eprtr": "European Environment Agency, Industrial Reporting (E-PRTR) version 4, March 2021, archived copy. CC BY 4.0. "
     "Attribute the EEA. The figures are historical (2007–2019).",
     "kneis_2025": "Kneis et al. (2025), The ISME Journal, doi:10.1093/ismejo/wraf172. CC BY 4.0. Used in canada/drugs.json only.",
+    "wilkinson_2022": "Wilkinson et al. (2022), PNAS, doi:10.1073/pnas.2113947119. CC BY 4.0. River measurements in "
+    "communities.json.",
     "health_canada_dpd": "Health Canada Drug Product Database. Contains information licensed under the Open Government "
     "Licence – Canada.",
     "health_canada_critical_list": "Health Canada Critical and Vulnerable Drug List web page. Canada.ca default terms: "
@@ -186,7 +199,26 @@ FILES = {
         "Published measurements for three manufacturing regions. Regional context only, never attributed to a factory.",
         "rows",
         ("who", "amria", "propublica"),
-        None,
+        # Named, so that papers cited only in communities.json are not credited here.
+        (
+            "propublica_rx_inspector", "openfda_ndc", "fda_decrs", "dailymed_spl", "who_pnec", "amria_pnec",
+            "patancheru_bollaram", "baddi_himachal", "pearl_river_delta",
+        ),
+    ),
+    "communities.json": (
+        "Community evidence",
+        (
+            "Reviewed evidence for places beyond the three regions in hotspots.json: water studies near drug manufacturing, "
+            "mixed urban basins, EPA solvent cleanups, river surveys and US state permit records. evidence_kind says which. "
+            "Never attributed to a factory, and it sets no tier or flag. Records of kind regulatory_records hold permit and "
+            "release counts, not drug-residue measurements or evidence of an affected community."
+        ),
+        "rows",
+        ("government", "propublica", "who", "amria", "wilkinson"),
+        (
+            "propublica_rx_inspector", "openfda_ndc", "fda_decrs", "dailymed_spl", "epa_echo", "epa_tri", "us_census",
+            "who_pnec", "amria_pnec", *(s["id"] for s in communities.sources()),
+        ),
     ),
     "pnec_table.json": (
         "Discharge targets",
@@ -239,7 +271,7 @@ CANADA_FILES = {
     ),
 }
 # These describe results that the government-only build leaves empty.
-REFERENCE_FILES = {"companies.json", "hotspots.json", "pnec_table.json"}
+REFERENCE_FILES = {"communities.json", "companies.json", "hotspots.json", "pnec_table.json"}
 DESCRIPTIONS = {
     "ndc": "FDA product NDC (labeler and product segments)",
     "fei": "FDA Establishment Identifier",
@@ -309,6 +341,17 @@ DESCRIPTIONS = {
     "direct_declarations": "Operations declared on this product's own label",
     "source_declarations": "Operations on the label of the repackager's source product",
     "studies": "Published regional measurements",
+    "evidence_kind": "What the record rests on: manufacturing_watershed, manufacturing_effluent, mixed_watershed, "
+    "regulatory_cleanup (industrial solvents), mixed_river_burden or regulatory_records (permit and release records only)",
+    "coord_basis": "What the map point stands for. Usually an area marker, never a discharge point. Null when there is no point",
+    "feis": "FDA establishments in the area. Listing one does not attribute any measurement to it. Empty when the evidence is "
+    "linked to no factory",
+    "basis_reviewed": "Whether the full_text or only the abstract of the source was read",
+    "cumulative_mean_ng_l": "Mean across sites of all measured drugs added together, ng/L. Not one drug, so never compare it "
+    "with a discharge target",
+    "cumulative_max_ng_l": "Highest site total of all measured drugs added together, ng/L. Not one drug, so never compare it "
+    "with a discharge target",
+    "wilkinson_rank": "Rank by mean cumulative concentration among the 137 areas in Wilkinson et al. (2022)",
     "annual_units": "Illustrative volume, not a real purchase quantity",
 }
 CANADA_DESCRIPTIONS = {

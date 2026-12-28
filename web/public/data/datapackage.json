@@ -76,6 +76,11 @@
    "title": "India Post GIS via DataMeet and Purushottam Mohanty. Check upstream reuse terms."
   },
   {
+   "name": "CC-BY-4.0",
+   "path": "https://doi.org/10.1073/pnas.2113947119",
+   "title": "Creative Commons Attribution 4.0 (Wilkinson et al. 2022, PNAS, doi:10.1073/pnas.2113947119)"
+  },
+  {
    "name": "OGL-Canada-2.0",
    "path": "https://open.canada.ca/en/open-government-licence-canada",
    "title": "Open Government Licence - Canada (Health Canada Drug Product Database). Contains information licensed under the Open Government Licence - Canada."
@@ -185,6 +190,162 @@
    "path": "https://xzspj.sjz.gov.cn/attachments/1/202507/08/%E7%9F%B3%E8%8D%AF%E6%AC%A7%E6%84%8F108%E5%BE%AE%E4%B8%B8%E6%89%A9%E4%BA%A7%E9%A1%B9%E7%9B%AE%E7%8E%AF%E8%AF%8420250708091025979.pdf"
   },
   {
+   "title": "Bielen et al. (2017), Water Research",
+   "path": "https://pubmed.ncbi.nlm.nih.gov/28923406/"
+  },
+  {
+   "title": "Milaković et al. (2019), Environment International",
+   "path": "https://doi.org/10.1016/j.envint.2018.12.050"
+  },
+  {
+   "title": "González-Plaza et al. (2017), Frontiers in Microbiology",
+   "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5776109/"
+  },
+  {
+   "title": "Senta et al. (2019), Environmental Science & Technology",
+   "path": "https://pubmed.ncbi.nlm.nih.gov/31244064/"
+  },
+  {
+   "title": "Li et al. (2008), Water Research",
+   "path": "https://pubmed.ncbi.nlm.nih.gov/17675133/"
+  },
+  {
+   "title": "Jiang et al. (2014), Chemosphere",
+   "path": "https://pubmed.ncbi.nlm.nih.gov/25048915/"
+  },
+  {
+   "title": "Zhao et al. (2024), Journal of Environmental Sciences",
+   "path": "https://pubmed.ncbi.nlm.nih.gov/38802230/"
+  },
+  {
+   "title": "Liu et al. (2023), PLOS ONE",
+   "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9858356/"
+  },
+  {
+   "title": "Miao et al. (2021), Antibiotics",
+   "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8614685/"
+  },
+  {
+   "title": "Wang et al. (2022), Environmental Science and Pollution Research",
+   "path": "https://pubmed.ncbi.nlm.nih.gov/35737266/"
+  },
+  {
+   "title": "Phillips et al. (2010), Environmental Science & Technology",
+   "path": "https://doi.org/10.1021/es100356f"
+  },
+  {
+   "title": "Scott et al. (2018), Science of the Total Environment",
+   "path": "https://doi.org/10.1016/j.scitotenv.2018.04.160"
+  },
+  {
+   "title": "SanJuan-Reyes et al. (2020), Environmental Research",
+   "path": "https://doi.org/10.1016/j.envres.2019.108992"
+  },
+  {
+   "title": "Tapia-Arreola et al. (2022), Int. J. Environ. Res. Public Health",
+   "path": "https://doi.org/10.3390/ijerph192113988"
+  },
+  {
+   "title": "Xu et al. (2023), Environmental Science and Pollution Research",
+   "path": "https://doi.org/10.1007/s11356-023-27500-5"
+  },
+  {
+   "title": "Hossain et al. (2026), J. Hazard. Mater.: Organics",
+   "path": "https://doi.org/10.1016/j.hazmo.2026.100029"
+  },
+  {
+   "title": "Salma et al. (2025), Chemosphere",
+   "path": "https://pubmed.ncbi.nlm.nih.gov/39675576/"
+  },
+  {
+   "title": "Fuad et al. (2026), Scientific Reports",
+   "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13187326/"
+  },
+  {
+   "title": "Neelotpol et al. (2026), Scientific Reports",
+   "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13069022/"
+  },
+  {
+   "title": "Kalugendo et al. (2025), Cleaner Water",
+   "path": "https://doi.org/10.1016/j.clwat.2025.100128"
+  },
+  {
+   "title": "Divya et al. (2025), Scientific Reports",
+   "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12578995/"
+  },
+  {
+   "title": "Brauns et al. (2024), Environmental Pollution",
+   "path": "https://pubmed.ncbi.nlm.nih.gov/39293652/"
+  },
+  {
+   "title": "Ci et al. (2021), Environ. Sci. Pollut. Res.",
+   "path": "https://pubmed.ncbi.nlm.nih.gov/33453030/"
+  },
+  {
+   "title": "Jiang et al. (2023), Environmental Research",
+   "path": "https://pubmed.ncbi.nlm.nih.gov/37813139/"
+  },
+  {
+   "title": "Castiglioni et al. (2018), Water Research",
+   "path": "https://pubmed.ncbi.nlm.nih.gov/29306200/"
+  },
+  {
+   "title": "Calamari et al. (2003), Environmental Science & Technology",
+   "path": "https://doi.org/10.1021/es020158e"
+  },
+  {
+   "title": "Ferrari et al. (2011), Journal of Toxicology",
+   "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3175726/"
+  },
+  {
+   "title": "'Pharmaceutical and Antibiotic Pollutant Levels in Wastewater and the Waters of the Zarqa River, Jordan' (2021), Applied Sciences",
+   "path": "https://doi.org/10.3390/app11188638"
+  },
+  {
+   "title": "Al-Mashaqbeh et al. (2024), Science of the Total Environment",
+   "path": "https://doi.org/10.1016/j.scitotenv.2024.173634"
+  },
+  {
+   "title": "Dökmeci et al. (2013), Global NEST Journal",
+   "path": "https://doi.org/10.30955/gnj.001011"
+  },
+  {
+   "title": "Emadian et al. (2021), Science of the Total Environment",
+   "path": "https://doi.org/10.1016/j.scitotenv.2020.143656"
+  },
+  {
+   "title": "Wilkinson et al. (2022), PNAS",
+   "path": "https://doi.org/10.1073/pnas.2113947119"
+  },
+  {
+   "title": "US EPA, Upjohn Facility Superfund profile (PRD980301154)",
+   "path": "https://cumulis.epa.gov/supercpad/SiteProfiles/index.cfm?fuseaction=second.cleanup&id=0202480"
+  },
+  {
+   "title": "US EPA, NPL Site Narrative for Upjohn Facility",
+   "path": "https://semspub.epa.gov/work/02/363609.pdf"
+  },
+  {
+   "title": "Yu et al. (2015), Science of the Total Environment",
+   "path": "https://doi.org/10.1016/j.scitotenv.2014.12.031"
+  },
+  {
+   "title": "US EPA, RCRA cleanup: Pfizer Pharmaceuticals, Barceloneta",
+   "path": "https://www.epa.gov/hwcorrectiveactioncleanups/hazardous-waste-cleanup-pfizer-pharmaceuticals-llc-barceloneta-puerto"
+  },
+  {
+   "title": "US EPA news release 98033 (1998), Barceloneta Landfill",
+   "path": "https://www.epa.gov/archive/epapages/newsroom_archive/newsreleases/fe77e8fbf023a5d785257266006f5f03.html"
+  },
+  {
+   "title": "US EPA, RCRA cleanup: Neolpharma / PBG Puerto Rico, Caguas (PRD090378225)",
+   "path": "https://www.epa.gov/hwcorrectiveactioncleanups/hazardous-waste-cleanup-neolpharma-inc-pbg-puerto-rico-llc-caguas-puerto"
+  },
+  {
+   "title": "US EPA, Superfund Sites in Reuse in Puerto Rico: Janssen Inc.",
+   "path": "https://www.epa.gov/superfund-redevelopment/superfund-sites-reuse-puerto-rico"
+  },
+  {
    "title": "EPA ECHO FRS facility coordinates",
    "path": "https://echodata.epa.gov/echo/echo_rest_services.get_facilities"
   },
@@ -226,8 +387,8 @@
    "format": "json",
    "mediatype": "application/json",
    "encoding": "utf-8",
-   "bytes": 37857,
-   "hash": "sha256:48fd80f90beb12bf8c1581c775a769b7db738b67ce94ea2e4470f45008756c3a",
+   "bytes": 48417,
+   "hash": "sha256:1fa1e1124e4f676c5d17fe921879882a3cc2274c892c64a042fb0b04e795ffb6",
    "layout": "object",
    "record_count": 1,
    "schema": {
@@ -472,6 +633,162 @@
     {
      "title": "Environmental impact report hosted by the Shijiazhuang approval bureau, July 2025",
      "path": "https://xzspj.sjz.gov.cn/attachments/1/202507/08/%E7%9F%B3%E8%8D%AF%E6%AC%A7%E6%84%8F108%E5%BE%AE%E4%B8%B8%E6%89%A9%E4%BA%A7%E9%A1%B9%E7%9B%AE%E7%8E%AF%E8%AF%8420250708091025979.pdf"
+    },
+    {
+     "title": "Bielen et al. (2017), Water Research",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/28923406/"
+    },
+    {
+     "title": "Milaković et al. (2019), Environment International",
+     "path": "https://doi.org/10.1016/j.envint.2018.12.050"
+    },
+    {
+     "title": "González-Plaza et al. (2017), Frontiers in Microbiology",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5776109/"
+    },
+    {
+     "title": "Senta et al. (2019), Environmental Science & Technology",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/31244064/"
+    },
+    {
+     "title": "Li et al. (2008), Water Research",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/17675133/"
+    },
+    {
+     "title": "Jiang et al. (2014), Chemosphere",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/25048915/"
+    },
+    {
+     "title": "Zhao et al. (2024), Journal of Environmental Sciences",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/38802230/"
+    },
+    {
+     "title": "Liu et al. (2023), PLOS ONE",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9858356/"
+    },
+    {
+     "title": "Miao et al. (2021), Antibiotics",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8614685/"
+    },
+    {
+     "title": "Wang et al. (2022), Environmental Science and Pollution Research",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/35737266/"
+    },
+    {
+     "title": "Phillips et al. (2010), Environmental Science & Technology",
+     "path": "https://doi.org/10.1021/es100356f"
+    },
+    {
+     "title": "Scott et al. (2018), Science of the Total Environment",
+     "path": "https://doi.org/10.1016/j.scitotenv.2018.04.160"
+    },
+    {
+     "title": "SanJuan-Reyes et al. (2020), Environmental Research",
+     "path": "https://doi.org/10.1016/j.envres.2019.108992"
+    },
+    {
+     "title": "Tapia-Arreola et al. (2022), Int. J. Environ. Res. Public Health",
+     "path": "https://doi.org/10.3390/ijerph192113988"
+    },
+    {
+     "title": "Xu et al. (2023), Environmental Science and Pollution Research",
+     "path": "https://doi.org/10.1007/s11356-023-27500-5"
+    },
+    {
+     "title": "Hossain et al. (2026), J. Hazard. Mater.: Organics",
+     "path": "https://doi.org/10.1016/j.hazmo.2026.100029"
+    },
+    {
+     "title": "Salma et al. (2025), Chemosphere",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/39675576/"
+    },
+    {
+     "title": "Fuad et al. (2026), Scientific Reports",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13187326/"
+    },
+    {
+     "title": "Neelotpol et al. (2026), Scientific Reports",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13069022/"
+    },
+    {
+     "title": "Kalugendo et al. (2025), Cleaner Water",
+     "path": "https://doi.org/10.1016/j.clwat.2025.100128"
+    },
+    {
+     "title": "Divya et al. (2025), Scientific Reports",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12578995/"
+    },
+    {
+     "title": "Brauns et al. (2024), Environmental Pollution",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/39293652/"
+    },
+    {
+     "title": "Ci et al. (2021), Environ. Sci. Pollut. Res.",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/33453030/"
+    },
+    {
+     "title": "Jiang et al. (2023), Environmental Research",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/37813139/"
+    },
+    {
+     "title": "Castiglioni et al. (2018), Water Research",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/29306200/"
+    },
+    {
+     "title": "Calamari et al. (2003), Environmental Science & Technology",
+     "path": "https://doi.org/10.1021/es020158e"
+    },
+    {
+     "title": "Ferrari et al. (2011), Journal of Toxicology",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3175726/"
+    },
+    {
+     "title": "'Pharmaceutical and Antibiotic Pollutant Levels in Wastewater and the Waters of the Zarqa River, Jordan' (2021), Applied Sciences",
+     "path": "https://doi.org/10.3390/app11188638"
+    },
+    {
+     "title": "Al-Mashaqbeh et al. (2024), Science of the Total Environment",
+     "path": "https://doi.org/10.1016/j.scitotenv.2024.173634"
+    },
+    {
+     "title": "Dökmeci et al. (2013), Global NEST Journal",
+     "path": "https://doi.org/10.30955/gnj.001011"
+    },
+    {
+     "title": "Emadian et al. (2021), Science of the Total Environment",
+     "path": "https://doi.org/10.1016/j.scitotenv.2020.143656"
+    },
+    {
+     "title": "Wilkinson et al. (2022), PNAS",
+     "path": "https://doi.org/10.1073/pnas.2113947119"
+    },
+    {
+     "title": "US EPA, Upjohn Facility Superfund profile (PRD980301154)",
+     "path": "https://cumulis.epa.gov/supercpad/SiteProfiles/index.cfm?fuseaction=second.cleanup&id=0202480"
+    },
+    {
+     "title": "US EPA, NPL Site Narrative for Upjohn Facility",
+     "path": "https://semspub.epa.gov/work/02/363609.pdf"
+    },
+    {
+     "title": "Yu et al. (2015), Science of the Total Environment",
+     "path": "https://doi.org/10.1016/j.scitotenv.2014.12.031"
+    },
+    {
+     "title": "US EPA, RCRA cleanup: Pfizer Pharmaceuticals, Barceloneta",
+     "path": "https://www.epa.gov/hwcorrectiveactioncleanups/hazardous-waste-cleanup-pfizer-pharmaceuticals-llc-barceloneta-puerto"
+    },
+    {
+     "title": "US EPA news release 98033 (1998), Barceloneta Landfill",
+     "path": "https://www.epa.gov/archive/epapages/newsroom_archive/newsreleases/fe77e8fbf023a5d785257266006f5f03.html"
+    },
+    {
+     "title": "US EPA, RCRA cleanup: Neolpharma / PBG Puerto Rico, Caguas (PRD090378225)",
+     "path": "https://www.epa.gov/hwcorrectiveactioncleanups/hazardous-waste-cleanup-neolpharma-inc-pbg-puerto-rico-llc-caguas-puerto"
+    },
+    {
+     "title": "US EPA, Superfund Sites in Reuse in Puerto Rico: Janssen Inc.",
+     "path": "https://www.epa.gov/superfund-redevelopment/superfund-sites-reuse-puerto-rico"
     },
     {
      "title": "EPA ECHO FRS facility coordinates",
@@ -1626,12 +1943,184 @@
      "path": "https://www.accessdata.fda.gov/cder/drls_reg.zip"
     },
     {
-     "title": "FDA Orange Book",
-     "path": "https://www.fda.gov/media/76860/download"
+     "title": "DailyMed SPL XML",
+     "path": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm"
     },
     {
-     "title": "WHO Prequalification — finished products",
-     "path": "https://extranet.who.int/prequal/medicines/prequalified/finished-pharmaceutical-products/export?page&_format=csv"
+     "title": "AMR Industry Alliance Table 1",
+     "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf"
+    },
+    {
+     "title": "WHO 2024 Annex 1 Table A1.1",
+     "path": "https://www.who.int/publications/i/item/9789240097254"
+    },
+    {
+     "title": "Patancheru–Bollaram Industrial Corridor",
+     "path": "https://www.pfigueiredo.org/medicamentos.pdf#page=2"
+    },
+    {
+     "title": "Baddi–Barotiwala–Nalagarh",
+     "path": "https://www.sciencedirect.com/science/article/pii/S0269749124003828"
+    },
+    {
+     "title": "Pearl River Delta",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10143516"
+    }
+   ]
+  },
+  {
+   "name": "communities",
+   "path": "communities.json",
+   "title": "Community evidence",
+   "description": "Reviewed evidence for places beyond the three regions in hotspots.json: water studies near drug manufacturing, mixed urban basins, EPA solvent cleanups, river surveys and US state permit records. evidence_kind says which. Never attributed to a factory, and it sets no tier or flag. Records of kind regulatory_records hold permit and release counts, not drug-residue measurements or evidence of an affected community.",
+   "type": "table",
+   "format": "json",
+   "mediatype": "application/json",
+   "encoding": "utf-8",
+   "bytes": 45677,
+   "hash": "sha256:e79e45545c09e6051f0e006ef183b6ea451a0492f2547fdef435dc704679f942",
+   "layout": "rows",
+   "record_count": 32,
+   "schema": {
+    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "fields": [
+     {
+      "name": "id",
+      "type": "string"
+     },
+     {
+      "name": "name",
+      "type": "string"
+     },
+     {
+      "name": "region",
+      "type": "string"
+     },
+     {
+      "name": "country",
+      "type": "string"
+     },
+     {
+      "name": "lat",
+      "type": "number",
+      "description": "WGS84 latitude in degrees, null when unlocated. Always read geo_precision."
+     },
+     {
+      "name": "lng",
+      "type": "number",
+      "description": "WGS84 longitude in degrees, null when unlocated."
+     },
+     {
+      "name": "coord_basis",
+      "type": "string",
+      "description": "What the map point stands for. Usually an area marker, never a discharge point. Null when there is no point"
+     },
+     {
+      "name": "evidence_kind",
+      "type": "string",
+      "description": "What the record rests on: manufacturing_watershed, manufacturing_effluent, mixed_watershed, regulatory_cleanup (industrial solvents), mixed_river_burden or regulatory_records (permit and release records only)"
+     },
+     {
+      "name": "feis",
+      "type": "array",
+      "description": "FDA establishments in the area. Listing one does not attribute any measurement to it. Empty when the evidence is linked to no factory"
+     },
+     {
+      "name": "key_contaminants",
+      "type": "array"
+     },
+     {
+      "name": "summary",
+      "type": "string"
+     },
+     {
+      "name": "studies",
+      "type": "array",
+      "description": "Published regional measurements"
+     },
+     {
+      "name": "factory_count",
+      "type": "integer"
+     },
+     {
+      "name": "ndc_count",
+      "type": "integer"
+     },
+     {
+      "name": "antibiotic_ndc_count",
+      "type": "integer"
+     },
+     {
+      "name": "wilkinson_rank",
+      "type": "integer",
+      "description": "Rank by mean cumulative concentration among the 137 areas in Wilkinson et al. (2022)"
+     },
+     {
+      "name": "cumulative_mean_ng_l",
+      "type": "integer",
+      "description": "Mean across sites of all measured drugs added together, ng/L. Not one drug, so never compare it with a discharge target"
+     },
+     {
+      "name": "cumulative_max_ng_l",
+      "type": "integer",
+      "description": "Highest site total of all measured drugs added together, ng/L. Not one drug, so never compare it with a discharge target"
+     },
+     {
+      "name": "epa_echo_count",
+      "type": "integer"
+     },
+     {
+      "name": "epa_flagged_count",
+      "type": "integer"
+     },
+     {
+      "name": "tri_2025_count",
+      "type": "integer"
+     }
+    ],
+    "missingValues": [
+     ""
+    ]
+   },
+   "licenses": [
+    {
+     "name": "other-pd",
+     "path": "https://www.usa.gov/government-works",
+     "title": "US government data (FDA, DailyMed, EPA, Census, CMS), generally US public domain. Label text written by manufacturers may carry separate rights."
+    },
+    {
+     "name": "CC-BY-NC-4.0",
+     "path": "https://creativecommons.org/licenses/by-nc/4.0/",
+     "title": "Creative Commons Attribution-NonCommercial 4.0 (ProPublica Rx Inspector data)"
+    },
+    {
+     "name": "CC-BY-NC-SA-3.0-IGO",
+     "path": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
+     "title": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 IGO (WHO 2024 guidance, Annex 1)"
+    },
+    {
+     "name": "AMRIA-all-rights-reserved",
+     "path": "https://www.amrindustryalliance.org/wp-content/uploads/2026/02/PNEC-Table-1-AMRIA-Feb-2026.pdf",
+     "title": "AMRIA PNEC table: all rights reserved by AMR Industry Alliance, referenced for noncommercial research with link — permission required for redistribution"
+    },
+    {
+     "name": "CC-BY-4.0",
+     "path": "https://doi.org/10.1073/pnas.2113947119",
+     "title": "Creative Commons Attribution 4.0 (Wilkinson et al. 2022, PNAS, doi:10.1073/pnas.2113947119)"
+    }
+   ],
+   "sources": [
+    {
+     "title": "ProPublica Rx Inspector",
+     "path": "https://raw.githubusercontent.com/propublica/rx-inspector-data/main/ndc_fei.csv"
+    },
+    {
+     "title": "FDA NDC Directory",
+     "path": "https://download.open.fda.gov/drug/ndc/drug-ndc-0001-of-0001.json.zip"
+    },
+    {
+     "title": "FDA DECRS",
+     "path": "https://www.accessdata.fda.gov/cder/drls_reg.zip"
     },
     {
      "title": "US EPA ECHO",
@@ -1640,10 +2129,6 @@
     {
      "title": "DailyMed SPL XML",
      "path": "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm"
-    },
-    {
-     "title": "CMS Medicaid State Drug Utilization Data 2025",
-     "path": "https://download.medicaid.gov/data/sdud2025_updated11242026.csv"
     },
     {
      "title": "US EPA Toxics Release Inventory (2025)",
@@ -1658,72 +2143,164 @@
      "path": "https://www.who.int/publications/i/item/9789240097254"
     },
     {
-     "title": "BSI Antibiotic Manufacturing Standard directory",
-     "path": "https://www.bsigroup.com/en-GB/products-and-services/assessment-and-certification/validation-and-verification/product-directory-results/?standard=Antibiotic+Manufacturing+Standard"
+     "title": "Bielen et al. (2017), Water Research",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/28923406/"
     },
     {
-     "title": "Access to Medicine Foundation AMR Benchmark",
-     "path": "https://accesstomedicinefoundation.org/medialibrary/antimicrobial-resistance-benchmark-2026-1773667785.pdf#page=33"
+     "title": "Milaković et al. (2019), Environment International",
+     "path": "https://doi.org/10.1016/j.envint.2018.12.050"
     },
     {
-     "title": "AMRIA members",
-     "path": "https://www.amrindustryalliance.org/about/member-directory/"
+     "title": "González-Plaza et al. (2017), Frontiers in Microbiology",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5776109/"
     },
     {
-     "title": "ClinCalc DrugStats",
-     "path": "https://clincalc.com/DrugStats/Top300Drugs.aspx"
+     "title": "Senta et al. (2019), Environmental Science & Technology",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/31244064/"
     },
     {
-     "title": "Patancheru–Bollaram Industrial Corridor",
-     "path": "https://www.pfigueiredo.org/medicamentos.pdf#page=2"
+     "title": "Li et al. (2008), Water Research",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/17675133/"
     },
     {
-     "title": "Baddi–Barotiwala–Nalagarh",
-     "path": "https://www.sciencedirect.com/science/article/pii/S0269749124003828"
+     "title": "Jiang et al. (2014), Chemosphere",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/25048915/"
     },
     {
-     "title": "Pearl River Delta",
-     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10143516"
+     "title": "Zhao et al. (2024), Journal of Environmental Sciences",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/38802230/"
     },
     {
-     "title": "TSPCB report of 11 October 2023, NGT O.A. 24/2023 (Southern Zone)",
-     "path": "https://www.greentribunal.gov.in/sites/default/files/news_updates/2423_2.pdf"
+     "title": "Liu et al. (2023), PLOS ONE",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9858356/"
     },
     {
-     "title": "EEA E-PRTR archive (Industrial Reporting v4, 2007–2019)",
-     "path": "https://web.archive.org/web/20241107235200/https://www.eea.europa.eu/data-and-maps/data/industrial-reporting-under-the-industrial-3/user-friendly-tables-in-excel-1/industrial-reporting-db-excel-extracts/download"
+     "title": "Miao et al. (2021), Antibiotics",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8614685/"
     },
     {
-     "title": "HP State Pollution Control Board joint committee report, NGT O.A. 801/2018",
-     "path": "https://www.greentribunal.gov.in/sites/default/files/news_updates/REPORT%20OF%20JOINT%20COMMITTEE%20BY%20HP%20SPCB%20IN%20OA%20NO.%20801%20of%202018%20(Jasmeet%20Singh%20Vs.%20State%20of%20HP%20%26%20others).pdf"
+     "title": "Wang et al. (2022), Environmental Science and Pollution Research",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/35737266/"
     },
     {
-     "title": "Jinan Ecology and Environment Bureau approval notice, May 2026",
-     "path": "https://jnepb.jinan.gov.cn/api-gateway/jpaas-web-server/front/document/download?fileUrl=YW5UzzlvCwcM%2FNHHX%2FtT6AtdqzGc%2BtnyrPFOAHwoJAfJMNQu2LH1UI1q5rifjITWMUinB9aqgIG7Rb2L3CV0qAbkoje7X7AmVWawWH9EQFHgV1e0ggiCMRgHGm943poZPvjAzhtl2mn%2FRp2CYABvM8Yj%2BeNxp19TiXEL6G%2BPEh0%3D&fileName=2%E9%99%84%E4%BB%B6.pdf"
+     "title": "Phillips et al. (2010), Environmental Science & Technology",
+     "path": "https://doi.org/10.1021/es100356f"
     },
     {
-     "title": "Environmental impact report hosted by the Shijiazhuang approval bureau, July 2025",
-     "path": "https://xzspj.sjz.gov.cn/attachments/1/202507/08/%E7%9F%B3%E8%8D%AF%E6%AC%A7%E6%84%8F108%E5%BE%AE%E4%B8%B8%E6%89%A9%E4%BA%A7%E9%A1%B9%E7%9B%AE%E7%8E%AF%E8%AF%8420250708091025979.pdf"
+     "title": "Scott et al. (2018), Science of the Total Environment",
+     "path": "https://doi.org/10.1016/j.scitotenv.2018.04.160"
     },
     {
-     "title": "EPA ECHO FRS facility coordinates",
-     "path": "https://echodata.epa.gov/echo/echo_rest_services.get_facilities"
+     "title": "SanJuan-Reyes et al. (2020), Environmental Research",
+     "path": "https://doi.org/10.1016/j.envres.2019.108992"
+    },
+    {
+     "title": "Tapia-Arreola et al. (2022), Int. J. Environ. Res. Public Health",
+     "path": "https://doi.org/10.3390/ijerph192113988"
+    },
+    {
+     "title": "Xu et al. (2023), Environmental Science and Pollution Research",
+     "path": "https://doi.org/10.1007/s11356-023-27500-5"
+    },
+    {
+     "title": "Hossain et al. (2026), J. Hazard. Mater.: Organics",
+     "path": "https://doi.org/10.1016/j.hazmo.2026.100029"
+    },
+    {
+     "title": "Salma et al. (2025), Chemosphere",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/39675576/"
+    },
+    {
+     "title": "Fuad et al. (2026), Scientific Reports",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13187326/"
+    },
+    {
+     "title": "Neelotpol et al. (2026), Scientific Reports",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13069022/"
+    },
+    {
+     "title": "Kalugendo et al. (2025), Cleaner Water",
+     "path": "https://doi.org/10.1016/j.clwat.2025.100128"
+    },
+    {
+     "title": "Divya et al. (2025), Scientific Reports",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12578995/"
+    },
+    {
+     "title": "Brauns et al. (2024), Environmental Pollution",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/39293652/"
+    },
+    {
+     "title": "Ci et al. (2021), Environ. Sci. Pollut. Res.",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/33453030/"
+    },
+    {
+     "title": "Jiang et al. (2023), Environmental Research",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/37813139/"
+    },
+    {
+     "title": "Castiglioni et al. (2018), Water Research",
+     "path": "https://pubmed.ncbi.nlm.nih.gov/29306200/"
+    },
+    {
+     "title": "Calamari et al. (2003), Environmental Science & Technology",
+     "path": "https://doi.org/10.1021/es020158e"
+    },
+    {
+     "title": "Ferrari et al. (2011), Journal of Toxicology",
+     "path": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3175726/"
+    },
+    {
+     "title": "'Pharmaceutical and Antibiotic Pollutant Levels in Wastewater and the Waters of the Zarqa River, Jordan' (2021), Applied Sciences",
+     "path": "https://doi.org/10.3390/app11188638"
+    },
+    {
+     "title": "Al-Mashaqbeh et al. (2024), Science of the Total Environment",
+     "path": "https://doi.org/10.1016/j.scitotenv.2024.173634"
+    },
+    {
+     "title": "Dökmeci et al. (2013), Global NEST Journal",
+     "path": "https://doi.org/10.30955/gnj.001011"
+    },
+    {
+     "title": "Emadian et al. (2021), Science of the Total Environment",
+     "path": "https://doi.org/10.1016/j.scitotenv.2020.143656"
+    },
+    {
+     "title": "Wilkinson et al. (2022), PNAS",
+     "path": "https://doi.org/10.1073/pnas.2113947119"
+    },
+    {
+     "title": "US EPA, Upjohn Facility Superfund profile (PRD980301154)",
+     "path": "https://cumulis.epa.gov/supercpad/SiteProfiles/index.cfm?fuseaction=second.cleanup&id=0202480"
+    },
+    {
+     "title": "US EPA, NPL Site Narrative for Upjohn Facility",
+     "path": "https://semspub.epa.gov/work/02/363609.pdf"
+    },
+    {
+     "title": "Yu et al. (2015), Science of the Total Environment",
+     "path": "https://doi.org/10.1016/j.scitotenv.2014.12.031"
+    },
+    {
+     "title": "US EPA, RCRA cleanup: Pfizer Pharmaceuticals, Barceloneta",
+     "path": "https://www.epa.gov/hwcorrectiveactioncleanups/hazardous-waste-cleanup-pfizer-pharmaceuticals-llc-barceloneta-puerto"
+    },
+    {
+     "title": "US EPA news release 98033 (1998), Barceloneta Landfill",
+     "path": "https://www.epa.gov/archive/epapages/newsroom_archive/newsreleases/fe77e8fbf023a5d785257266006f5f03.html"
+    },
+    {
+     "title": "US EPA, RCRA cleanup: Neolpharma / PBG Puerto Rico, Caguas (PRD090378225)",
+     "path": "https://www.epa.gov/hwcorrectiveactioncleanups/hazardous-waste-cleanup-neolpharma-inc-pbg-puerto-rico-llc-caguas-puerto"
+    },
+    {
+     "title": "US EPA, Superfund Sites in Reuse in Puerto Rico: Janssen Inc.",
+     "path": "https://www.epa.gov/superfund-redevelopment/superfund-sites-reuse-puerto-rico"
     },
     {
      "title": "US Census Batch Geocoder",
      "path": "https://geocoding.geo.census.gov/geocoder/locations/addressbatch"
-    },
-    {
-     "title": "GeoNames",
-     "path": "https://www.geonames.org/"
-    },
-    {
-     "title": "© OpenStreetMap contributors",
-     "path": "https://www.openstreetmap.org/copyright"
-    },
-    {
-     "title": "India Post GIS via DataMeet and Purushottam Mohanty",
-     "path": "https://github.com/purushottammohanty/indiapost-gis"
     }
    ]
   },

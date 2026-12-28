@@ -43,7 +43,7 @@ Every record follows one chain: **product label → declared operation → estab
    - Solid dots mark facility-reported and street-level locations (never claiming rooftop accuracy); hollow rings mark postal or city areas, with measured 90th-percentile uncertainty discs at zoom 8+. Shared coordinates open a selectable multi-site list without spiderfying.
    - **Linked both ways (Drug ↔ Factory):** every factory row and hover tooltip previews its linked drugs; filter by **Medicine Cabinet category** or **Records held** (`EPA ECHO`, `EPA TRI 2025`, `EU E-PRTR archive`, `Regulatory orders`); searching or picking a drug bottle traces its factories with a pinned drug summary card, numbered on-globe pin callouts (hiding antibiotic-only BSI, company-disclosure and hotspot colors/labels during everyday drug traces), and a Prev/Next site stepper inside the inspector. Every linked drug row inside a site record has a **Trace** button to switch the globe straight to that drug's factories, and every drug drawer on `/` and `/audit` opens with a pure-SVG inline mini-map preview card (zero MapLibre outside `/map`).
    - **Dashed arcs** join the linked sites outside the US to a point in the US, for one product or for a whole cabinet. A site may make the dose, the ingredient, or have no stated role. The arcs are not shipping routes, and the note beside the trace says so.
-   - Hub shortcuts jump to Patancheru, Baddi, Ahmedabad (20 of 24 sites mapped), Jinan, Northern Italy and New Jersey, and quick-trace chips jump to `Advil`, `Lipitor`, `Zoloft` and `Vancomycin`, and say that the sites link to the ingredient and not to the brand.
+   - Hub shortcuts jump to Patancheru, Baddi, Ahmedabad (20 of 24 sites mapped), Jinan, Northern Italy, New Jersey, Puerto Rico, Dhaka, Taizhou, Shijiazhuang, Bengaluru and Zagreb / Sava. Hollow rings mark other studied water and EPA cleanup areas. They are not factories, and they are hidden while you trace an everyday drug. Quick-trace chips jump to `Advil`, `Lipitor`, `Zoloft` and `Vancomycin`, and say that the sites link to the ingredient and not to the brand.
    - **Privacy preserved:** typed searches stay in `#` URL hashes in your browser. Only `/map` allows street-tile requests to `https://tiles.openfreemap.org` once zoomed past zoom 5, using a self-hosted worker (no `blob:`). Every other route keeps a strict `connect-src 'self'; worker-src 'none'` policy, with plain `<a>` links entering and leaving `/map`. Browsers without WebGL2 fall back to an SVG flat world map plus the full searchable site list; blocked or offline tiles cap zoom at 5 with a plain notice. See the [geocoding audit](docs/geocoding-audit.md).
 4. **Audit a formulary (`/audit`).** Paste or upload a list, or load the 25-line hospital sample (16 injectables). Your list stays in the browser. You get:
    - a CSV report and a one-page brief for a P&T committee
@@ -51,7 +51,20 @@ Every record follows one chain: **product label → declared operation → estab
    - **optional contract columns:** `contract_number`, `award_tier`, `contract_expiry`, `unit_price` and `unit_of_measure`. Contracts that end within 180 days are marked and their letters come first. Cartons are never added to vials
    - a **Follow-Up Register** kept in this browser's local storage, with CSV and JSON export. It tells a firm that `refused` or `claimed_confidential` from one that was never asked
 5. **Company openness (`/leaderboard`).** Shows 44 companies: 14 reviewed against the AMR Benchmark (Lupin and Dr. Reddy's only in its 2018 edition) and 30 judged on their own reports. **None of those 30 publishes results against antibiotic limits** in what we read. 23 publish general environmental reports only, which has its own filter. Each entry gives the company's reporting, which sites its claims leave out, its linked sites, how many FDA registers today, and its BSI certificates worldwide. For example, 11 of Teva's 20 linked sites have a current FDA registration. The page also gives the 2026 AMR Benchmark's 17 companies in context: 10 report on their own sites, 8 on suppliers, and none reports meeting WHO's Stringent level before release.
-6. **Read the studies and methods (`/hotspots`).** Covers published water studies around Patancheru–Bollaram and Baddi, India, and the Pearl River Delta, China. No finding is attributed to a particular factory. The page also has a pathway diagram, WHO's Good and Stringent rules side by side, a policy timeline, a glossary, license terms by source and a citation box.
+6. **See the places on record (`/hotspots`).** An SVG world atlas of **35 documented places in 15 countries**: the three antibiotic manufacturing regions (Patancheru–Bollaram and Baddi in India, and the Pearl River Delta in China) and 32 more from `communities.json`. No finding is attributed to a particular factory.
+   - Five evidence categories, each with its own filter, marker and stated limit:
+
+     | Category | Places | What it cannot say |
+     |---|---:|---|
+     | Manufacturing hubs | 8 | Results describe the sampled water, not one factory |
+     | Mixed watersheds | 9 | Cities, farms and many industries share the water, and the studies do not separate them |
+     | EPA solvent cleanups (Puerto Rico) | 3 | These concern industrial solvents, not drug residues. Each record gives its site history and current status |
+     | Global river burden | 8 | Linked to no factory in this dataset. Totals of many drugs are compared with no target |
+     | US permit and TRI hubs | 7 | A summary of state records, not a water study. A compliance flag is not proof of harm to neighbors |
+
+   - 34 places have an area marker. US treatment plants that receive drug-factory wastewater have none, because the studies do not name them.
+   - A place that lists mapped factories can be traced on the globe. `/cabinet`, the drug drawer and the site record link back to the water studies and cleanups that list a confirmed factory. An unconfirmed link never does, and in a cabinet the state permit summaries are left out.
+   - The page also has a pathway diagram, WHO's Good and Stringent rules side by side, a policy timeline, a glossary, license terms by source and a citation box.
 
 **Certificate expiry warnings.** A certificate with 30 days or fewer left is marked `expiring_soon`, and one past its date `expired`. The browser rechecks the date on the day you look. Two certificates at Mylan's Waluj site, KM 788566 and KM 814095, expire on 9 January 2027. Neither credits a product in the index.
 
@@ -212,13 +225,13 @@ Set `NEXT_PUBLIC_SITE_URL` when you build for a public address. Canonical links,
 
 | Step | What it does |
 |---|---|
-| Unit tests | 191 Python tests (3.9 and 3.15) and 835 web tests (Vitest) |
-| Property fuzzers | `tests/fuzz_rxfootprint.py` (9,160 × 3) and `web/tests/fuzz_web.mjs` (9,134 × 3), each with seeds 42, 1337 and 99999: 54,882 trials, 0 failures |
+| Unit tests | 206 Python tests (3.9 and 3.15) and 869 web tests (Vitest) |
+| Property fuzzers | `tests/fuzz_rxfootprint.py` (9,160 × 3) and `web/tests/fuzz_web.mjs` (11,421 × 3), each with seeds 42, 1337 and 99999: 61,743 trials, 0 failures |
 | Type check and production build | Next.js |
-| Browser journey | `npm run test:journey` checks the prerendered HTML and CSP headers, then drives headless Chrome through the production build: 97 steps across HTML/headers, 1280×900, 390×844 and 320×568 |
+| Browser journey | `npm run test:journey` checks the prerendered HTML and CSP headers, then drives headless Chrome through the production build: 115 steps across HTML/headers, 1280×900, 390×844 and 320×568 |
 
 - The journey **skips** if Chrome is not installed. Run `npm run test:journey -- --require-browser` to make that a failure.
-- Two of the 97 steps test the expiry warning. They run only while a certificate is near or past its end date.
+- Two of the 115 steps test the expiry warning. They run only while a certificate is near or past its end date.
 - Lint is skipped if Ruff is not installed.
 - GitHub CI runs the Python tests on 3.9 and 3.12, the web tests, both fuzzers, lint, type check and build. It does not run the browser journey.
 
@@ -249,6 +262,7 @@ The web app recognizes this build. A banner on every page says which sources are
 - **A company report is not a site result.** A zero liquid discharge claim is the company's own statement. The coverage note says which linked sites it leaves out.
 - **Certification is not WHO compliance.** BSI certifies the AMRIA standard. WHO's Good and Stringent levels go further (WHO 2024, Box 5). "Not in our reviewed BSI set" means we matched no certificate to that site and product. It does not mean that none exists.
 - **An address match is not proof.** Where only an address ties a product to a site, the link is marked unconfirmed. It never sets an EPA or regional flag and never supports an option. It keeps a company or certificate tier only where the label names the same firm as the maker.
+- **A documented place is not a finding about its factories.** The 32 records in `communities.json` are context only. They set no tier, flag or option and change no count of hotspot-linked products. The river surveys and studies cover the areas that researchers chose to sample, so a place that is missing here has not been shown to be clean.
 - **Regional flags differ by view.** The data flags products whose wastewater goes to a shared plant in a studied region. The audit's "Hotspot-linked" count uses the factory's registered address only, and shows the routing separately.
 - **An Indian order is about permits.** The five Polepally orders record partial breaches of consent conditions. The inspectors saw no effluent leaving the units, and nobody measured an antibiotic.
 - **The register does not verify documents.** It checks that a reference looks like a file name, number or link. A person must open it. Anyone who uses the same browser profile can read it, so clear it on a shared computer.

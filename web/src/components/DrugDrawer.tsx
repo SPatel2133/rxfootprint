@@ -9,6 +9,7 @@ import { drugBrandHint, ownBrandName, RELATED_NAME_NOTE, relatedBrands, routeTex
 import { displayStrength } from "@/lib/brandTerms";
 import { cabinetPath, drugTweetText, MAX_CABINET_ITEMS, parseCabinetParam, storeCabinet, storedCabinet, withProduct } from "@/lib/cabinet";
 import { isFdaOnly, type Mode } from "@/lib/buildMode";
+import { communitiesByFei, EVIDENCE_KIND_LABEL, isPlaceStudy } from "@/lib/communities";
 import { dataOf, useDataset } from "@/lib/data";
 import {
   certificatesFor, certificatesOf, evidenceMatrix, evidenceVerdict, expiryAsOf, isFlagged, linkCaveat, operationsOf, plainAnswer, SAFETY_LINE, siteExpiryWarnings, siteRole, type SiteRole,
@@ -23,7 +24,7 @@ import {
   CERTIFIED_ELSEWHERE, GAP_MEANING, holdsBsiCertificate, isLabelTextLink, LABEL_TEXT_MEANING, LABEL_TEXT_TAG, outsideBsiScope, PARENT_ONLY_TAG, parentOnlyText, siteTierMeaning,
 } from "@/lib/tiers";
 import { useDrawerFocus } from "@/lib/useDrawerFocus";
-import type { Company, Drug, Factory, FactoryLink, FactoryMap, Source as DataSource, SplMap } from "@/lib/types";
+import type { Community, Company, Drug, Factory, FactoryLink, FactoryMap, Source as DataSource, SplMap } from "@/lib/types";
 import { DrugMiniMap } from "./DrugMiniMap";
 import { EverydayContextPanel } from "./EverydayContextPanel";
 import { CertificateScope, ChangeChecks, EvidenceMatrix, ExpiryBadge, ExpiryNotice, MixedNotice, OverlapNote, PnecTargets, SharedApplicationBadge, SupplySafeguard } from "./Evidence";
@@ -156,12 +157,15 @@ export function SitePanel({
   asOf,
   company,
   buildMode,
+  communities = [],
 }: {
   /** Sorts the site's certificates into those that name this product's drug and the rest. */
   drug?: Drug;
   /** The company behind the site, where we reviewed one. */
   company: Company | null;
   buildMode: Mode;
+  /** Records of places that list this site. */
+  communities?: Community[];
   /** ISO date that certificate expiry is judged on. */
   asOf: string;
   /** The finished sentence about what the site did. */
@@ -186,6 +190,8 @@ export function SitePanel({
   const certificates = isAntibiotic ? certificatesOf(factory).length : 0;
   const held = isAntibiotic && certificates === 0 ? companyCertificates(company) : null;
   const orders = factory?.regulatory_orders?.length ?? 0;
+  // An unconfirmed link ties no place to the product.
+  const places = textLink || link.unconfirmed_address_match ? [] : communities.filter((c) => isPlaceStudy(c) && c.id !== link.hotspot_id);
   const [open, setOpen] = useState(startOpen);
   const id = `site-${link.fei}`;
   const summary = [certificates > 0 && plural(certificates, "BSI certificate"), link.hotspot_id && "Study region", factory?.tri_2025 && "EPA TRI 2025", factory?.eprtr_archive && "EU register archive"].filter((t): t is string => typeof t === "string");
@@ -345,6 +351,16 @@ export function SitePanel({
               </Link>
             </p>
           )}
+          {places.length > 0 && (
+            <ul data-site-communities className="mt-3 space-y-1.5 text-sm">
+              {places.map((c) => (
+                <li key={c.id}>
+                  <Link href={`/hotspots#${c.id}`} className="link">{c.name}</Link>{" "}
+                  <span className="text-ink-2">· {EVIDENCE_KIND_LABEL[c.evidence_kind]}. It describes the area, not this site.</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>}
       </div>
     </li>
@@ -456,6 +472,8 @@ export function DrugDrawer({ drug, drugs, cabinet, onSelect, onClose }: {
   const pnec = dataOf(useDataset("pnec_table", drug?.is_antibiotic === true).state);
   const meta = dataOf(useDataset("meta").state);
   const spl = useDataset("spl_evidence", drug !== null);
+  const communities = dataOf(useDataset("communities", drug !== null).state);
+  const placesByFei = useMemo(() => communitiesByFei(communities), [communities]);
   const factoryMap = dataOf(factories.state);
   const splMap = dataOf(spl.state);
   const label = drug && splFor(splMap, drug.ndc);
@@ -663,6 +681,7 @@ export function DrugDrawer({ drug, drugs, cabinet, onSelect, onClose }: {
                       asOf={asOf}
                       buildMode={buildMode}
                       company={companyOf(f.fei)}
+                      communities={placesByFei.get(f.fei)}
                       role={isLabelTextLink(f) ? (
                         <>
                           <span className="font-medium">Not declared.</span> The text names a maker, but no label declares an operation at this facility by ID. The site that made the active ingredient is unresolved.

@@ -209,6 +209,11 @@ class EchoTests(unittest.TestCase):
             self.assertEqual(meta["counts"]["unique_ndc_fei_pairs"], 1)
             self.assertEqual(meta["counts"]["total_factories"], 1)
             self.assertEqual(meta["counts"]["indexed_bsi_links"], 0)
+            # The web app rejects a meta.json without all four, so a precision that no site has is 0 and not left out.
+            self.assertEqual(
+                meta["geo_summary"]["by_precision"],
+                {"facility_reported": 0, "postal_or_city": 0, "street": 0, "unlocated": 1},
+            )
             (drug,) = json.loads((out / "search_index.json").read_bytes())
             (site,) = drug["factories"]
             self.assertEqual((site["fei"], site["source_id"]), ("3009831352", "dailymed_spl"))
@@ -217,7 +222,7 @@ class EchoTests(unittest.TestCase):
             self.assertEqual(drug["ob_group_id"], "CEFTRIAXONE SODIUM|INJECTION|1 G|AP")
             self.assertEqual((drug["medicaid_rx_2025"], drug["medicaid_spend_2025"]), (60, 601))
             self.assertIsNone(drug["pnec_ng_l"])
-            self.assertEqual(len(list(out.iterdir())), 10)
+            self.assertEqual(len(list(out.iterdir())), 11)
             for file in out.iterdir():
                 self.assertNotRegex(
                     file.read_text().lower(),

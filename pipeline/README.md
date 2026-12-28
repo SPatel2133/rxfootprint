@@ -25,6 +25,7 @@ The reviewed references in `reference_data.py` are fixed to their recorded revie
 | `prose_sites.py` | Reviewed rules that match a printed maker and place to one registered factory |
 | `reviewed_sites.py` | Hand-reviewed EPA matches, the E-PRTR archive and wastewater routing, pinned to one FDA registration |
 | `geocode.py` | Geocodes FDA registrations into `factory_coords.json`, checks `address_sha256`, India Post PIN boundaries and land slices, and computes the 60-site control stats from `geocode_audit.json` |
+| `communities.py` | Reviewed records on places near drug manufacturing, river surveys, EPA cleanups and state permit summaries, written to `communities.json`. A companion dataset: it sets no tier, flag or alternative, and leaves `hotspots.json` and `factories.json` unchanged. Empty in `--fda-only` |
 | `company_reports.py` | Public reporting by 30 companies outside the Benchmark review |
 | `equivalence.py` | Orange Book groups and more-documented options |
 | `medicaid.py` | National Medicaid volume by product code |

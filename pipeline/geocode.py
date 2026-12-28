@@ -749,7 +749,7 @@ def summarize(factories, snapshot, fda_only=False):
         "total_factories": len(factories),
         "mapped_count": sum(by_source.values()),
         "unlocated_count": by_precision["unlocated"],
-        "by_precision": dict(sorted(by_precision.items())),
+        "by_precision": {k: by_precision.get(k, 0) for k in ("facility_reported", "postal_or_city", "street", "unlocated")},
         "by_source": dict(sorted(by_source.items())),
         "stale_count": stale,
         "missing_count": missing,

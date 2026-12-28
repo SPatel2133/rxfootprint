@@ -15,7 +15,17 @@ export type HeroCounts = Pick<Findings, "apiUnknown" | "linked" | "unlinked" | "
   /** When the data was built. */
   asOf?: string | null;
   labels?: LabelCounts | null;
+  /** Records in communities.json, counted at build, so the link does not change once meta.json loads. */
+  communities?: number | null;
 };
+
+/** The regions in hotspots.json, which meta.json does not count with the other places. */
+const HOTSPOT_REGIONS = 3;
+
+function placesLink(count: number | null | undefined, fdaOnly: boolean): string {
+  if (count == null) return "Affected communities";
+  return count > 0 && !fdaOnly ? `Water studies & hubs (${number(count + HOTSPOT_REGIONS)} places)` : "Methods & regional studies";
+}
 
 const FIGURE = "font-bold text-ink underline decoration-press decoration-2 underline-offset-4";
 
@@ -45,6 +55,7 @@ export function HeroFinding({ initial }: { initial: HeroCounts | null }) {
         <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
           <SiteLink href="/cabinet" className="act">Check your medicine cabinet</SiteLink>
           <SiteLink href="/map" className="act">Explore the 3D factory globe</SiteLink>
+          <SiteLink href="/hotspots" className="act">{placesLink(meta ? meta.counts.communities_count : initial?.communities, isFdaOnly(meta?.build_mode))}</SiteLink>
         </div>
         <details className="mt-2 text-[13px] text-ink-2">
           <summary className="inline-flex min-h-8 items-center font-medium text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">How we counted this</summary>
